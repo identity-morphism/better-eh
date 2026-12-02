@@ -16,6 +16,7 @@ export interface ScalarSettings {
   scrollStep: number;
   slideshowSeconds: number;
   prefetchCount: number;
+  prefetchStrip: boolean;
   maxNlRetry: number;
   imgCacheLimit: number;
   listThumbSize: number;
@@ -122,6 +123,13 @@ export const SETTINGS_SCHEMA: { readonly [K in ScalarKey]: SchemaEntry<K> } = {
     max: 10,
     label: "Prefetch depth",
     hint: "Pages warmed in each direction; 0 disables it. Needs two or more network slots.",
+  },
+  prefetchStrip: {
+    control: "boolean",
+    key: "prefetchStrip",
+    default: true,
+    label: "Prefetch status strip",
+    hint: "Show each nearby page's image state at the bottom of the reader.",
   },
   maxNlRetry: {
     control: "number",

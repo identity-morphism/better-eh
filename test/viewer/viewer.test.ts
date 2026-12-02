@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, test, vi } from "bun:test";
 
 import {
   Element,
@@ -9,6 +9,7 @@ import {
 } from "linkedom";
 
 import { getResume } from "../../src/data/resume";
+import type { PrefetchSlot } from "../../src/fetch/prefetch";
 import { DEFAULT_SETTINGS, getSettings, updateSetting, updateSettings } from "../../src/settings";
 import type { PageData } from "../../src/types";
 import type { ViewContext } from "../../src/views/context";
@@ -33,6 +34,14 @@ const state = {
   retryCalls: [] as PageData[],
   prefetched: [] as PageData[],
   prefetchCancels: 0,
+  prefetchSlots: [] as PrefetchSlot[],
+  prefetchListeners: new Set<(slots: readonly PrefetchSlot[]) => void>(),
+  emitPrefetch(slots: PrefetchSlot[]): void {
+    state.prefetchSlots = slots;
+    for (const listener of state.prefetchListeners) {
+      listener(slots);
+    }
+  },
   toasts: [] as string[],
 };
 
@@ -54,9 +63,18 @@ void mock.module("../../src/fetch/prefetch", () => ({
   createPrefetcher: () => ({
     warm: (data: PageData) => {
       state.prefetched.push(data);
+      state.emitPrefetch([{ offset: 0, page: data, src: data.imgSrc, image: "current" }]);
     },
     cancel: () => {
       state.prefetchCancels += 1;
+    },
+    slots: () => state.prefetchSlots,
+    subscribe: (listener: (slots: readonly PrefetchSlot[]) => void) => {
+      state.prefetchListeners.add(listener);
+      listener(state.prefetchSlots);
+      return () => {
+        state.prefetchListeners.delete(listener);
+      };
     },
   }),
 }));
@@ -188,6 +206,8 @@ beforeEach(() => {
   state.retryCalls.length = 0;
   state.prefetched.length = 0;
   state.prefetchCancels = 0;
+  state.prefetchSlots = [];
+  state.prefetchListeners.clear();
   state.toasts.length = 0;
   TestProbeImage.instances.length = 0;
 
@@ -268,6 +288,100 @@ describe("mountViewer", () => {
 
     expect(document.body.classList.contains("eh-viewer")).toBe(true);
     expect(state.prefetched).toEqual([data]);
+  });
+
+  test("the prefetch strip reports each warmed page and its image state", () => {
+    const data = page();
+    active = harness();
+    mountViewer(host, data, active.ctx);
+
+    const strip = requireNode<HTMLElement>(host, "#prefetch-strip");
+    expect(strip.hidden).toBe(true);
+    expect(requireNode<HTMLElement>(host, "#img-loading").hidden).toBe(true);
+
+    const previous = page({
+      viewerUrl: "https://e-hentai.org/s/hash/123456-1",
+      pageNum: 1,
+      counterText: "1 / 5",
+      imgSrc: "https://img.example/pages/1.jpg",
+    });
+    const next = page({
+      viewerUrl: NEXT,
+      pageNum: 3,
+      counterText: "3 / 5",
+      imgSrc: "https://img.example/pages/3.jpg",
+    });
+    state.emitPrefetch([
+      { offset: 0, page: data, src: data.imgSrc, image: "current" },
+      { offset: -1, page: previous, src: previous.imgSrc, image: "loading" },
+      { offset: 1, page: next, src: next.imgSrc, image: "ready" },
+    ]);
+
+    expect(strip.hidden).toBe(false);
+    const slots = [...strip.querySelectorAll<HTMLElement>(".prefetch-slot")];
+    expect(slots.map((slot) => slot.dataset.state)).toEqual(["current", "loading", "ready"]);
+    expect(slots.map((slot) => slot.textContent)).toEqual(["2", "1", "3"]);
+    expect(strip.querySelectorAll("button")).toHaveLength(0);
+
+    const loadingSlot = requireNode<HTMLElement>(strip, ".prefetch-slot[data-state='loading']");
+    const readySlot = requireNode<HTMLElement>(strip, ".prefetch-slot[data-state='ready']");
+    expect(loadingSlot.title).toContain("downloading image");
+    expect(loadingSlot.title).toContain("1 / 5");
+    expect(readySlot.title).toContain("image ready");
+    expect(active.navigations).toEqual([]);
+  });
+
+  test("the prefetch strip follows its setting and subscribes only while on", () => {
+    updateSetting("prefetchStrip", false);
+    const data = page();
+    active = harness();
+    mountViewer(host, data, active.ctx);
+
+    const strip = requireNode<HTMLElement>(host, "#prefetch-strip");
+    const next = page({
+      viewerUrl: NEXT,
+      pageNum: 3,
+      counterText: "3 / 5",
+      imgSrc: "https://img.example/pages/3.jpg",
+    });
+    state.emitPrefetch([
+      { offset: 0, page: data, src: data.imgSrc, image: "current" },
+      { offset: 1, page: next, src: next.imgSrc, image: "ready" },
+    ]);
+    expect(state.prefetchListeners.size).toBe(0);
+    expect(strip.hidden).toBe(true);
+
+    updateSetting("prefetchStrip", true);
+    expect(state.prefetchListeners.size).toBe(1);
+    expect(strip.hidden).toBe(false);
+    expect(strip.querySelectorAll(".prefetch-slot")).toHaveLength(2);
+
+    updateSetting("prefetchStrip", false);
+    expect(state.prefetchListeners.size).toBe(0);
+    expect(strip.hidden).toBe(true);
+    expect(strip.children.length).toBe(0);
+  });
+
+  test("a slow page shows loading progress until its image paints", () => {
+    const data = page();
+    active = harness();
+    vi.useFakeTimers();
+    try {
+      mountViewer(host, data, active.ctx);
+
+      const panel = requireNode<HTMLElement>(host, "#img-loading");
+      expect(panel.hidden).toBe(true);
+      vi.advanceTimersByTime(180);
+
+      expect(panel.hidden).toBe(false);
+      expect(host.querySelector("#img-loading-text")?.textContent).toBe("Loading page 2 / 5");
+
+      const img = requireNode<HTMLImageElement>(host, "#main-img");
+      img.onload?.(new Event("load"));
+      expect(panel.hidden).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("navigation buttons use the parsed links and toast at the edges", () => {
@@ -529,6 +643,11 @@ describe("mountViewer", () => {
     expect(continuous.hidden).toBe(false);
     expect(requireNode<HTMLElement>(host, "#img-wrap").hidden).toBe(true);
     expect(continuous.querySelectorAll(".reader-page")).toHaveLength(1);
+    const firstPage = continuous.querySelector(".reader-page");
+    expect(firstPage?.classList.contains("is-loading")).toBe(true);
+    const firstImage = continuous.querySelector<HTMLImageElement>(".reader-page-img");
+    firstImage?.onload?.(new Event("load"));
+    expect(firstPage?.classList.contains("is-loading")).toBe(false);
     expect(requireNode(host, "#main-img").hasAttribute("src")).toBe(false);
     expect(state.viewerCalls).toEqual([]);
     // At the first page of the stack there is nowhere to step back, even mid-gallery.

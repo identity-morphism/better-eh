@@ -198,6 +198,13 @@
       label: "Prefetch depth",
       hint: "Pages warmed in each direction; 0 disables it. Needs two or more network slots."
     },
+    prefetchStrip: {
+      control: "boolean",
+      key: "prefetchStrip",
+      default: true,
+      label: "Prefetch status strip",
+      hint: "Show each nearby page's image state at the bottom of the reader."
+    },
     maxNlRetry: {
       control: "number",
       key: "maxNlRetry",
@@ -13661,6 +13668,25 @@ ${text}
     let timer;
     let inflight = null;
     let chain = Promise.resolve();
+    const slots = new Map;
+    const listeners = new Set;
+    const ordered = () => [...slots.values()].sort((left, right) => Math.abs(left.offset) - Math.abs(right.offset) || left.offset - right.offset);
+    function notify() {
+      const snapshot = ordered();
+      for (const listener of listeners) {
+        listener(snapshot);
+      }
+    }
+    function patchSlot(offset, patch) {
+      const previous = slots.get(offset) ?? {
+        offset,
+        page: null,
+        src: null,
+        image: "queued"
+      };
+      slots.set(offset, { ...previous, ...patch });
+      notify();
+    }
     function stop() {
       generation += 1;
       if (timer !== undefined) {
@@ -13706,20 +13732,42 @@ ${text}
         }
       });
     }
-    function preloadPageImage(page, mine, signal) {
-      const img = deps.preloadImage(page.imgSrc);
+    function preloadPageImage(page, offset, mine, signal) {
+      const source = page.imgSrc;
+      const mark = (state) => {
+        if (generation !== mine || signal.aborted) {
+          return;
+        }
+        const slot = slots.get(offset);
+        if (slot?.src !== source) {
+          return;
+        }
+        patchSlot(offset, { image: state });
+      };
+      const img = deps.preloadImage(source);
+      if (img.complete && img.naturalWidth > 0) {
+        mark("ready");
+        return;
+      }
+      img.addEventListener("load", () => mark("ready"), { once: true });
       img.addEventListener("error", () => {
+        mark("failed");
         if (generation !== mine || signal.aborted) {
           return;
         }
         deps.retryWithNl(page, { signal, priority: priorityOf("prefetch") }).then((retried) => {
-          if (retried !== null && retried.imgSrc !== "" && generation === mine) {
-            deps.preloadImage(retried.imgSrc);
+          if (retried === null || retried.imgSrc === "" || generation !== mine) {
+            return;
           }
+          if (signal.aborted || slots.get(offset)?.src !== source) {
+            return;
+          }
+          patchSlot(offset, { page: retried, src: retried.imgSrc, image: "loading" });
+          preloadPageImage(retried, offset, mine, signal);
         });
       }, { once: true });
     }
-    async function warmOneWay(start, step, mine, signal, depth) {
+    async function warmOneWay(start, step, direction, mine, signal, depth) {
       const images = [];
       let page = start;
       for (let index = 0;index < depth; index++) {
@@ -13734,9 +13782,13 @@ ${text}
         if (next === null || generation !== mine) {
           break;
         }
+        const offset = direction * (index + 1);
         if (next.imgSrc) {
-          preloadPageImage(next, mine, signal);
+          patchSlot(offset, { page: next, src: next.imgSrc, image: "loading" });
+          preloadPageImage(next, offset, mine, signal);
           images.push(next.imgSrc);
+        } else {
+          patchSlot(offset, { page: next, src: null, image: "failed" });
         }
         page = next;
       }
@@ -13757,6 +13809,9 @@ ${text}
     }
     function warm(data) {
       stop();
+      slots.clear();
+      slots.set(0, { offset: 0, page: data, src: data.imgSrc || null, image: "current" });
+      notify();
       if (deps.saveData?.() === true) {
         return;
       }
@@ -13774,8 +13829,8 @@ ${text}
         }
         (async () => {
           const [forward, backward] = await Promise.all([
-            warmOneWay(data, (page) => page.nextHref, mine, signal.signal, depth),
-            warmOneWay(data, (page) => page.prevHref, mine, signal.signal, depth)
+            warmOneWay(data, (page) => page.nextHref, 1, mine, signal.signal, depth),
+            warmOneWay(data, (page) => page.prevHref, -1, mine, signal.signal, depth)
           ]);
           if (generation === mine) {
             touchWarmed(forward, backward);
@@ -13785,7 +13840,18 @@ ${text}
         });
       }, PREFETCH_IDLE_MS);
     }
-    return { warm, cancel: stop };
+    return {
+      warm,
+      cancel: stop,
+      slots: ordered,
+      subscribe(listener) {
+        listeners.add(listener);
+        listener(ordered());
+        return () => {
+          listeners.delete(listener);
+        };
+      }
+    };
   }
 
   // src/keymap.ts
@@ -14579,6 +14645,7 @@ ${text}
         });
         retry.hidden = true;
         node.append(img, retry);
+        node.classList.add("is-loading");
         const declared = pageAspect(data);
         if (declared !== null) {
           aspect = declared;
@@ -14592,11 +14659,13 @@ ${text}
         const slot = slotFactory.create(img, data, {
           isCurrent: () => generation === loadGeneration,
           onGiveUp: () => {
+            node.classList.remove("is-loading");
             node.classList.add("is-failed");
             retry.hidden = false;
             invalidateGeometry();
           },
           onLoaded: () => {
+            node.classList.remove("is-loading");
             node.classList.remove("is-failed");
             retry.hidden = true;
             node.style.removeProperty("min-height");
@@ -14921,6 +14990,11 @@ ${text}
     </dl>
   </div>
   <div id="hud-toast" role="status" aria-live="polite" aria-atomic="true"></div>
+  <div id="prefetch-strip" role="group" aria-label="Prefetch status" hidden></div>
+  <div id="img-loading" role="progressbar" aria-label="Loading image" hidden>
+    <p id="img-loading-text">Loading page…</p>
+    <div class="img-loading-bar" aria-hidden="true"><span></span></div>
+  </div>
   <div id="img-error" role="alert" hidden>
     <p id="img-error-text">This page could not be loaded.</p>
     <button id="img-error-retry" class="img-error-retry" type="button">Retry</button>
@@ -14928,6 +15002,48 @@ ${text}
   </div>
 </div>
 `;
+
+  // src/ui/prefetch-strip.ts
+  function createPrefetchStrip(root) {
+    const cells = new Map;
+    const update = (entries) => {
+      const seen = new Set;
+      const ordered = [];
+      for (const entry of entries) {
+        seen.add(entry.offset);
+        let cell = cells.get(entry.offset);
+        if (cell === undefined) {
+          cell = { node: el("span", { class: "prefetch-slot" }) };
+          cells.set(entry.offset, cell);
+        }
+        const { node } = cell;
+        node.dataset.state = entry.state;
+        node.dataset.offset = String(entry.offset);
+        node.title = entry.title;
+        node.textContent = entry.label;
+        ordered.push(node);
+      }
+      for (const [offset, cell] of cells) {
+        if (!seen.has(offset)) {
+          cell.node.remove();
+          cells.delete(offset);
+        }
+      }
+      const current = [...root.children];
+      if (current.length !== ordered.length || current.some((node, index) => node !== ordered[index])) {
+        root.replaceChildren(...ordered);
+      }
+      root.hidden = entries.length <= 1;
+    };
+    return {
+      update,
+      destroy() {
+        root.replaceChildren();
+        root.hidden = true;
+        cells.clear();
+      }
+    };
+  }
 
   // src/view-mode.ts
   function applyViewMode({
@@ -14965,6 +15081,14 @@ ${text}
   // src/views/viewer.ts
   var HIDE_CURSOR_AFTER = 3000;
   var SWIPE_MIN = 50;
+  var LOADING_DELAY_MS = 150;
+  var PREFETCH_STATE_TEXT = {
+    current: "current page",
+    queued: "waiting",
+    loading: "downloading image",
+    ready: "image ready",
+    failed: "image failed"
+  };
   function mountViewer(host, pageData, ctx) {
     host.innerHTML = shell_default;
     const ui = {
@@ -14989,7 +15113,10 @@ ${text}
       elError: requireShell("img-error"),
       elErrorText: requireShell("img-error-text"),
       elErrorRetry: requireShell("img-error-retry"),
-      elErrorNative: requireShell("img-error-native")
+      elErrorNative: requireShell("img-error-native"),
+      elPrefetch: requireShell("prefetch-strip"),
+      elLoading: requireShell("img-loading"),
+      elLoadingText: requireShell("img-loading-text")
     };
     ui.elGallery.append(icon("back"));
     ui.elSlideshow.append(icon("play", true));
@@ -15011,6 +15138,66 @@ ${text}
         clearTimeout: (handle) => window.clearTimeout(handle)
       }
     });
+    const strip = createPrefetchStrip(ui.elPrefetch);
+    let unsubscribeStrip = null;
+    const startStrip = () => {
+      if (unsubscribeStrip !== null) {
+        return;
+      }
+      unsubscribeStrip = prefetcher.subscribe((slots) => {
+        const current = slots.find((slot) => slot.offset === 0)?.page ?? null;
+        strip.update(slots.map((slot) => {
+          const page = slot.page;
+          const expected = current !== null && Number.isFinite(current.pageNum) ? String(current.pageNum + slot.offset) : "?";
+          const label = page !== null ? String(page.pageNum) : expected;
+          const where = page !== null ? `Page ${page.counterText}` : `Page ${label}`;
+          const state = PREFETCH_STATE_TEXT[slot.image];
+          return {
+            offset: slot.offset,
+            label,
+            title: `${where} — ${state}`,
+            state: slot.image
+          };
+        }));
+      });
+    };
+    const stopStrip = () => {
+      unsubscribeStrip?.();
+      unsubscribeStrip = null;
+      strip.destroy();
+    };
+    if (getSettings().prefetchStrip) {
+      startStrip();
+    }
+    let warmedUrl = null;
+    const warmCurrent = (page) => {
+      if (page.viewerUrl === warmedUrl) {
+        return;
+      }
+      warmedUrl = page.viewerUrl;
+      prefetcher.warm(page);
+    };
+    let loadingTimer;
+    let loadingFor = null;
+    const hideLoading = () => {
+      if (loadingTimer !== undefined) {
+        window.clearTimeout(loadingTimer);
+        loadingTimer = undefined;
+      }
+      loadingFor = null;
+      ui.elLoading.hidden = true;
+    };
+    const showLoading = (page, text = "Loading page") => {
+      loadingFor = page?.viewerUrl ?? null;
+      ui.elLoadingText.textContent = page === null ? text : `${text} ${page.counterText}`;
+      if (!ui.elLoading.hidden || loadingTimer !== undefined) {
+        return;
+      }
+      loadingTimer = window.setTimeout(() => {
+        loadingTimer = undefined;
+        ui.elLoading.hidden = false;
+      }, LOADING_DELAY_MS);
+    };
     const setHelp = (open) => {
       ui.elHelp.hidden = !open;
     };
@@ -15044,6 +15231,7 @@ ${text}
       ui.elError.hidden = true;
     };
     const showError = (page) => {
+      hideLoading();
       ui.elErrorText.textContent = `Page ${page.counterText} could not be loaded.`;
       ui.elErrorNative.href = nativeUrl(page.viewerUrl);
       ui.elErrorNative.textContent = "Open native page";
@@ -15089,11 +15277,15 @@ ${text}
           hudPage = state.page;
           rememberPosition(state.page);
         }
+        warmCurrent(state.page);
       },
       onSurfaceChange: () => {
         zoom.syncSurface();
       },
       onImageLoaded: (page) => {
+        if (loadingFor === null || page.viewerUrl === loadingFor) {
+          hideLoading();
+        }
         hideError();
         log("image displayed", page.imgSrc);
       },
@@ -15117,6 +15309,7 @@ ${text}
       const page = navigation.currentPage();
       (async () => {
         hideError();
+        showLoading(page, "Retrying page");
         const retried = await loader.retryWithNl(page, { signal: ctx.signal });
         if (ctx.signal.aborted) {
           return;
@@ -15232,6 +15425,11 @@ ${text}
       }
       ui.elImg.alt = `${data.galleryTitle.primary} — page ${data.counterText}`;
       hideError();
+      if (navigation.continuous) {
+        hideLoading();
+      } else {
+        showLoading(data);
+      }
       navigation.show(data);
       if (!getSettings().fitHeight && !navigation.continuous) {
         window.scrollTo(0, 0);
@@ -15261,9 +15459,19 @@ ${text}
         readingDirection: settings.readingDirection
       });
       ui.elContinuous.style.setProperty("--reader-gap", `${settings.gap}px`);
+      if (settings.prefetchStrip) {
+        startStrip();
+      } else {
+        stopStrip();
+      }
       updateTitleWidth();
       if (settings.readerMode !== activeMode) {
         activeMode = settings.readerMode;
+        if (settings.readerMode === "continuous") {
+          hideLoading();
+        } else {
+          showLoading(navigation.currentPage());
+        }
         navigation.setMode(settings.readerMode);
       }
       zoom.updateZoom(null, settings.fitHeight);
@@ -15539,12 +15747,14 @@ ${text}
       }
       flushResume();
       prefetcher.cancel();
+      stopStrip();
+      hideLoading();
       resizeObserver.disconnect();
       navigation.stop();
       ui.elImg.removeAttribute("src");
       ui.elSpread.removeAttribute("src");
     }, { once: true });
-    prefetcher.warm(pageData);
+    warmCurrent(pageData);
   }
 
   // src/routes/index.ts
@@ -20673,6 +20883,142 @@ body.hud-pinned #page-nav button {
   transform: translateY(0);
 }
 
+/* ------------------------------------------------------------ prefetch */
+
+#prefetch-strip {
+  position: fixed;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  max-width: calc(100vw - 24px);
+  overflow-x: auto;
+  border: 1px solid var(--scrim-line);
+  border-radius: var(--radius-chip);
+  background: var(--scrim-control);
+  backdrop-filter: blur(4px);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 0.2s,
+    visibility 0.2s;
+  z-index: 10;
+}
+#prefetch-strip[hidden] {
+  display: none;
+}
+body:not(.no-cursor) #prefetch-strip,
+body.hud-pinned #prefetch-strip {
+  opacity: 1;
+  visibility: visible;
+}
+.prefetch-slot {
+  display: grid;
+  place-items: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 3px;
+  border: 1px solid var(--scrim-line);
+  background: var(--scrim-control);
+  color: var(--color-muted);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+}
+.prefetch-slot[data-state="current"] {
+  border-color: var(--color-fg);
+  color: var(--color-fg);
+  box-shadow: inset 0 0 0 1px var(--color-fg);
+}
+.prefetch-slot[data-state="loading"] {
+  border-color: var(--color-accent-text);
+  color: var(--color-accent-text);
+  animation: prefetch-pulse 1s ease-in-out infinite;
+}
+.prefetch-slot[data-state="ready"] {
+  border-color: var(--color-torrent);
+  color: var(--color-torrent);
+}
+.prefetch-slot[data-state="failed"] {
+  border-color: var(--color-danger-line);
+  color: var(--color-danger-text);
+}
+@media (hover: none) {
+  #prefetch-strip {
+    opacity: 1;
+    visibility: visible;
+  }
+}
+@keyframes prefetch-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+/* ------------------------------------------------------- image loading */
+
+#img-loading {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  gap: 8px;
+  min-width: 190px;
+  max-width: min(320px, calc(100vw - 32px));
+  padding: 14px 16px;
+  border: 1px solid var(--scrim-line);
+  border-radius: var(--radius-card);
+  background: var(--scrim-control);
+  backdrop-filter: blur(6px);
+  color: var(--color-fg);
+  text-align: center;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  z-index: 11;
+}
+#img-loading[hidden] {
+  display: none;
+}
+#img-loading-text {
+  margin: 0;
+  font-size: var(--text-meta);
+  letter-spacing: 0.04em;
+}
+.img-loading-bar {
+  height: 3px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--color-fg) 18%, transparent);
+}
+.img-loading-bar span {
+  display: block;
+  width: 38%;
+  height: 100%;
+  background: var(--color-accent-text);
+  animation: img-loading-slide 1.1s ease-in-out infinite;
+}
+@keyframes img-loading-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(300%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .img-loading-bar span,
+  .prefetch-slot[data-state="loading"],
+  .reader-page.is-loading::after {
+    animation: none;
+  }
+  .img-loading-bar span {
+    width: 100%;
+  }
+}
+
 /* ----------------------------------------------------------- image error */
 
 #img-error {
@@ -20870,6 +21216,30 @@ body.fit-w.reader-spread #spread-img {
 .reader-page.is-failed .reader-page-img {
   visibility: hidden;
   min-height: 240px;
+}
+
+/* The stack reserves each page's aspect before its image arrives; this marks the wait. */
+.reader-page.is-loading::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(180px, 50vw);
+  height: 3px;
+  background: linear-gradient(90deg, transparent 20%, var(--color-fg) 50%, transparent 80%);
+  background-size: 200% 100%;
+  opacity: 0.55;
+  transform: translate(-50%, -50%);
+  animation: reader-page-loading 1.2s linear infinite;
+}
+
+@keyframes reader-page-loading {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
 }
 
 .reader-page.is-failed::after {

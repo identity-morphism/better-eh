@@ -591,6 +591,7 @@ export function createReaderNavigation(options: ReaderNavigationOptions): Reader
       });
       retry.hidden = true;
       node.append(img, retry);
+      node.classList.add("is-loading");
       // Lazy images have no intrinsic height before they load, which makes a fast scroll jump as
       // each page arrives. Reserve this page's declared aspect from the info bar; without one,
       // fall back to the last measured/declared aspect against the viewport.
@@ -608,11 +609,13 @@ export function createReaderNavigation(options: ReaderNavigationOptions): Reader
       const slot = slotFactory.create(img, data, {
         isCurrent: () => generation === loadGeneration,
         onGiveUp: () => {
+          node.classList.remove("is-loading");
           node.classList.add("is-failed");
           retry.hidden = false;
           invalidateGeometry();
         },
         onLoaded: () => {
+          node.classList.remove("is-loading");
           node.classList.remove("is-failed");
           retry.hidden = true;
           node.style.removeProperty("min-height");

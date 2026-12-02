@@ -18,7 +18,8 @@
 - **`src/net/http.ts`**: response classification (HTML, rate limits, login wall) and the shared
   POST helpers (`postForm`, `postJson`) every site mutation goes through.
 - **`src/fetch/`**: one page loader over transport and parser, with document and viewer-page caches,
-  LRU eviction, image preloading and prefetch.
+  LRU eviction, image preloading, and a prefetch window that publishes each nearby page's image
+  state for the reader's status strip.
 - **`src/page-image.ts`**: page image display, retry ladder and give-up handling; one slot factory
   per mount owns the retry limit and abort/currency composition.
 - **`src/reader-navigation.ts`**: one adapter per reader mode, carrying movement, HUD state, layout
@@ -67,7 +68,8 @@
   quick-tag buttons and editor; title renderer; favorite popover and state; gallery tag
   row/rating/comments/tag menu; the pending-action protocol; banner/toast; result-card assembly;
   fact rows; form-control and live-region helpers; shared pager and paged-region; empty/error panel;
-  sticky chrome measurer; jump row; infinite-scroll sentinel; append-stable card grid; view scaling.
+  sticky chrome measurer; jump row; the reader's prefetch strip; infinite-scroll sentinel;
+  append-stable card grid; view scaling.
 - **`src/tailwind.css` / `src/app.css`**: Tailwind v4 theme and utilities, shared components, and one
   stylesheet per feature (`nav`, `settings`, `toplist`, `torrents`, `gallery-torrents`, `home`,
   `my-tags`, `favorites`, `gallery-actions`, `archive`). Shared recipes (interactive boxes, ghost
