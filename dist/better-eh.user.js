@@ -1,14 +1,14 @@
 // ==UserScript==
 // @name         Better EH
 // @namespace    https://github.com/identity-morphism/better-eh
-// @version      1.1.2
+// @version      1.1.3
 // @description  A userscript that reskins E-Hentai and ExHentai into one consistent, image-first interface: galleries, listings, favorites, toplists, torrents and the reader, with tag autocomplete and prefetching.
 // @author       identity-morphism
 // @homepageURL  https://github.com/identity-morphism/better-eh
 // @supportURL   https://github.com/identity-morphism/better-eh/issues/new/choose
 // @icon         https://api.iconify.design/ph/book-open-bold.svg
-// @updateURL    https://raw.githubusercontent.com/identity-morphism/better-eh/master/dist/better-eh.user.js
-// @downloadURL  https://raw.githubusercontent.com/identity-morphism/better-eh/master/dist/better-eh.user.js
+// @updateURL    https://github.com/identity-morphism/better-eh/releases/latest/download/better-eh.user.js
+// @downloadURL  https://github.com/identity-morphism/better-eh/releases/latest/download/better-eh.user.js
 // @match        https://e-hentai.org/*
 // @match        https://exhentai.org/*
 // @noframes
