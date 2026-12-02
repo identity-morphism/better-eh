@@ -12,7 +12,7 @@ interface Reply {
 }
 
 function header(version: string): string {
-  return `// ==UserScript==\n// @version ${version}\n// ==/UserScript==\n`;
+  return `// ==UserScript==\n// @version ${version}\n// @updateURL ${RELEASE_URLS.latest}\n// ==/UserScript==\n`;
 }
 
 function fakeFetch(replies: Record<string, Reply>): typeof fetch {
@@ -41,7 +41,6 @@ function goodReplies(): Record<string, Reply> {
     replies[`${base}/assets/tag-index.bin`] = { body: "" };
     replies[`${base}/assets/tag-counts.bin`] = { body: "" };
   }
-  replies[`${RELEASE_URLS.raw}/dist/better-eh.user.js`] = { body: header(VERSION) };
   replies[RELEASE_URLS.latest] = { body: header(VERSION) };
   replies[RELEASE_URLS.sleazy] = { body: header("1.0.10") };
   return replies;
@@ -74,9 +73,9 @@ test("rejects an asset without the CORS wildcard", async () => {
   ).rejects.toBeInstanceOf(ReleaseCheckError);
 });
 
-test("rejects a published userscript with another version", async () => {
+test("rejects a release asset with another version", async () => {
   const replies = goodReplies();
-  replies[`${RELEASE_URLS.raw}/dist/better-eh.user.js`] = { body: header("1.0.0") };
+  replies[RELEASE_URLS.latest] = { body: header("1.0.0") };
 
   await expect(
     verifyRelease(
@@ -85,7 +84,23 @@ test("rejects a published userscript with another version", async () => {
       () => undefined,
       () => undefined,
     ),
-  ).rejects.toThrow("published @version 1.0.0");
+  ).rejects.toThrow("latest release asset is 1.0.0");
+});
+
+test("rejects a release asset still advertising the old raw URL", async () => {
+  const replies = goodReplies();
+  replies[RELEASE_URLS.latest] = {
+    body: `// ==UserScript==\n// @version ${VERSION}\n// @updateURL ${RELEASE_URLS.raw}/dist/better-eh.user.js\n// ==/UserScript==\n`,
+  };
+
+  await expect(
+    verifyRelease(
+      fakeFetch(replies),
+      VERSION,
+      () => undefined,
+      () => undefined,
+    ),
+  ).rejects.toThrow("advertises @updateURL");
 });
 
 test("keeps the listing advisory when its host is unreachable", async () => {

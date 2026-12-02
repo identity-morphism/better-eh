@@ -1,10 +1,10 @@
 /**
  * Post-publication preflight.
  *
- * Run after the repository is public and the release tag is pushed. Confirms the raw/jsDelivr
- * assets are reachable with a CORS wildcard and that the published userscript carries the local
- * version, which is also the URL Tampermonkey's update check reads. The Sleazy Fork listing is
- * compared too, but only as a warning: its source sync is not instantaneous.
+ * Run after the repository is public and the release tag is pushed. Confirms the raw/jsDelivr data
+ * assets are reachable with a CORS wildcard and that the release's userscript asset carries the
+ * local version, which is also the URL Tampermonkey's update check reads. The Sleazy Fork listing
+ * is compared too, but only as a warning: its source sync is not instantaneous.
  */
 
 import { join } from "node:path";
@@ -17,7 +17,6 @@ interface PackageJson {
 
 const REPO = "identity-morphism/better-eh";
 const ASSETS = ["assets/tag-index.bin", "assets/tag-counts.bin"] as const;
-const USERSCRIPT = "dist/better-eh.user.js";
 const RAW = `https://raw.githubusercontent.com/${REPO}/master`;
 const CDN = `https://cdn.jsdelivr.net/gh/${REPO}@master`;
 const LATEST = `https://github.com/${REPO}/releases/latest/download/better-eh.user.js`;
@@ -109,19 +108,16 @@ export async function verifyRelease(
     await checkAsset(fetchImpl, `${CDN}/${path}`, log);
   }
 
-  const userscript = await fetchImpl(`${RAW}/${USERSCRIPT}`, { redirect: "follow" });
-  require(userscript.status === 200, `${RAW}/${USERSCRIPT} returned HTTP ${userscript.status}`);
-  const published = readHeaderVersion(await userscript.text());
-  require(published ===
-    version, `published @version ${published ?? "<missing>"} does not match package.json ${version}`);
-  log(`ok ${RAW}/${USERSCRIPT} (@version ${published})`);
-
   const latest = await fetchImpl(LATEST, { redirect: "follow" });
   require(latest.status ===
     200, `${LATEST} returned HTTP ${latest.status} (is the release published?)`);
-  const latestVersion = readHeaderVersion(await latest.text());
+  const code = await latest.text();
+  const latestVersion = readHeaderVersion(code);
   require(latestVersion ===
     version, `latest release asset is ${latestVersion ?? "<missing>"}, expected ${version}`);
+  const updateUrl = /^\/\/\s*@updateURL\s+(\S+)\s*$/m.exec(code)?.[1];
+  require(updateUrl ===
+    LATEST, `latest release asset advertises @updateURL ${updateUrl ?? "<missing>"}, expected ${LATEST}`);
   log(`ok ${LATEST} (@version ${latestVersion})`);
 
   await checkListing(fetchImpl, version, warn, log);

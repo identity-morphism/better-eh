@@ -1,14 +1,14 @@
 /**
  * Publishes a scheduled tag-data refresh through a pull request.
  *
- * The refresh rewrites `assets/*.bin`, regenerates the embedded core vocabulary and, for the
- * popularity snapshot, the bundle that inlines it. Master requires the `check` status, and only a
- * run triggered by `push`, `pull_request`, `pull_request_review`, `pull_request_target`,
- * `deployment` or `deployment_status` reports a check that satisfies it: a `workflow_dispatch` run
- * counts for nothing, and a push or pull request made with `GITHUB_TOKEN` starts no run at all. The
- * refresh therefore rides `TAG_DATA_TOKEN`, a fine-grained token with contents and pull requests
- * write, which pushes the commit to a scratch branch, opens the pull request that makes `ci.yml`
- * run on a `pull_request` event, watches that run, and squash-merges the commit it validated.
+ * The refresh rewrites `assets/*.bin` and regenerates the embedded core vocabulary. Master requires
+ * the `check` status, and only a run triggered by `push`, `pull_request`, `pull_request_review`,
+ * `pull_request_target`, `deployment` or `deployment_status` reports a check that satisfies it: a
+ * `workflow_dispatch` run counts for nothing, and a push or pull request made with `GITHUB_TOKEN`
+ * starts no run at all. The refresh therefore rides `TAG_DATA_TOKEN`, a fine-grained token with
+ * contents and pull requests write, which pushes the commit to a scratch branch, opens the pull
+ * request that makes `ci.yml` run on a `pull_request` event, watches that run, and squash-merges
+ * the commit it validated.
  */
 
 import { join } from "node:path";
@@ -23,7 +23,6 @@ const PUBLISHED: Readonly<Record<string, true>> = {
   "assets/tag-counts.bin": true,
   "assets/tag-index.bin": true,
   "src/tags/core-vocabulary.ts": true,
-  "dist/better-eh.user.js": true,
 };
 
 interface Options {
@@ -139,7 +138,7 @@ function openPullRequest(message: string, branch: string, auth: Record<string, s
       "--title",
       message,
       "--body",
-      "Scheduled tag data refresh. The bundle is rebuilt because it inlines the core counts.",
+      "Scheduled tag data refresh. The release build picks up the new embedded counts.",
     ],
     auth,
   ).trim();
@@ -235,9 +234,6 @@ async function main(): Promise<void> {
   }
   const auth = { GH_TOKEN: token, GH_REPO: repository };
   const remote = `https://x-access-token:${token}@github.com/${repository}.git`;
-
-  console.log("publish-data: rebuilding the bundle from the refreshed data");
-  run([process.execPath, "build.ts"]);
 
   const paths = changedPaths();
   if (paths.length === 0) {

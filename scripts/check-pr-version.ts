@@ -1,9 +1,10 @@
 /**
  * Fails when a pull request moves the release version.
  *
- * Releases own the number: `bun run release <bump>` bumps `package.json`, rebuilds `dist/`, commits
- * and tags. A pull request that picks its own version collides with the next release, so CI checks
- * the field against the base commit and asks for the version to be left alone.
+ * Releases own the number: `bun run release <bump>` bumps `package.json`, builds the release
+ * bundle, commits and tags. A pull request that picks its own version collides with the next
+ * release, so CI checks the field against the base commit and asks for the version to be left
+ * alone.
  */
 
 interface PackageJson {
@@ -23,8 +24,8 @@ export function versionDrift(
   }
   return (
     `package.json moved ${baseVersion ?? "<missing>"} -> ${currentVersion}. Leave "version" ` +
-    "alone in a pull request; `bun run release <patch|minor|major>` bumps it, rebuilds dist/ and " +
-    "tags the commit."
+    "alone in a pull request; `bun run release <patch|minor|major>` bumps it, builds the bundle " +
+    "and tags the commit."
   );
 }
 
