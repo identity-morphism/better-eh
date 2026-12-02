@@ -17,10 +17,11 @@ const SUPPORT_URL = `${REPO_URL}/issues/new/choose`;
 const USERSCRIPT_URL = `https://github.com/${REPO}/releases/latest/download/better-eh.user.js`;
 const HEADER_START = "// ==UserScript==";
 const HEADER_END = "// ==/UserScript==";
-const META_LINE = /^\/\/\s*@([A-Za-z-]+)(?:\s+(.*?))?\s*$/u;
+const META_LINE = /^\/\/\s*@([A-Za-z-]+(?::[A-Za-z0-9-]+)?)(?:\s+(.*?))?\s*$/u;
 
 interface PackageJson {
   version: string;
+  localizedDescriptions?: Readonly<Record<string, string>>;
 }
 
 type Meta = ReadonlyMap<string, readonly string[]>;
@@ -86,6 +87,11 @@ if (!hasValue(header, "version", pkg.version)) {
 for (const [key, value] of REQUIRED_VALUES) {
   if (!hasValue(header, key, value)) {
     failures.push(`@${key} must be ${value}`);
+  }
+}
+for (const [locale, description] of Object.entries(pkg.localizedDescriptions ?? {})) {
+  if (!hasValue(header, `description:${locale}`, description)) {
+    failures.push(`@description:${locale} must be ${description}`);
   }
 }
 for (const pattern of REQUIRED_MATCHES) {
