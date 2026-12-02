@@ -10368,8 +10368,18 @@ ${text}
     let stopped = false;
     const isStopped = () => stopped;
     const observer = new IntersectionObserver((entries) => {
-      if (armed && entries.some((entry) => entry.isIntersecting)) {
-        fetchNext();
+      if (entries.some((entry) => entry.isIntersecting)) {
+        if (armed) {
+          fetchNext();
+        }
+        return;
+      }
+      chained = 0;
+      if (!more.hidden) {
+        more.hidden = true;
+        status.textContent = "";
+        armed = true;
+        onChange?.();
       }
     }, { rootMargin });
     const finish = (text) => {
@@ -10422,7 +10432,6 @@ ${text}
         armed = false;
         status.textContent = "";
         more.hidden = false;
-        observer.disconnect();
         onChange?.();
         return appended;
       }

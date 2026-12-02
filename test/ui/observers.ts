@@ -26,9 +26,9 @@ export class TestObserver {
     this.targets.clear();
   }
 
-  trigger(target: Element): void {
+  trigger(target: Element, isIntersecting = true): void {
     this.callback(
-      [{ target, isIntersecting: true } as IntersectionObserverEntry],
+      [{ target, isIntersecting } as IntersectionObserverEntry],
       this as unknown as IntersectionObserver,
     );
   }

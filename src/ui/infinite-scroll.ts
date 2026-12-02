@@ -82,8 +82,20 @@ export function infiniteScroll<T>({
 
   const observer = new IntersectionObserver(
     (entries) => {
-      if (armed && entries.some((entry) => entry.isIntersecting)) {
-        void fetchNext();
+      if (entries.some((entry) => entry.isIntersecting)) {
+        if (armed) {
+          void fetchNext();
+        }
+        return;
+      }
+      // The sentinel left the pre-fetch range: the next entry is a fresh gesture, so its chain
+      // budget starts over — including one that ended on Load more.
+      chained = 0;
+      if (!more.hidden) {
+        more.hidden = true;
+        status.textContent = "";
+        armed = true;
+        onChange?.();
       }
     },
     { rootMargin },
@@ -141,11 +153,11 @@ export function infiniteScroll<T>({
     chained += 1;
     if (chained >= maxChainedPages) {
       // The reader is at the bottom of a long document: hand the next step to a deliberate
-      // gesture instead of fetching the whole remaining gallery in one scroll event.
+      // gesture instead of fetching the whole remaining gallery in one scroll event. Keep
+      // observing so the next gesture can re-arm automatically.
       armed = false;
       status.textContent = "";
       more.hidden = false;
-      observer.disconnect();
       onChange?.();
       return appended;
     }
