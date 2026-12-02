@@ -1,8 +1,9 @@
 // ==UserScript==
 // @name         Better EH
 // @namespace    https://github.com/identity-morphism/better-eh
-// @version      1.1.3
+// @version      1.1.4
 // @description  A userscript that reskins E-Hentai and ExHentai into one consistent, image-first interface: galleries, listings, favorites, toplists, torrents and the reader, with tag autocomplete and prefetching.
+// @description:zh-CN  E-Hentai / ExHentai 界面重制：画廊、列表、收藏、排行榜、种子站与全屏阅读器，支持标签自动补全和图片预取（界面目前为英文）。
 // @author       identity-morphism
 // @homepageURL  https://github.com/identity-morphism/better-eh
 // @supportURL   https://github.com/identity-morphism/better-eh/issues/new/choose
