@@ -7,9 +7,15 @@ import type { RetryWithNlOptions, ViewerPageOptions } from "./loader";
 /** Navigation bursts are common; only the page the reader settles on is worth warming. */
 export const PREFETCH_IDLE_MS = 150;
 
-/** The part of a preloaded image the warmer needs: one error listener. */
+/** The part of a preloaded image the warmer needs: its completion state and its events. */
 export interface PreloadedImage {
-  addEventListener(type: "error", listener: () => void, options?: { once?: boolean }): void;
+  readonly complete: boolean;
+  readonly naturalWidth: number;
+  addEventListener(
+    type: "load" | "error",
+    listener: () => void,
+    options?: { once?: boolean },
+  ): void;
 }
 
 /** A timer source; tests inject a fake so the idle debounce is deterministic. */
@@ -37,12 +43,30 @@ interface PrefetcherDeps {
   clock: PrefetcherClock;
 }
 
+/** One page in the warmed window and the state of its image. */
+export type PrefetchState = "current" | "queued" | "loading" | "ready" | "failed";
+
+/** One entry in the prefetch window, as the reader's status strip renders it. */
+export interface PrefetchSlot {
+  /** Signed distance from the page on screen; 0 is that page. */
+  readonly offset: number;
+  /** Parsed viewer data, once the page's HTML has been warmed. */
+  readonly page: PageData | null;
+  /** The image source being warmed; replaced when a token retry finds a new one. */
+  readonly src: string | null;
+  readonly image: PrefetchState;
+}
+
 /** One independent warmed window; the viewer owns one per mount. */
 export interface Prefetcher {
   /** Replace the current window with `data`'s neighbours, nearest first, after the idle delay. */
   warm(data: PageData): void;
   /** Stop warming further pages; orphaned requests abort, joined navigations finish. */
   cancel(): void;
+  /** The current window, nearest first; the page on screen is offset 0. */
+  slots(): readonly PrefetchSlot[];
+  /** Observe each window change; the returned function unsubscribes. */
+  subscribe(listener: (slots: readonly PrefetchSlot[]) => void): () => void;
 }
 
 /**
@@ -58,6 +82,31 @@ export function createPrefetcher(deps: PrefetcherDeps): Prefetcher {
   let inflight: AbortController | null = null;
   /** One request at a time, so a warm can never occupy more than one queue slot. */
   let chain: Promise<void> = Promise.resolve();
+  const slots = new Map<number, PrefetchSlot>();
+  const listeners = new Set<(slots: readonly PrefetchSlot[]) => void>();
+
+  const ordered = (): PrefetchSlot[] =>
+    [...slots.values()].sort(
+      (left, right) => Math.abs(left.offset) - Math.abs(right.offset) || left.offset - right.offset,
+    );
+
+  function notify(): void {
+    const snapshot = ordered();
+    for (const listener of listeners) {
+      listener(snapshot);
+    }
+  }
+
+  function patchSlot(offset: number, patch: Partial<PrefetchSlot>): void {
+    const previous = slots.get(offset) ?? {
+      offset,
+      page: null,
+      src: null,
+      image: "queued" as const,
+    };
+    slots.set(offset, { ...previous, ...patch });
+    notify();
+  }
 
   function stop(): void {
     generation += 1;
@@ -120,21 +169,54 @@ export function createPrefetcher(deps: PrefetcherDeps): Prefetcher {
     });
   }
 
-  /** Warm one page's image and let a failed image trigger a single no-limit retry. */
-  function preloadPageImage(page: PageData, mine: number, signal: AbortSignal): void {
-    const img = deps.preloadImage(page.imgSrc);
+  /**
+   * Warm one page's image, publishing its load state and letting a failure trigger a single
+   * no-limit retry.
+   */
+  function preloadPageImage(
+    page: PageData,
+    offset: number,
+    mine: number,
+    signal: AbortSignal,
+  ): void {
+    const source = page.imgSrc;
+    const mark = (state: PrefetchState): void => {
+      if (generation !== mine || signal.aborted) {
+        return;
+      }
+      const slot = slots.get(offset);
+      // A retry may have replaced the source while the old request's event was pending.
+      if (slot?.src !== source) {
+        return;
+      }
+      patchSlot(offset, { image: state });
+    };
+
+    const img = deps.preloadImage(source);
+    if (img.complete && img.naturalWidth > 0) {
+      mark("ready");
+      return;
+    }
+
+    img.addEventListener("load", () => mark("ready"), { once: true });
     img.addEventListener(
       "error",
       () => {
+        mark("failed");
         if (generation !== mine || signal.aborted) {
           return;
         }
         void deps
           .retryWithNl(page, { signal, priority: priorityOf("prefetch") })
           .then((retried) => {
-            if (retried !== null && retried.imgSrc !== "" && generation === mine) {
-              deps.preloadImage(retried.imgSrc);
+            if (retried === null || retried.imgSrc === "" || generation !== mine) {
+              return;
             }
+            if (signal.aborted || slots.get(offset)?.src !== source) {
+              return;
+            }
+            patchSlot(offset, { page: retried, src: retried.imgSrc, image: "loading" });
+            preloadPageImage(retried, offset, mine, signal);
           });
       },
       { once: true },
@@ -144,6 +226,7 @@ export function createPrefetcher(deps: PrefetcherDeps): Prefetcher {
   async function warmOneWay(
     start: PageData,
     step: (page: PageData) => string | null,
+    direction: 1 | -1,
     mine: number,
     signal: AbortSignal,
     depth: number,
@@ -162,9 +245,13 @@ export function createPrefetcher(deps: PrefetcherDeps): Prefetcher {
       if (next === null || generation !== mine) {
         break;
       }
+      const offset = direction * (index + 1);
       if (next.imgSrc) {
-        preloadPageImage(next, mine, signal);
+        patchSlot(offset, { page: next, src: next.imgSrc, image: "loading" });
+        preloadPageImage(next, offset, mine, signal);
         images.push(next.imgSrc);
+      } else {
+        patchSlot(offset, { page: next, src: null, image: "failed" });
       }
       page = next;
     }
@@ -191,6 +278,9 @@ export function createPrefetcher(deps: PrefetcherDeps): Prefetcher {
 
   function warm(data: PageData): void {
     stop();
+    slots.clear();
+    slots.set(0, { offset: 0, page: data, src: data.imgSrc || null, image: "current" });
+    notify();
     if (deps.saveData?.() === true) {
       return;
     }
@@ -209,8 +299,8 @@ export function createPrefetcher(deps: PrefetcherDeps): Prefetcher {
       }
       void (async () => {
         const [forward, backward] = await Promise.all([
-          warmOneWay(data, (page) => page.nextHref, mine, signal.signal, depth),
-          warmOneWay(data, (page) => page.prevHref, mine, signal.signal, depth),
+          warmOneWay(data, (page) => page.nextHref, 1, mine, signal.signal, depth),
+          warmOneWay(data, (page) => page.prevHref, -1, mine, signal.signal, depth),
         ]);
         if (generation === mine) {
           touchWarmed(forward, backward);
@@ -221,5 +311,16 @@ export function createPrefetcher(deps: PrefetcherDeps): Prefetcher {
     }, PREFETCH_IDLE_MS);
   }
 
-  return { warm, cancel: stop };
+  return {
+    warm,
+    cancel: stop,
+    slots: ordered,
+    subscribe(listener) {
+      listeners.add(listener);
+      listener(ordered());
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
 }

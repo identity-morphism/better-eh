@@ -1,6 +1,7 @@
 import { saveResume } from "../data/resume";
 import { preloadImage, touchImage } from "../fetch/images";
 import { loader } from "../fetch/loader";
+import type { PrefetchSlot } from "../fetch/prefetch";
 import { createPrefetcher } from "../fetch/prefetch";
 import { isKey } from "../keymap";
 import { log } from "../log";
@@ -13,6 +14,7 @@ import { getSettings, onSettingsChange, updateSetting } from "../settings";
 import shellHtml from "../shell.html" with { type: "text" };
 import type { PageData } from "../types";
 import { icon, isEditableTarget } from "../ui/dom";
+import { createPrefetchStrip } from "../ui/prefetch-strip";
 import { titleNodes } from "../ui/title";
 import { showToast } from "../ui/toast";
 import { applyViewMode, setCursorHidden } from "../view-mode";
@@ -22,6 +24,16 @@ import { requireShell } from "./shell";
 
 const HIDE_CURSOR_AFTER = 3000;
 const SWIPE_MIN = 50;
+/** A cached image paints inside this window; only a real wait earns the loading panel. */
+const LOADING_DELAY_MS = 150;
+
+const PREFETCH_STATE_TEXT: Record<PrefetchSlot["image"], string> = {
+  current: "current page",
+  queued: "waiting",
+  loading: "downloading image",
+  ready: "image ready",
+  failed: "image failed",
+};
 
 /** The last HUD payload written to the DOM, so identical frames cost no writes. */
 interface WrittenHud {
@@ -59,6 +71,9 @@ export function mountViewer(host: HTMLElement, pageData: PageData, ctx: ViewCont
     elErrorText: requireShell("img-error-text"),
     elErrorRetry: requireShell("img-error-retry"),
     elErrorNative: requireShell("img-error-native"),
+    elPrefetch: requireShell("prefetch-strip"),
+    elLoading: requireShell("img-loading"),
+    elLoadingText: requireShell("img-loading-text"),
   };
   // The shell ships empty containers; the icons come from the shared set, not text glyphs.
   ui.elGallery.append(icon("back"));
@@ -84,6 +99,82 @@ export function mountViewer(host: HTMLElement, pageData: PageData, ctx: ViewCont
       clearTimeout: (handle) => window.clearTimeout(handle),
     },
   });
+
+  const strip = createPrefetchStrip(ui.elPrefetch);
+  let unsubscribeStrip: (() => void) | null = null;
+
+  /** Subscribe only while the setting asks for the strip, so a disabled strip costs nothing. */
+  const startStrip = (): void => {
+    if (unsubscribeStrip !== null) {
+      return;
+    }
+    unsubscribeStrip = prefetcher.subscribe((slots) => {
+      const current = slots.find((slot) => slot.offset === 0)?.page ?? null;
+      strip.update(
+        slots.map((slot) => {
+          const page = slot.page;
+          const expected =
+            current !== null && Number.isFinite(current.pageNum)
+              ? String(current.pageNum + slot.offset)
+              : "?";
+          const label = page !== null ? String(page.pageNum) : expected;
+          const where = page !== null ? `Page ${page.counterText}` : `Page ${label}`;
+          const state = PREFETCH_STATE_TEXT[slot.image];
+          return {
+            offset: slot.offset,
+            label,
+            title: `${where} — ${state}`,
+            state: slot.image,
+          };
+        }),
+      );
+    });
+  };
+
+  const stopStrip = (): void => {
+    unsubscribeStrip?.();
+    unsubscribeStrip = null;
+    strip.destroy();
+  };
+
+  if (getSettings().prefetchStrip) {
+    startStrip();
+  }
+
+  /** One warm per page URL: a retry can hand back a new object for the same page. */
+  let warmedUrl: string | null = null;
+  const warmCurrent = (page: PageData): void => {
+    if (page.viewerUrl === warmedUrl) {
+      return;
+    }
+    warmedUrl = page.viewerUrl;
+    prefetcher.warm(page);
+  };
+
+  let loadingTimer: number | undefined;
+  let loadingFor: string | null = null;
+
+  const hideLoading = (): void => {
+    if (loadingTimer !== undefined) {
+      window.clearTimeout(loadingTimer);
+      loadingTimer = undefined;
+    }
+    loadingFor = null;
+    ui.elLoading.hidden = true;
+  };
+
+  /** Arm the panel after a short grace period, so an already-cached page never flashes it. */
+  const showLoading = (page: PageData | null, text = "Loading page"): void => {
+    loadingFor = page?.viewerUrl ?? null;
+    ui.elLoadingText.textContent = page === null ? text : `${text} ${page.counterText}`;
+    if (!ui.elLoading.hidden || loadingTimer !== undefined) {
+      return;
+    }
+    loadingTimer = window.setTimeout(() => {
+      loadingTimer = undefined;
+      ui.elLoading.hidden = false;
+    }, LOADING_DELAY_MS);
+  };
 
   const setHelp = (open: boolean): void => {
     ui.elHelp.hidden = !open;
@@ -124,6 +215,7 @@ export function mountViewer(host: HTMLElement, pageData: PageData, ctx: ViewCont
   };
 
   const showError = (page: PageData): void => {
+    hideLoading();
     ui.elErrorText.textContent = `Page ${page.counterText} could not be loaded.`;
     // Retry cannot help when the page carries no `nl` token, so the native view is the way out.
     ui.elErrorNative.href = nativeUrl(page.viewerUrl);
@@ -178,11 +270,16 @@ export function mountViewer(host: HTMLElement, pageData: PageData, ctx: ViewCont
         hudPage = state.page;
         rememberPosition(state.page);
       }
+      warmCurrent(state.page);
     },
     onSurfaceChange: () => {
       zoom.syncSurface();
     },
     onImageLoaded: (page) => {
+      // A spread companion loads after the main page; only the page the panel waits on clears it.
+      if (loadingFor === null || page.viewerUrl === loadingFor) {
+        hideLoading();
+      }
       hideError();
       log("image displayed", page.imgSrc);
     },
@@ -224,6 +321,7 @@ export function mountViewer(host: HTMLElement, pageData: PageData, ctx: ViewCont
     const page = navigation.currentPage();
     void (async () => {
       hideError();
+      showLoading(page, "Retrying page");
       const retried = await loader.retryWithNl(page, { signal: ctx.signal });
       if (ctx.signal.aborted) {
         return;
@@ -354,6 +452,13 @@ export function mountViewer(host: HTMLElement, pageData: PageData, ctx: ViewCont
     ui.elImg.alt = `${data.galleryTitle.primary} — page ${data.counterText}`;
     hideError();
 
+    // Continuous mode reports each stacked page with its own inline placeholder instead.
+    if (navigation.continuous) {
+      hideLoading();
+    } else {
+      showLoading(data);
+    }
+
     // The active adapter owns which surface loads the page: the main image, the spread pair, or
     // the stack's first entry.
     navigation.show(data);
@@ -388,9 +493,19 @@ export function mountViewer(host: HTMLElement, pageData: PageData, ctx: ViewCont
       readingDirection: settings.readingDirection,
     });
     ui.elContinuous.style.setProperty("--reader-gap", `${settings.gap}px`);
+    if (settings.prefetchStrip) {
+      startStrip();
+    } else {
+      stopStrip();
+    }
     updateTitleWidth();
     if (settings.readerMode !== activeMode) {
       activeMode = settings.readerMode;
+      if (settings.readerMode === "continuous") {
+        hideLoading();
+      } else {
+        showLoading(navigation.currentPage());
+      }
       navigation.setMode(settings.readerMode);
     }
     zoom.updateZoom(null, settings.fitHeight);
@@ -744,6 +859,8 @@ export function mountViewer(host: HTMLElement, pageData: PageData, ctx: ViewCont
       }
       flushResume();
       prefetcher.cancel();
+      stopStrip();
+      hideLoading();
       resizeObserver.disconnect();
       navigation.stop();
       ui.elImg.removeAttribute("src");
@@ -752,5 +869,5 @@ export function mountViewer(host: HTMLElement, pageData: PageData, ctx: ViewCont
     { once: true },
   );
 
-  prefetcher.warm(pageData);
+  warmCurrent(pageData);
 }

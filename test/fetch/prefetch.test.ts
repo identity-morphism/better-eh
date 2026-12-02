@@ -2,7 +2,12 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { RateLimitedError } from "../../src/fetch/errors";
 import type { RetryWithNlOptions, ViewerPageOptions } from "../../src/fetch/loader";
-import type { Prefetcher, PrefetcherClock, PreloadedImage } from "../../src/fetch/prefetch";
+import type {
+  Prefetcher,
+  PrefetcherClock,
+  PrefetchSlot,
+  PreloadedImage,
+} from "../../src/fetch/prefetch";
 import { createPrefetcher, PREFETCH_IDLE_MS } from "../../src/fetch/prefetch";
 import { priorityOf } from "../../src/net/priority";
 import type { PageData } from "../../src/types";
@@ -64,19 +69,29 @@ class FakeClock implements PrefetcherClock {
 
 class FakeImage implements PreloadedImage {
   readonly src: string;
-  private listeners: (() => void)[] = [];
+  complete = false;
+  naturalWidth = 0;
+  private listeners: Record<"load" | "error", (() => void)[]> = { load: [], error: [] };
 
   constructor(src: string) {
     this.src = src;
   }
 
-  addEventListener(_type: "error", listener: () => void, _options?: { once?: boolean }): void {
-    this.listeners.push(listener);
+  addEventListener(
+    type: "load" | "error",
+    listener: () => void,
+    _options?: { once?: boolean },
+  ): void {
+    this.listeners[type].push(listener);
   }
 
-  fire(): void {
-    const listeners = this.listeners;
-    this.listeners = [];
+  fire(type: "load" | "error" = "error"): void {
+    if (type === "load") {
+      this.complete = true;
+      this.naturalWidth = 800;
+    }
+    const listeners = this.listeners[type];
+    this.listeners[type] = [];
     for (const listener of listeners) {
       listener();
     }
@@ -351,6 +366,63 @@ describe("prefetch scheduling", () => {
       rig.pages.image(2),
       rig.pages.image(4),
     ]);
+  });
+
+  test("publishes the window and each image's download state", async () => {
+    const rig = createRig("state", 4, 1);
+    const frames: PrefetchSlot[][] = [];
+    const unsubscribe = rig.prefetcher.subscribe((slots) => {
+      frames.push([...slots]);
+    });
+
+    rig.prefetcher.warm(rig.pages.page(2));
+    expect(rig.prefetcher.slots().map((slot) => [slot.offset, slot.image])).toEqual([
+      [0, "current"],
+    ]);
+
+    rig.clock.advance(PREFETCH_IDLE_MS);
+    await flushMicrotasks(500);
+
+    expect(
+      rig.prefetcher.slots().map((slot) => [slot.offset, slot.page?.pageNum, slot.image]),
+    ).toEqual([
+      [0, 2, "current"],
+      [-1, 1, "loading"],
+      [1, 3, "loading"],
+    ]);
+
+    const ahead = rig.images.preloaded.find((image) => image.src === rig.pages.image(3));
+    if (ahead === undefined) {
+      throw new Error("the forward image was never preloaded");
+    }
+    ahead.fire("load");
+    expect(rig.prefetcher.slots().find((slot) => slot.offset === 1)?.image).toBe("ready");
+
+    const behind = rig.images.preloaded.find((image) => image.src === rig.pages.image(1));
+    if (behind === undefined) {
+      throw new Error("the backward image was never preloaded");
+    }
+    const fixed = "https://img.test/nl/fixed-state.jpg";
+    rig.controls.retryResult = { ...rig.pages.page(1), imgSrc: fixed };
+    behind.fire("error");
+    await flushMicrotasks(50);
+
+    const retried = rig.prefetcher.slots().find((slot) => slot.offset === -1);
+    expect(retried?.src).toBe(fixed);
+    expect(retried?.image).toBe("loading");
+
+    const replacement = rig.images.preloaded.find((image) => image.src === fixed);
+    if (replacement === undefined) {
+      throw new Error("the retried image was never preloaded");
+    }
+    replacement.fire("load");
+    expect(rig.prefetcher.slots().find((slot) => slot.offset === -1)?.image).toBe("ready");
+    expect(frames.length).toBeGreaterThan(3);
+
+    unsubscribe();
+    const count = frames.length;
+    rig.prefetcher.warm(rig.pages.page(3));
+    expect(frames.length).toBe(count);
   });
 
   test("a burst of navigation warms only the page it settles on", async () => {

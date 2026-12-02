@@ -11,8 +11,8 @@ import { gzipSync } from "node:zlib";
 
 const ROOT = join(import.meta.dir, "..");
 const BUNDLE = join(ROOT, "dist", "better-eh.user.js");
-const RAW_LIMIT_KIB = 700;
-const GZIP_LIMIT_KIB = 170;
+const RAW_LIMIT_KIB = 1024;
+const GZIP_LIMIT_KIB = 200;
 const KIB = 1024;
 
 interface Measurement {

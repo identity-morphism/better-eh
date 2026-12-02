@@ -69,6 +69,11 @@
     </dl>
   </div>
   <div id="hud-toast" role="status" aria-live="polite" aria-atomic="true"></div>
+  <div id="prefetch-strip" role="group" aria-label="Prefetch status" hidden></div>
+  <div id="img-loading" role="progressbar" aria-label="Loading image" hidden>
+    <p id="img-loading-text">Loading page…</p>
+    <div class="img-loading-bar" aria-hidden="true"><span></span></div>
+  </div>
   <div id="img-error" role="alert" hidden>
     <p id="img-error-text">This page could not be loaded.</p>
     <button id="img-error-retry" class="img-error-retry" type="button">Retry</button>

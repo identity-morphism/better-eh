@@ -23,6 +23,9 @@ export const SHELL_IDS = [
   "hud-search",
   "hud-help",
   "hud-toast",
+  "prefetch-strip",
+  "img-loading",
+  "img-loading-text",
   "img-error",
   "img-error-text",
   "img-error-retry",
@@ -55,6 +58,9 @@ interface ShellElements {
   "hud-search": HTMLAnchorElement;
   "hud-help": HTMLElement;
   "hud-toast": HTMLElement;
+  "prefetch-strip": HTMLElement;
+  "img-loading": HTMLElement;
+  "img-loading-text": HTMLElement;
   "img-error": HTMLElement;
   "img-error-text": HTMLElement;
   "img-error-retry": HTMLButtonElement;
