@@ -63,6 +63,82 @@ describe("infiniteScroll", () => {
     expect(appended).toEqual(["item1", "item2", "item3", "item4"]);
   });
 
+  test("does not cap pages fetched by separate scroll gestures", async () => {
+    const appended: string[] = [];
+    const calls: string[] = [];
+    const pages: Record<string, CursorPage<string>> = {};
+    for (let index = 1; index <= 6; index++) {
+      pages[`/p${index}`] = {
+        items: [`item${index}`],
+        next: index === 6 ? null : `/p${index + 1}`,
+      };
+    }
+
+    const controller = infiniteScroll<string>({
+      next: "/p1",
+      key: (value) => value,
+      noun: "items",
+      signal: new AbortController().signal,
+      load: (url) => {
+        calls.push(url);
+        return Promise.resolve(pages[url] ?? { items: [], next: null });
+      },
+      append: (items) => appended.push(...items),
+    });
+
+    // Each gesture: the sentinel scrolls out of range, then back in before its own page is due.
+    for (let gesture = 0; gesture < 6; gesture++) {
+      lastObserver().trigger(controller.element, false);
+      await settle();
+      lastObserver().trigger(controller.element);
+      await settle();
+    }
+
+    expect(calls).toEqual(["/p1", "/p2", "/p3", "/p4", "/p5", "/p6"]);
+    expect(appended).toEqual(["item1", "item2", "item3", "item4", "item5", "item6"]);
+    expect(controller.element.querySelector<HTMLButtonElement>(".infinite-more")?.hidden).toBe(
+      true,
+    );
+  });
+
+  test("re-arms automatically once the sentinel leaves a capped run", async () => {
+    const calls: string[] = [];
+    const pages: Record<string, CursorPage<string>> = {};
+    for (let index = 1; index <= 5; index++) {
+      pages[`/p${index}`] = {
+        items: [`item${index}`],
+        next: index === 5 ? null : `/p${index + 1}`,
+      };
+    }
+
+    const controller = infiniteScroll<string>({
+      next: "/p1",
+      key: (value) => value,
+      noun: "items",
+      signal: new AbortController().signal,
+      load: (url) => {
+        calls.push(url);
+        return Promise.resolve(pages[url] ?? { items: [], next: null });
+      },
+      append: () => undefined,
+    });
+
+    for (let attempt = 0; attempt < 3; attempt++) {
+      lastObserver().trigger(controller.element);
+      await settle();
+    }
+    const more = controller.element.querySelector<HTMLButtonElement>(".infinite-more");
+    expect(more?.hidden).toBe(false);
+
+    lastObserver().trigger(controller.element, false);
+    await settle();
+    expect(more?.hidden).toBe(true);
+
+    lastObserver().trigger(controller.element);
+    await settle();
+    expect(calls).toEqual(["/p1", "/p2", "/p3", "/p4"]);
+  });
+
   test("shows a retry after a failure and resumes from the same page", async () => {
     const appended: string[] = [];
     let attempt = 0;
