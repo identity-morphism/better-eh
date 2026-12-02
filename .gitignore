@@ -1,7 +1,7 @@
 # dependencies (bun install)
 node_modules
 
-# output
+# output (the userscript bundle is committed only by the release script)
 out
 dist/*
 !dist/better-eh.user.js

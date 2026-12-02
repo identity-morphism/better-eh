@@ -80,26 +80,32 @@ bun run release patch --push
 bun run verify:release  # after the repository is public and the tag is pushed
 ```
 
-The release script requires a clean tree and `master`, bumps `package.json`, rebuilds `dist/`,
-commits both and tags `vX.Y.Z`; `--push` sends commit and exact tag atomically. The tag starts
-`.github/workflows/release.yml`, which rebuilds from the tag, fails unless `package.json`, the
-bundle header and the committed `dist/` agree, then creates the GitHub Release with
+The release script requires a clean tree and `master`, bumps `package.json`, builds the bundle to
+verify its header, commits `package.json` and the bundle, and tags `vX.Y.Z`; `--push` sends commit
+and exact tag atomically. The tag starts `.github/workflows/release.yml`, which rebuilds from the
+tag, fails unless `package.json` and the bundle header agree, then creates the GitHub Release with
 `dist/better-eh.user.js` attached. `.github/release.yml` only groups generated notes. Rerun a failed
 publication with `gh workflow run release.yml --ref vX.Y.Z`.
 
-Releases own the version. CI rebuilds `dist/` and fails on any diff, so a behaviour change commits
-the rebuilt bundle and leaves `version` alone; `bun run check:pr-version` fails a pull request that
-moves it, and managers update only on a version change. `bun run check:release-tag` requires the
-newest merged `vX.Y.Z` tag to equal `package.json` and the bundle header; because `bun run release`
-bumps, builds, commits and tags in one step, a version only exists on its release commit, and the
-script refuses to start until a version committed alone is tagged or reverted.
+`dist/` is committed only by `bun run release`: the tracked copy is the update bridge for installs
+whose saved `@updateURL` is still the old raw-master path. Feature pull requests leave it alone (CI
+rejects a `dist/` diff), while CI builds it for `check:header`, `check:size` and the browser smoke
+gate. The release workflow verifies the committed bytes against the build it publishes, and the
+release asset is the canonical update source: installs and update checks read
+`https://github.com/identity-morphism/better-eh/releases/latest/download/better-eh.user.js`. Once a
+migration release has moved those installs onto the release asset, the tracked copy can be dropped
+and `dist/` ignored.
 
-A dependency that generates the bundle changes it (a Tailwind bump rewrites `dist/` CSS), and a
-dependency pull request cannot rebuild it. Dispatch **Rebuild dist** with the bot branch
-(`gh workflow run rebuild-dist.yml -f branch=dependabot/...`) to commit the rebuilt bundle back, or
-land the bump with a commit that runs `bun run build`; otherwise the dist check fails. The workflow
-refuses `master` and `main`, because a release owns the version and the bundle there. Dependabot
-leaves the `bun` pin alone: stable Bun resolves `bun lint` back to the `lint` script and exits 0.
+`bun run check:pr-version` fails a pull request that moves the version, and managers update only on
+a version change. `bun run check:release-tag` requires the newest merged `vX.Y.Z` tag to equal
+`package.json` and the bundle header; because `bun run release` bumps, builds, commits and tags in
+one step, a version only exists on its release commit, and the script refuses to start until a
+version committed alone is tagged or reverted.
+
+A dependency that changes the bundle (a Tailwind bump rewrites its CSS) needs no special checkout
+handling: pull requests never commit `dist/`, and the release build produces the published artifact.
+Dependabot leaves the `bun` pin alone: stable Bun resolves `bun lint` back to the `lint` script and
+exits 0.
 
 CI installs Chromium and Firefox for Playwright and runs the smoke gate against the built bundle and
 local fixtures. Chromium boots every owned view (list, gallery, reader, favorites, toplist, torrents,
@@ -114,12 +120,15 @@ adds the Firefox core pass. Axe runs over the shell and every open panel with th
 and the news page from the public site, then runs the app's parsers and sanity checks. The weekly
 **Live parser canary** workflow runs it and opens an issue on failure; it is advisory, not PR CI.
 
-Sleazy Fork (<https://sleazyfork.org/en/scripts/606064-better-eh>) syncs from this repository's
-`dist/better-eh.user.js`, so publishing needs no upload there. Installed copies still update only
-when `@version` changes, so the GitHub release remains the release step, and the listing can lag a
-release until its next sync. Sleazy Fork serves the bundle through its own update endpoint, rewrites
-`@updateURL`/`@downloadURL` for installs, and rejects minified scripts. `bun run verify:release`
-compares the listing's version too, but only warns.
+Sleazy Fork (<https://sleazyfork.org/en/scripts/606064-better-eh>) syncs from the latest GitHub
+release asset
+(`https://github.com/identity-morphism/better-eh/releases/latest/download/better-eh.user.js`), so
+publishing needs no upload there; point the listing's **Source Syncing** URL at that asset once.
+Greasy Fork's importer follows GitHub's redirect to the asset CDN. Installed copies still update
+only when `@version` changes, so the GitHub release remains the release step, and the listing can
+lag a release until its next sync. Sleazy Fork serves the bundle through its own update endpoint,
+rewrites `@updateURL`/`@downloadURL` for installs, and rejects minified scripts.
+`bun run verify:release` compares the listing's version too, but only warns.
 
 The build publishes Bun's output verbatim: no formatter or minifier, and Tailwind CSS without
 `--minify`. Bun already keeps names and statement breaks, so re-printing only re-wraps lines
@@ -128,8 +137,9 @@ The build publishes Bun's output verbatim: no formatter or minifier, and Tailwin
 ## Tag data refresh
 
 `Update tag popularity` (Mondays 05:17 UTC) and `Update tag vocabulary` (Mondays 05:47 UTC) rewrite
-`assets/*.bin`, regenerate `src/tags/core-vocabulary.ts`, and exit when the upstream release has not
-moved. A real refresh also changes `dist/`, because the bundle inlines the core counts.
+`assets/*.bin` and regenerate `src/tags/core-vocabulary.ts`, and exit when the upstream release has
+not moved. A real refresh also changes the built bundle, because it inlines the core counts; the
+release build picks that up, so the refresh pull request never touches `dist/`.
 
 Master requires the `check` status, and only a run triggered by `push`, `pull_request` (or
 `pull_request_review`, `pull_request_target`, `deployment`, `deployment_status`) reports one; a

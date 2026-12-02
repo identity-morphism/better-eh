@@ -1,10 +1,10 @@
 /**
  * Fails when the checked-out version is not the newest release tag.
  *
- * `bun run release` bumps `package.json`, rebuilds `dist/`, commits and tags the same commit. A
- * version committed without its tag — or a tag that skips the version — is drift: the raw bundle
- * advertises a version no release exists for, and the next release has to guess which number is
- * free. Master therefore only ever carries versions that are already tagged.
+ * `bun run release` bumps `package.json`, builds and commits the bundle, and tags the same commit.
+ * A version committed without its tag — or a tag that skips the version — is drift: the release
+ * asset would advertise a version no release exists for, and the next release has to guess which
+ * number is free. Master therefore only ever carries versions that are already tagged.
  */
 
 import { join } from "node:path";
@@ -51,4 +51,4 @@ if (newest !== `v${pkg.version}`) {
       "`bun run release <patch|minor|major> --push` instead of committing a version on its own.",
   );
 }
-console.log(`release-tag: package.json ${pkg.version} matches ${newest} and the built dist`);
+console.log(`release-tag: package.json ${pkg.version} matches ${newest} and the built bundle`);

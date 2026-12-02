@@ -14,7 +14,7 @@ const BUNDLE = join(ROOT, "dist", "better-eh.user.js");
 const REPO = "identity-morphism/better-eh";
 const REPO_URL = `https://github.com/${REPO}`;
 const SUPPORT_URL = `${REPO_URL}/issues/new/choose`;
-const USERSCRIPT_URL = `https://raw.githubusercontent.com/${REPO}/master/dist/better-eh.user.js`;
+const USERSCRIPT_URL = `https://github.com/${REPO}/releases/latest/download/better-eh.user.js`;
 const HEADER_START = "// ==UserScript==";
 const HEADER_END = "// ==/UserScript==";
 const META_LINE = /^\/\/\s*@([A-Za-z-]+)(?:\s+(.*?))?\s*$/u;

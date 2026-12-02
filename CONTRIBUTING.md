@@ -36,16 +36,12 @@ CI runs these on every pull request. `test:browser` and `check:header` read `dis
 - One concern per pull request; parser fixes, styling and new pages review at different speeds.
 - Parser changes come with a test. Fixtures live in `test/fixtures/`, `test/dom.ts` gives them a
   linkedom document, and `test/parse/` shows the shape.
-- Rebuild the bundle and leave the version alone. CI rebuilds `dist/better-eh.user.js` and fails on
-  any diff, so it belongs in the same commit:
-
-  ```bash
-  bun run build
-  git add dist/better-eh.user.js
-  ```
-
+- Leave `dist/` to the release script: feature PRs do not rebuild it, and CI rejects a `dist/`
+  diff. `bun run release <patch|minor|major>` builds and commits the bundle with the version bump
+  and tag. CI builds the bundle for `check:header`, `check:size` and the browser smoke gate; the
+  Release workflow attaches the same build to the GitHub release.
   `version` in `package.json` belongs to releases: `bun run release <patch|minor|major>` bumps,
-  rebuilds, commits and tags, CI fails a pull request that moves it, and on `master`
+  builds, commits and tags, CI fails a pull request that moves it, and on `master`
   `bun run check:release-tag` fails any version that is not the newest merged `vX.Y.Z` tag.
 
 - Keep the bundle unminified; Sleazy Fork rejects minified listings.

@@ -79,8 +79,9 @@ inserts an exclusion.
      `https://sleazyfork.org/en/scripts/606064-better-eh`
    - **Latest release:**  
      `https://github.com/identity-morphism/better-eh/releases/latest/download/better-eh.user.js`
-   - **Raw master:**  
-     `https://raw.githubusercontent.com/identity-morphism/better-eh/master/dist/better-eh.user.js`
+
+The bundle is published as a release artifact: install from the release asset or Sleazy Fork, and
+updates are checked against the latest release.
 
 Tag suggestions start from an embedded core; the full index downloads in the background. Search
 works without either download.
@@ -122,8 +123,8 @@ bun run release patch --push
 
 Bug reports and feature requests go through the
 [issue templates](https://github.com/identity-morphism/better-eh/issues/new/choose);
-[CONTRIBUTING.md](CONTRIBUTING.md) has the local checks, fixture rules and the `dist/` rebuild
-rule, and [Development](docs/DEVELOPMENT.md) the release detail. Report security problems through
+[CONTRIBUTING.md](CONTRIBUTING.md) has the local checks and fixture rules, and
+[Development](docs/DEVELOPMENT.md) the release detail. Report security problems through
 [advisories](https://github.com/identity-morphism/better-eh/security/advisories/new), not an issue.
 Strip session values from logs and screenshots before posting.
 
