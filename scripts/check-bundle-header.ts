@@ -22,6 +22,7 @@ const META_LINE = /^\/\/\s*@([A-Za-z-]+(?::[A-Za-z0-9-]+)?)(?:\s+(.*?))?\s*$/u;
 interface PackageJson {
   version: string;
   localizedDescriptions?: Readonly<Record<string, string>>;
+  localizedNames?: Readonly<Record<string, string>>;
 }
 
 type Meta = ReadonlyMap<string, readonly string[]>;
@@ -87,6 +88,11 @@ if (!hasValue(header, "version", pkg.version)) {
 for (const [key, value] of REQUIRED_VALUES) {
   if (!hasValue(header, key, value)) {
     failures.push(`@${key} must be ${value}`);
+  }
+}
+for (const [locale, name] of Object.entries(pkg.localizedNames ?? {})) {
+  if (!hasValue(header, `name:${locale}`, name)) {
+    failures.push(`@name:${locale} must be ${name}`);
   }
 }
 for (const [locale, description] of Object.entries(pkg.localizedDescriptions ?? {})) {

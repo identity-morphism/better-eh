@@ -44,5 +44,8 @@
   "packageManager": "bun@1.4.5-canary.20261125.1",
   "localizedDescriptions": {
     "zh-CN": "E-Hentai / ExHentai 界面重制：画廊、列表、收藏、排行榜、种子站与全屏阅读器，支持标签自动补全和图片预取（界面目前为英文）。"
+  },
+  "localizedNames": {
+    "zh-CN": "Better EH"
   }
 }
