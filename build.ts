@@ -7,10 +7,12 @@ interface PackageJson {
   version: string;
   description: string;
   localizedDescriptions?: Readonly<Record<string, string>>;
+  localizedNames?: Readonly<Record<string, string>>;
 }
 
 const pkg = (await Bun.file("./package.json").json()) as PackageJson;
 const localizedDescriptions = Object.entries(pkg.localizedDescriptions ?? {});
+const localizedNames = Object.entries(pkg.localizedNames ?? {});
 
 const USERSCRIPT_NAME = "Better EH";
 const USERSCRIPT_FILE = "better-eh.user.js";
@@ -21,6 +23,7 @@ function makeHeader(): string {
   return `${[
     "// ==UserScript==",
     `// @name         ${USERSCRIPT_NAME}`,
+    ...localizedNames.map(([locale, name]) => `// @name:${locale}  ${name}`),
     `// @namespace    ${PROJECT_URL}`,
     `// @version      ${pkg.version}`,
     `// @description  ${pkg.description}`,
