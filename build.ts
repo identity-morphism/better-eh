@@ -6,9 +6,11 @@ import { PROJECT_ISSUES_URL, PROJECT_URL } from "./src/project";
 interface PackageJson {
   version: string;
   description: string;
+  localizedDescriptions?: Readonly<Record<string, string>>;
 }
 
 const pkg = (await Bun.file("./package.json").json()) as PackageJson;
+const localizedDescriptions = Object.entries(pkg.localizedDescriptions ?? {});
 
 const USERSCRIPT_NAME = "Better EH";
 const USERSCRIPT_FILE = "better-eh.user.js";
@@ -22,6 +24,9 @@ function makeHeader(): string {
     `// @namespace    ${PROJECT_URL}`,
     `// @version      ${pkg.version}`,
     `// @description  ${pkg.description}`,
+    ...localizedDescriptions.map(
+      ([locale, description]) => `// @description:${locale}  ${description}`,
+    ),
     "// @author       identity-morphism",
     `// @homepageURL  ${PROJECT_URL}`,
     `// @supportURL   ${PROJECT_ISSUES_URL}`,
