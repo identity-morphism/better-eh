@@ -146,6 +146,36 @@ describe("renderList", () => {
     expect(pressed.map((chip) => chip.textContent)).toEqual(["Doujinshi"]);
   });
 
+  test("the All chip cycles between every category on and every category off", () => {
+    const all = (): HTMLButtonElement => {
+      const chip = [...host.querySelectorAll<HTMLButtonElement>(".cat-chip")].find(
+        (candidate) => candidate.textContent === "All",
+      );
+      if (!chip) {
+        throw new Error("missing All chip");
+      }
+      return chip;
+    };
+
+    render("f_search=test");
+    expect(all().getAttribute("aria-pressed")).toBe("true");
+    expect(all().title).toBe("Disable every category");
+    all().click();
+    expect(navigations.at(-1)).toBe("/?f_search=test&f_cats=1023");
+
+    // Every category off: the same chip turns them all back on.
+    render("f_search=test&f_cats=1023");
+    expect(all().getAttribute("aria-pressed")).toBe("false");
+    expect(all().title).toBe("Enable every category");
+    all().click();
+    expect(navigations.at(-1)).toBe("/?f_search=test");
+
+    // A partial selection is completed rather than cleared.
+    render("f_search=test&f_cats=2");
+    all().click();
+    expect(navigations.at(-1)).toBe("/?f_search=test");
+  });
+
   test("folds a tag from the parsed page URL into the search", () => {
     const chinese = new URL("https://e-hentai.org/tag/language:chinese");
     renderList(host, { ...EMPTY, url: chinese.href }, parseSearchQuery(chinese), viewContext());
