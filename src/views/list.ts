@@ -12,6 +12,7 @@ import {
   tagTokenFromHref,
 } from "../parse/query";
 import type { ListScope } from "../router";
+import { ALL_CATEGORY_BITS } from "../routes/identity";
 import {
   getSearchDraft,
   isDocumentReload,
@@ -86,16 +87,18 @@ export function listLabels(
 function categoryChips(query: SearchQuery, ctx: ViewContext): HTMLElement {
   const row = el("div", { class: "cat-row", role: "group", "aria-label": "Categories" });
 
+  const allEnabled = query.cats === 0;
   const all = buttonEl({
     class: "cat-chip",
-    "aria-pressed": String(query.cats === 0),
-    title: "Enable every category",
+    "aria-pressed": String(allEnabled),
+    title: allEnabled ? "Disable every category" : "Enable every category",
     text: "All",
   });
   all.addEventListener(
     "click",
     () => {
-      const next = { ...query, cats: 0 };
+      // Cycle: every category on while some are off, every category off while all are on.
+      const next = { ...query, cats: allEnabled ? ALL_CATEGORY_BITS : 0 };
       saveListFilters(next);
       ctx.navigate(buildSearchUrl(next));
     },

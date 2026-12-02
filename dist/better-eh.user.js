@@ -11448,14 +11448,15 @@ ${text}
   }
   function categoryChips(query, ctx) {
     const row = el("div", { class: "cat-row", role: "group", "aria-label": "Categories" });
+    const allEnabled = query.cats === 0;
     const all = buttonEl({
       class: "cat-chip",
-      "aria-pressed": String(query.cats === 0),
-      title: "Enable every category",
+      "aria-pressed": String(allEnabled),
+      title: allEnabled ? "Disable every category" : "Enable every category",
       text: "All"
     });
     all.addEventListener("click", () => {
-      const next = { ...query, cats: 0 };
+      const next = { ...query, cats: allEnabled ? ALL_CATEGORY_BITS : 0 };
       saveListFilters(next);
       ctx.navigate(buildSearchUrl(next));
     }, { signal: ctx.signal });
