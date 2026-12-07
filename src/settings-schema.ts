@@ -122,7 +122,7 @@ export const SETTINGS_SCHEMA: { readonly [K in ScalarKey]: SchemaEntry<K> } = {
     min: 0,
     max: 10,
     label: "Prefetch depth",
-    hint: "Pages warmed in each direction; 0 disables it. Needs two or more network slots.",
+    hint: "Maximum pages warmed each way; the reader shifts and shrinks it by pace and link speed.",
   },
   prefetchStrip: {
     control: "boolean",

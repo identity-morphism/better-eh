@@ -8,7 +8,7 @@
 // @author       identity-morphism
 // @homepageURL  https://github.com/identity-morphism/better-eh
 // @supportURL   https://github.com/identity-morphism/better-eh/issues/new/choose
-// @icon         https://api.iconify.design/ph/book-open-bold.svg
+// @icon         https://raw.githubusercontent.com/identity-morphism/better-eh/master/assets/icon.svg
 // @updateURL    https://github.com/identity-morphism/better-eh/releases/latest/download/better-eh.user.js
 // @downloadURL  https://github.com/identity-morphism/better-eh/releases/latest/download/better-eh.user.js
 // @match        https://e-hentai.org/*
@@ -198,7 +198,7 @@
       min: 0,
       max: 10,
       label: "Prefetch depth",
-      hint: "Pages warmed in each direction; 0 disables it. Needs two or more network slots."
+      hint: "Maximum pages warmed each way; the reader shifts and shrinks it by pace and link speed."
     },
     prefetchStrip: {
       control: "boolean",
@@ -13621,6 +13621,82 @@ ${text}
     }
   }
 
+  // src/fetch/image-cache.ts
+  function normalize(limit) {
+    return Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : 0;
+  }
+  function createImageCache({ limit, onEvict }) {
+    const entries = new Map;
+    let capacity = normalize(limit);
+    let currentPage = null;
+    let seq = 0;
+    const distance = (entry) => {
+      if (currentPage === null) {
+        return 0;
+      }
+      return entry.pageNum === null ? Number.POSITIVE_INFINITY : Math.abs(entry.pageNum - currentPage);
+    };
+    const evictOne = () => {
+      let victim = null;
+      for (const [src, entry] of entries) {
+        const distanceOf = distance(entry);
+        if (victim === null || distanceOf > victim.distance || distanceOf === victim.distance && entry.seq < victim.seq) {
+          victim = { src, distance: distanceOf, seq: entry.seq };
+        }
+      }
+      if (victim === null) {
+        return;
+      }
+      const entry = entries.get(victim.src);
+      entries.delete(victim.src);
+      if (entry !== undefined) {
+        onEvict?.(entry.value, victim.src);
+      }
+    };
+    const trim = () => {
+      while (entries.size > capacity) {
+        evictOne();
+      }
+    };
+    return {
+      get(src) {
+        const entry = entries.get(src);
+        if (entry === undefined) {
+          return;
+        }
+        entry.seq = ++seq;
+        return entry.value;
+      },
+      set(src, value, pageNum = null) {
+        const existing = entries.get(src);
+        if (existing === undefined) {
+          entries.set(src, { value, pageNum: pageNum ?? null, seq: ++seq });
+        } else {
+          existing.value = value;
+          existing.pageNum = pageNum ?? null;
+          existing.seq = ++seq;
+        }
+        trim();
+      },
+      delete(src) {
+        return entries.delete(src);
+      },
+      clear() {
+        for (const [src, entry] of entries) {
+          onEvict?.(entry.value, src);
+        }
+        entries.clear();
+      },
+      setLimit(next) {
+        capacity = normalize(next);
+        trim();
+      },
+      setCurrentPage(pageNum) {
+        currentPage = Number.isFinite(pageNum) ? pageNum : null;
+      }
+    };
+  }
+
   // src/fetch/images.ts
   var preloadContainer = null;
   function ensurePreloadContainer() {
@@ -13638,17 +13714,100 @@ ${text}
     document.body.append(preloadContainer);
     return preloadContainer;
   }
-  var imgCache = createLru(getSettings().imgCacheLimit, (img, src) => {
-    img.remove();
-    log("evicted preload", src);
+  var imgCache = createImageCache({
+    limit: getSettings().imgCacheLimit,
+    onEvict: (img, src) => {
+      img.remove();
+      log("evicted preload", src);
+    }
   });
   onSettingsChange((settings) => {
     imgCache.setLimit(settings.imgCacheLimit);
   });
+  function setImagePage(pageNum) {
+    imgCache.setCurrentPage(pageNum);
+  }
   function touchImage(src) {
     imgCache.get(src);
   }
-  function preloadImage(src) {
+  function tagPage(img, pageNum) {
+    if (pageNum !== undefined && Number.isFinite(pageNum)) {
+      img.__ehPage = pageNum;
+    }
+  }
+  function taggedPage(img) {
+    return img.__ehPage;
+  }
+  function takeImage(src) {
+    const cached = imgCache.get(src);
+    if (cached === undefined) {
+      return null;
+    }
+    imgCache.delete(src);
+    return cached;
+  }
+  function adoptImage(shell, src, pageNum) {
+    const cached = takeImage(src);
+    if (cached === null) {
+      tagPage(shell, pageNum);
+      return shell;
+    }
+    tagPage(cached, pageNum);
+    cached.id = shell.id;
+    cached.className = shell.className;
+    cached.alt = shell.alt;
+    cached.setAttribute("fetchpriority", "high");
+    if (shell.parentNode !== null) {
+      shell.replaceWith(cached);
+    }
+    return cached;
+  }
+  function isImageReady(src) {
+    const img = imgCache.get(src);
+    return img !== undefined && img.complete && img.naturalWidth > 0;
+  }
+  function isImageCached(src) {
+    return imgCache.get(src) !== undefined;
+  }
+  function releaseImage(img, src, pageNum) {
+    if (img.getAttribute("src") !== src) {
+      return false;
+    }
+    if (img.complete && img.naturalWidth === 0) {
+      return false;
+    }
+    img.onload = null;
+    img.onerror = () => {
+      imgCache.delete(src);
+      img.remove();
+      warn("preload error", src);
+    };
+    const page = pageNum ?? taggedPage(img);
+    tagPage(img, page);
+    img.removeAttribute("style");
+    img.removeAttribute("id");
+    img.className = "";
+    img.alt = "";
+    img.setAttribute("fetchpriority", "low");
+    ensurePreloadContainer().append(img);
+    imgCache.set(src, img, page ?? null);
+    return true;
+  }
+  function releaseElementImage(img, fallbackPage) {
+    const src = img.getAttribute("src");
+    if (src === null || src === "") {
+      return;
+    }
+    if (!releaseImage(img, src, taggedPage(img) ?? fallbackPage)) {
+      img.removeAttribute("src");
+    }
+  }
+  function releaseVisibleImages(root, fallbackPage) {
+    for (const img of root.querySelectorAll("img#main-img, img#spread-img, img.reader-page-img")) {
+      releaseElementImage(img, fallbackPage);
+    }
+  }
+  function preloadImage(src, pageNum) {
     const cached = imgCache.get(src);
     if (cached) {
       return cached;
@@ -13667,9 +13826,26 @@ ${text}
     };
     img.src = src;
     container.append(img);
-    imgCache.set(src, img);
+    imgCache.set(src, img, pageNum ?? null);
     log("preloading", src);
     return img;
+  }
+
+  // src/fetch/page-bytes.ts
+  var FILE_SIZE = /(\d[\d,.]*)\s*(B|KB|KiB|MB|MiB|GB|GiB)\b/i;
+  var FALLBACK_PAGE_BYTES = 1500000;
+  function pageImageBytes(page) {
+    const match = FILE_SIZE.exec(page.fileInfo);
+    if (match === null) {
+      return null;
+    }
+    const value = Number.parseFloat((match[1] ?? "").replace(/,/g, ""));
+    if (!Number.isFinite(value) || value <= 0) {
+      return null;
+    }
+    const unit = (match[2] ?? "B").toUpperCase();
+    const factor = unit.startsWith("G") ? 1024 ** 3 : unit.startsWith("M") ? 1024 ** 2 : unit.startsWith("K") ? 1024 : 1;
+    return Math.round(value * factor);
   }
 
   // src/fetch/prefetch.ts
@@ -13756,13 +13932,16 @@ ${text}
         }
         patchSlot(offset, { image: state });
       };
-      const img = deps.preloadImage(source);
+      const img = deps.preloadImage(source, page.pageNum);
       if (img.complete && img.naturalWidth > 0) {
         mark("ready");
         return;
       }
       img.addEventListener("load", () => mark("ready"), { once: true });
       img.addEventListener("error", () => {
+        if (deps.imageCached?.(source) === false) {
+          return;
+        }
         mark("failed");
         if (generation !== mine || signal.aborted) {
           return;
@@ -13779,7 +13958,7 @@ ${text}
         });
       }, { once: true });
     }
-    async function warmOneWay(start, step, direction, mine, signal, depth) {
+    async function warmOneWay(start, step, direction, mine, signal, depth, budget) {
       const images = [];
       let page = start;
       for (let index = 0;index < depth; index++) {
@@ -13796,6 +13975,16 @@ ${text}
         }
         const offset = direction * (index + 1);
         if (next.imgSrc) {
+          const cached = deps.imageCached?.(next.imgSrc) === true;
+          const cost = cached ? 0 : pageImageBytes(next) ?? FALLBACK_PAGE_BYTES;
+          if (index > 0 && cost > 0 && budget.spent + cost > budget.total) {
+            log("prefetch budget reached", direction === 1 ? "ahead" : "behind", next.counterText);
+            for (let rest = index;rest < depth; rest++) {
+              patchSlot(direction * (rest + 1), { page: null, src: null, image: "skipped" });
+            }
+            break;
+          }
+          budget.spent += cost;
           patchSlot(offset, { page: next, src: next.imgSrc, image: "loading" });
           preloadPageImage(next, offset, mine, signal);
           images.push(next.imgSrc);
@@ -13827,10 +14016,17 @@ ${text}
       if (deps.saveData?.() === true) {
         return;
       }
-      const depth = deps.depth();
-      if (depth < 1) {
+      const planned = deps.depths();
+      const forward = Math.max(0, Math.floor(planned.forward));
+      const backward = Math.max(0, Math.floor(planned.backward));
+      if (forward < 1 && backward < 1) {
         return;
       }
+      const measured = deps.byteBudget();
+      const budget = {
+        total: Number.isFinite(measured) ? Math.max(0, measured) : Number.POSITIVE_INFINITY,
+        spent: 0
+      };
       const mine = generation;
       const signal = new AbortController;
       inflight = signal;
@@ -13840,12 +14036,12 @@ ${text}
           return;
         }
         (async () => {
-          const [forward, backward] = await Promise.all([
-            warmOneWay(data, (page) => page.nextHref, 1, mine, signal.signal, depth),
-            warmOneWay(data, (page) => page.prevHref, -1, mine, signal.signal, depth)
+          const [ahead, behind] = await Promise.all([
+            forward > 0 ? warmOneWay(data, (page) => page.nextHref, 1, mine, signal.signal, forward, budget) : [],
+            backward > 0 ? warmOneWay(data, (page) => page.prevHref, -1, mine, signal.signal, backward, budget) : []
           ]);
           if (generation === mine) {
-            touchWarmed(forward, backward);
+            touchWarmed(ahead, behind);
           }
         })().catch((error) => {
           warn("prefetch error", error);
@@ -13865,6 +14061,100 @@ ${text}
       }
     };
   }
+
+  // src/net/network-quality.ts
+  function networkDepthFactor(nav = globalThis.navigator) {
+    const connection = nav?.connection;
+    if (connection === undefined) {
+      return 1;
+    }
+    let factor = 1;
+    if (connection.effectiveType === "slow-2g" || connection.effectiveType === "2g") {
+      factor = 0.25;
+    } else if (connection.effectiveType === "3g") {
+      factor = 0.6;
+    }
+    const downlink = connection.downlink;
+    if (typeof downlink === "number" && Number.isFinite(downlink) && downlink > 0) {
+      if (downlink < 0.5) {
+        factor = Math.min(factor, 0.25);
+      } else if (downlink < 1) {
+        factor = Math.min(factor, 0.5);
+      } else if (downlink < 2) {
+        factor = Math.min(factor, 0.75);
+      }
+    }
+    return factor;
+  }
+  var FULL_BYTE_BUDGET = 12 * 1024 * 1024;
+  var MIN_BYTE_BUDGET = 512 * 1024;
+  function networkByteBudget(nav = globalThis.navigator) {
+    return Math.max(MIN_BYTE_BUDGET, Math.round(FULL_BYTE_BUDGET * networkDepthFactor(nav)));
+  }
+
+  // src/fetch/prefetch-policy.ts
+  var MIN_DWELL_MS = 150;
+  var MAX_DWELL_MS = 120000;
+  var FULL_PACE_MS = 3000;
+  var PACE_FLOOR = 0.5;
+  var DIRECTION_WEIGHT = 0.35;
+  var DWELL_WEIGHT = 0.3;
+  function clamp2(value, min, max) {
+    return Math.min(max, Math.max(min, value));
+  }
+  function createPrefetchPolicy(deps = {}) {
+    const now = deps.now ?? Date.now;
+    const networkFactor = deps.networkFactor ?? networkDepthFactor;
+    let last = null;
+    let lastUrl = null;
+    let direction = 0;
+    let dwell = null;
+    function compute(maxDepth) {
+      const ceiling = Number.isFinite(maxDepth) ? Math.max(0, Math.floor(maxDepth)) : 0;
+      const measured = networkFactor();
+      const link = Number.isFinite(measured) ? clamp2(measured, 0, 1) : 1;
+      if (ceiling < 1 || link <= 0) {
+        return { forward: 0, backward: 0 };
+      }
+      const pace = dwell === null ? 1 : clamp2(dwell / FULL_PACE_MS, PACE_FLOOR, 1);
+      const base = Math.min(ceiling, Math.max(1, Math.round(ceiling * link * pace)));
+      const shift = Math.sign(direction) * Math.max(0, Math.abs(direction) - 0.25) / 0.75;
+      const forward = clamp2(Math.round(base * (1 + 0.8 * shift)), 0, ceiling);
+      const backward = clamp2(Math.round(base * (1 - 0.8 * shift)), 0, ceiling);
+      return { forward, backward };
+    }
+    return {
+      plan(page, maxDepth) {
+        if (page.viewerUrl === lastUrl) {
+          return compute(maxDepth);
+        }
+        lastUrl = page.viewerUrl;
+        const at = now();
+        if (last !== null && last.gallery === page.galleryHref) {
+          const delta = page.pageNum - last.pageNum;
+          if (Number.isFinite(delta) && delta !== 0) {
+            direction = clamp2(direction * (1 - DIRECTION_WEIGHT) + Math.sign(delta) * DIRECTION_WEIGHT, -1, 1);
+          }
+          const elapsed = Math.min(Math.max(0, at - last.at), MAX_DWELL_MS);
+          if (Math.abs(delta) <= 2 && elapsed >= MIN_DWELL_MS) {
+            dwell = dwell === null ? elapsed : dwell * (1 - DWELL_WEIGHT) + elapsed * DWELL_WEIGHT;
+          }
+        } else {
+          direction = 0;
+          dwell = null;
+        }
+        last = { gallery: page.galleryHref, pageNum: page.pageNum, at };
+        return compute(maxDepth);
+      },
+      reset() {
+        last = null;
+        lastUrl = null;
+        direction = 0;
+        dwell = null;
+      }
+    };
+  }
+  var prefetchPolicy = createPrefetchPolicy();
 
   // src/keymap.ts
   function isKey(e, action) {
@@ -14493,10 +14783,19 @@ ${text}
       });
       const clear = () => {
         pairToken += 1;
+        const image = options.spreadImage;
+        if (image.parentElement === options.spreadWrap && image.getAttribute("src") !== null) {
+          const shell = image.cloneNode(false);
+          shell.removeAttribute("src");
+          shell.hidden = true;
+          image.replaceWith(shell);
+          releaseElementImage(image, companion?.pageNum);
+          options.spreadImage = shell;
+        } else if (image.parentElement === options.spreadWrap) {
+          image.hidden = true;
+        }
         companion = null;
         companionSlot = null;
-        options.spreadImage.hidden = true;
-        options.spreadImage.removeAttribute("src");
         setSingle(false);
       };
       const show = (data) => {
@@ -14521,6 +14820,7 @@ ${text}
             return;
           }
           companion = facing;
+          options.spreadImage = adoptImage(options.spreadImage, facing.imgSrc, facing.pageNum);
           options.spreadImage.hidden = false;
           setSingle(false);
           options.spreadImage.alt = `${facing.galleryTitle.primary} — page ${facing.counterText}`;
@@ -14644,12 +14944,12 @@ ${text}
       window.addEventListener("resize", onResize, { passive: true });
       const renderPage = (data) => {
         const node = el("div", { class: "reader-page" });
-        const img = el("img", {
+        const img = adoptImage(el("img", {
           class: "reader-page-img",
           alt: `${data.galleryTitle.primary} — page ${data.counterText}`,
           loading: "lazy",
           decoding: "async"
-        });
+        }), data.imgSrc, data.pageNum);
         const retry = buttonEl({
           class: "btn btn-small reader-page-retry",
           text: "Retry",
@@ -14746,9 +15046,9 @@ ${text}
         base = data;
         options.spreadWrap.hidden = true;
         options.continuousContainer.hidden = false;
-        options.mainImage.removeAttribute("src");
+        releaseElementImage(options.mainImage, data.pageNum);
+        releaseElementImage(options.spreadImage);
         options.spreadImage.hidden = true;
-        options.spreadImage.removeAttribute("src");
         teardown();
         stack = createContinuousStack({
           container: options.continuousContainer,
@@ -14885,6 +15185,7 @@ ${text}
             window.cancelAnimationFrame(frame);
             frame = undefined;
           }
+          releaseVisibleImages(options.continuousContainer, base?.pageNum);
           teardown();
         }
       };
@@ -15031,8 +15332,15 @@ ${text}
         const { node } = cell;
         node.dataset.state = entry.state;
         node.dataset.offset = String(entry.offset);
-        node.title = entry.title;
-        node.textContent = entry.label;
+        if (entry.state === "empty") {
+          node.title = "";
+          node.textContent = "";
+          node.setAttribute("aria-hidden", "true");
+        } else {
+          node.title = entry.title;
+          node.textContent = entry.label;
+          node.removeAttribute("aria-hidden");
+        }
         ordered.push(node);
       }
       for (const [offset, cell] of cells) {
@@ -15099,8 +15407,10 @@ ${text}
     queued: "waiting",
     loading: "downloading image",
     ready: "image ready",
-    failed: "image failed"
+    failed: "image failed",
+    skipped: "over budget"
   };
+  var lastPrefetchWindow = null;
   function mountViewer(host, pageData, ctx) {
     host.innerHTML = shell_default;
     const ui = {
@@ -15136,6 +15446,12 @@ ${text}
     ui.elPrev.append(icon("chevronLeft"));
     ui.elNext.append(icon("chevronRight"));
     ui.elLast.append(icon("last"));
+    if (getSettings().readerMode !== "continuous") {
+      ui.elImg = adoptImage(ui.elImg, pageData.imgSrc, pageData.pageNum);
+    }
+    setImagePage(pageData.pageNum);
+    let activePlan = { forward: 0, backward: 0 };
+    activePlan = prefetchPolicy.plan(pageData, getSettings().prefetchCount);
     const prefetcher = createPrefetcher({
       viewerPage: (url, options) => loader.viewerPage(url, options),
       preloadImage,
@@ -15143,7 +15459,9 @@ ${text}
       retryWithNl: (page, options) => loader.retryWithNl(page, options),
       activeCount: () => net.activeCount,
       concurrency: () => getSettings().netConcurrency,
-      depth: () => getSettings().prefetchCount,
+      depths: () => activePlan,
+      byteBudget: () => networkByteBudget(),
+      imageCached: isImageCached,
       saveData: () => shouldSaveData(getSettings().dataSaver),
       clock: {
         setTimeout: (callback, delayMs) => window.setTimeout(callback, delayMs),
@@ -15152,25 +15470,79 @@ ${text}
     });
     const strip = createPrefetchStrip(ui.elPrefetch);
     let unsubscribeStrip = null;
+    const stripEntries = (slots) => {
+      const byOffset = new Map(slots.map((slot) => [slot.offset, slot]));
+      const current = byOffset.get(0)?.page ?? pageData;
+      const depth = getSettings().prefetchCount;
+      const warming = depth >= 1 && !shouldSaveData(getSettings().dataSaver);
+      const total = Number.parseInt(/\/\s*(\d+)\s*$/.exec(current.counterText)?.[1] ?? "", 10);
+      const lastFromHref = Number.parseInt(/-([\d]+)(?:[/?#]|$)/.exec(current.lastHref ?? "")?.[1] ?? "", 10);
+      const last = Number.isFinite(total) ? total : Number.isFinite(lastFromHref) ? lastFromHref : Number.POSITIVE_INFINITY;
+      const reach = warming && Number.isFinite(current.pageNum) ? Math.max(activePlan.forward, activePlan.backward) : 0;
+      const offsets = [];
+      for (let offset = -reach;offset <= reach; offset++) {
+        offsets.push(offset);
+      }
+      return offsets.map((offset) => {
+        const number = current.pageNum + offset;
+        const planned = offset >= -activePlan.backward && offset <= activePlan.forward;
+        const toward = offset > 0 ? current.nextHref !== null : current.prevHref !== null;
+        const exists = offset === 0 || toward && Number.isFinite(number) && number >= 1 && number <= last;
+        if (!exists || !planned) {
+          return { offset, label: "", title: "", state: "empty" };
+        }
+        const slot = byOffset.get(offset);
+        if (slot === undefined) {
+          const carried = lastPrefetchWindow?.galleryHref === current.galleryHref ? lastPrefetchWindow.pages.get(number) : undefined;
+          if (carried !== undefined && isImageReady(carried.imgSrc)) {
+            return {
+              offset,
+              label: String(number),
+              title: `Page ${carried.counterText} — ${PREFETCH_STATE_TEXT.ready}`,
+              state: "ready"
+            };
+          }
+          return {
+            offset,
+            label: String(number),
+            title: `Page ${number} — ${PREFETCH_STATE_TEXT.queued}`,
+            state: "queued"
+          };
+        }
+        const page = slot.page;
+        const label = page !== null ? String(page.pageNum) : String(number);
+        const where = page !== null ? `Page ${page.counterText}` : `Page ${label}`;
+        return {
+          offset,
+          label,
+          title: `${where} — ${PREFETCH_STATE_TEXT[slot.image]}`,
+          state: slot.image
+        };
+      });
+    };
     const startStrip = () => {
       if (unsubscribeStrip !== null) {
         return;
       }
       unsubscribeStrip = prefetcher.subscribe((slots) => {
-        const current = slots.find((slot) => slot.offset === 0)?.page ?? null;
-        strip.update(slots.map((slot) => {
-          const page = slot.page;
-          const expected = current !== null && Number.isFinite(current.pageNum) ? String(current.pageNum + slot.offset) : "?";
-          const label = page !== null ? String(page.pageNum) : expected;
-          const where = page !== null ? `Page ${page.counterText}` : `Page ${label}`;
-          const state = PREFETCH_STATE_TEXT[slot.image];
-          return {
-            offset: slot.offset,
-            label,
-            title: `${where} — ${state}`,
-            state: slot.image
-          };
-        }));
+        strip.update(stripEntries(slots));
+        const current = slots.find((slot) => slot.offset === 0)?.page ?? pageData;
+        if (lastPrefetchWindow?.galleryHref !== current.galleryHref) {
+          lastPrefetchWindow = { galleryHref: current.galleryHref, pages: new Map };
+        }
+        const window2 = lastPrefetchWindow;
+        window2.pages.set(current.pageNum, current);
+        for (const slot of slots) {
+          if (slot.page !== null) {
+            window2.pages.set(slot.page.pageNum, slot.page);
+          }
+        }
+        const keep = Math.max(getSettings().prefetchCount, 1) + 1;
+        for (const number of window2.pages.keys()) {
+          if (Math.abs(number - current.pageNum) > keep) {
+            window2.pages.delete(number);
+          }
+        }
       });
     };
     const stopStrip = () => {
@@ -15187,6 +15559,9 @@ ${text}
         return;
       }
       warmedUrl = page.viewerUrl;
+      setImagePage(page.pageNum);
+      activePlan = prefetchPolicy.plan(page, getSettings().prefetchCount);
+      log("prefetch plan", page.counterText, activePlan.forward, activePlan.backward);
       prefetcher.warm(page);
     };
     let loadingTimer;
@@ -15762,9 +16137,8 @@ ${text}
       stopStrip();
       hideLoading();
       resizeObserver.disconnect();
+      releaseVisibleImages(ui.elReader, navigation.currentPage().pageNum);
       navigation.stop();
-      ui.elImg.removeAttribute("src");
-      ui.elSpread.removeAttribute("src");
     }, { once: true });
     warmCurrent(pageData);
   }
@@ -20604,6 +20978,11 @@ body.fit-w {
   overflow-y: auto;
   overflow-x: hidden;
 }
+/* A tall natural-width page scrolls past the body's box, so the html canvas shows through below
+   the first viewport; it must stay as black as the reader rather than fall back to the app's grey. */
+html:has(body.eh-viewer) {
+  background: var(--color-void);
+}
 body.fit-w #reader {
   position: relative;
   min-height: 100vh;
@@ -20958,6 +21337,15 @@ body.hud-pinned #prefetch-strip {
 .prefetch-slot[data-state="failed"] {
   border-color: var(--color-danger-line);
   color: var(--color-danger-text);
+}
+/* Planned by the window but not requested because its byte budget was spent. */
+.prefetch-slot[data-state="skipped"] {
+  border-style: dashed;
+  opacity: 0.6;
+}
+/* A page before the first or after the last keeps its slot so the row stays centred. */
+.prefetch-slot[data-state="empty"] {
+  visibility: hidden;
 }
 @media (hover: none) {
   #prefetch-strip {

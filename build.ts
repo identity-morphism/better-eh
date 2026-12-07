@@ -16,7 +16,8 @@ const localizedNames = Object.entries(pkg.localizedNames ?? {});
 
 const USERSCRIPT_NAME = "Better EH";
 const USERSCRIPT_FILE = "better-eh.user.js";
-const USERSCRIPT_ICON = "https://api.iconify.design/ph/book-open-bold.svg";
+const USERSCRIPT_ICON =
+  "https://raw.githubusercontent.com/identity-morphism/better-eh/master/assets/icon.svg";
 const USERSCRIPT_URL = `https://github.com/identity-morphism/better-eh/releases/latest/download/${USERSCRIPT_FILE}`;
 
 function makeHeader(): string {

@@ -1,11 +1,22 @@
 import { saveResume } from "../data/resume";
-import { preloadImage, touchImage } from "../fetch/images";
+import {
+  adoptImage,
+  isImageCached,
+  isImageReady,
+  preloadImage,
+  releaseVisibleImages,
+  setImagePage,
+  touchImage,
+} from "../fetch/images";
 import { loader } from "../fetch/loader";
 import type { PrefetchSlot } from "../fetch/prefetch";
 import { createPrefetcher } from "../fetch/prefetch";
+import type { PrefetchPlan } from "../fetch/prefetch-policy";
+import { prefetchPolicy } from "../fetch/prefetch-policy";
 import { isKey } from "../keymap";
 import { log } from "../log";
 import { shouldSaveData } from "../net/connection";
+import { networkByteBudget } from "../net/network-quality";
 import { net } from "../net/queue";
 import type { ReaderHudState } from "../reader-navigation";
 import { createReaderNavigation } from "../reader-navigation";
@@ -14,6 +25,7 @@ import { getSettings, onSettingsChange, updateSetting } from "../settings";
 import shellHtml from "../shell.html" with { type: "text" };
 import type { PageData } from "../types";
 import { icon, isEditableTarget } from "../ui/dom";
+import type { PrefetchStripEntry } from "../ui/prefetch-strip";
 import { createPrefetchStrip } from "../ui/prefetch-strip";
 import { titleNodes } from "../ui/title";
 import { showToast } from "../ui/toast";
@@ -33,7 +45,19 @@ const PREFETCH_STATE_TEXT: Record<PrefetchSlot["image"], string> = {
   loading: "downloading image",
   ready: "image ready",
   failed: "image failed",
+  skipped: "over budget",
 };
+
+/**
+ * Pages seen in recent prefetch windows, so a remount can show already-cached neighbours as ready
+ * instead of resetting them to `queued` while the new prefetcher repeats its cache hit.
+ */
+let lastPrefetchWindow: { galleryHref: string; pages: Map<number, PageData> } | null = null;
+
+/** Forget the pages remembered for the next mount, as when a reader session ends. */
+export function resetPrefetchMemory(): void {
+  lastPrefetchWindow = null;
+}
 
 /** The last HUD payload written to the DOM, so identical frames cost no writes. */
 interface WrittenHud {
@@ -83,6 +107,19 @@ export function mountViewer(host: HTMLElement, pageData: PageData, ctx: ViewCont
   ui.elNext.append(icon("chevronRight"));
   ui.elLast.append(icon("last"));
 
+  // The prefetcher keeps decoded pages as hidden images. Adopt the element itself for the page
+  // about to be shown: moving a decoded image paints immediately, while pointing the shell's
+  // empty element at the same URL makes the browser decode again and flash the canvas first.
+  if (getSettings().readerMode !== "continuous") {
+    ui.elImg = adoptImage(ui.elImg, pageData.imgSrc, pageData.pageNum);
+  }
+  setImagePage(pageData.pageNum);
+
+  // The reader's plan is measured from its own turns: direction and dwell time shape an
+  // asymmetric window inside the configured ceiling, and slow links shrink it further.
+  let activePlan: PrefetchPlan = { forward: 0, backward: 0 };
+  activePlan = prefetchPolicy.plan(pageData, getSettings().prefetchCount);
+
   // One window owner per mount: a remount replaces it outright, and this view's abort cancels it
   // without touching any other instance. The deps read settings and queue state lazily.
   const prefetcher = createPrefetcher({
@@ -92,7 +129,9 @@ export function mountViewer(host: HTMLElement, pageData: PageData, ctx: ViewCont
     retryWithNl: (page, options) => loader.retryWithNl(page, options),
     activeCount: () => net.activeCount,
     concurrency: () => getSettings().netConcurrency,
-    depth: () => getSettings().prefetchCount,
+    depths: () => activePlan,
+    byteBudget: () => networkByteBudget(),
+    imageCached: isImageCached,
     saveData: () => shouldSaveData(getSettings().dataSaver),
     clock: {
       setTimeout: (callback, delayMs) => window.setTimeout(callback, delayMs),
@@ -103,31 +142,112 @@ export function mountViewer(host: HTMLElement, pageData: PageData, ctx: ViewCont
   const strip = createPrefetchStrip(ui.elPrefetch);
   let unsubscribeStrip: (() => void) | null = null;
 
+  /**
+   * The strip's fixed window, in page order, with the current page in the middle.
+   *
+   * Cells are reserved for pages the prefetcher is about to warm, so the row never resizes or
+   * re-centres as one neighbour arrives after the other, and an offset that arrives late keeps its
+   * place instead of appending out of page order. Jumping pages therefore changes the labels and
+   * states in place rather than rebuilding the row.
+   */
+  const stripEntries = (slots: readonly PrefetchSlot[]): PrefetchStripEntry[] => {
+    const byOffset = new Map(slots.map((slot) => [slot.offset, slot]));
+    const current = byOffset.get(0)?.page ?? pageData;
+    const depth = getSettings().prefetchCount;
+    const warming = depth >= 1 && !shouldSaveData(getSettings().dataSaver);
+    const total = Number.parseInt(/\/\s*(\d+)\s*$/.exec(current.counterText)?.[1] ?? "", 10);
+    const lastFromHref = Number.parseInt(
+      /-([\d]+)(?:[/?#]|$)/.exec(current.lastHref ?? "")?.[1] ?? "",
+      10,
+    );
+    const last = Number.isFinite(total)
+      ? total
+      : Number.isFinite(lastFromHref)
+        ? lastFromHref
+        : Number.POSITIVE_INFINITY;
+    // The window is symmetric around the current page, so the white marker never moves when the
+    // plan grows or shrinks. Pages that do not exist, or that the policy left out of the asymmetric
+    // plan, keep their slot but render nothing.
+    const reach =
+      warming && Number.isFinite(current.pageNum)
+        ? Math.max(activePlan.forward, activePlan.backward)
+        : 0;
+    const offsets: number[] = [];
+    for (let offset = -reach; offset <= reach; offset++) {
+      offsets.push(offset);
+    }
+
+    return offsets.map((offset) => {
+      const number = current.pageNum + offset;
+      const planned = offset >= -activePlan.backward && offset <= activePlan.forward;
+      const toward = offset > 0 ? current.nextHref !== null : current.prevHref !== null;
+      const exists =
+        offset === 0 || (toward && Number.isFinite(number) && number >= 1 && number <= last);
+      if (!exists || !planned) {
+        return { offset, label: "", title: "", state: "empty" };
+      }
+      const slot = byOffset.get(offset);
+      if (slot === undefined) {
+        // A page warmed on the previous mount still has its decoded image; report it as ready
+        // rather than flapping through `queued` until the new prefetcher repeats the cache hit.
+        const carried =
+          lastPrefetchWindow?.galleryHref === current.galleryHref
+            ? lastPrefetchWindow.pages.get(number)
+            : undefined;
+        if (carried !== undefined && isImageReady(carried.imgSrc)) {
+          return {
+            offset,
+            label: String(number),
+            title: `Page ${carried.counterText} — ${PREFETCH_STATE_TEXT.ready}`,
+            state: "ready",
+          };
+        }
+        return {
+          offset,
+          label: String(number),
+          title: `Page ${number} — ${PREFETCH_STATE_TEXT.queued}`,
+          state: "queued",
+        };
+      }
+      const page = slot.page;
+      const label = page !== null ? String(page.pageNum) : String(number);
+      const where = page !== null ? `Page ${page.counterText}` : `Page ${label}`;
+      return {
+        offset,
+        label,
+        title: `${where} — ${PREFETCH_STATE_TEXT[slot.image]}`,
+        state: slot.image,
+      };
+    });
+  };
+
   /** Subscribe only while the setting asks for the strip, so a disabled strip costs nothing. */
   const startStrip = (): void => {
     if (unsubscribeStrip !== null) {
       return;
     }
     unsubscribeStrip = prefetcher.subscribe((slots) => {
-      const current = slots.find((slot) => slot.offset === 0)?.page ?? null;
-      strip.update(
-        slots.map((slot) => {
-          const page = slot.page;
-          const expected =
-            current !== null && Number.isFinite(current.pageNum)
-              ? String(current.pageNum + slot.offset)
-              : "?";
-          const label = page !== null ? String(page.pageNum) : expected;
-          const where = page !== null ? `Page ${page.counterText}` : `Page ${label}`;
-          const state = PREFETCH_STATE_TEXT[slot.image];
-          return {
-            offset: slot.offset,
-            label,
-            title: `${where} — ${state}`,
-            state: slot.image,
-          };
-        }),
-      );
+      strip.update(stripEntries(slots));
+      // Remember this window for the next mount: its pages keep their parsed data and labels even
+      // though the prefetcher itself is rebuilt on every reader page.
+      const current = slots.find((slot) => slot.offset === 0)?.page ?? pageData;
+      if (lastPrefetchWindow?.galleryHref !== current.galleryHref) {
+        lastPrefetchWindow = { galleryHref: current.galleryHref, pages: new Map() };
+      }
+      const window = lastPrefetchWindow;
+      window.pages.set(current.pageNum, current);
+      for (const slot of slots) {
+        if (slot.page !== null) {
+          window.pages.set(slot.page.pageNum, slot.page);
+        }
+      }
+      // Only the pages a window can show matter; drop the rest so long galleries stay bounded.
+      const keep = Math.max(getSettings().prefetchCount, 1) + 1;
+      for (const number of window.pages.keys()) {
+        if (Math.abs(number - current.pageNum) > keep) {
+          window.pages.delete(number);
+        }
+      }
     });
   };
 
@@ -148,6 +268,9 @@ export function mountViewer(host: HTMLElement, pageData: PageData, ctx: ViewCont
       return;
     }
     warmedUrl = page.viewerUrl;
+    setImagePage(page.pageNum);
+    activePlan = prefetchPolicy.plan(page, getSettings().prefetchCount);
+    log("prefetch plan", page.counterText, activePlan.forward, activePlan.backward);
     prefetcher.warm(page);
   };
 
@@ -862,9 +985,8 @@ export function mountViewer(host: HTMLElement, pageData: PageData, ctx: ViewCont
       stopStrip();
       hideLoading();
       resizeObserver.disconnect();
+      releaseVisibleImages(ui.elReader, navigation.currentPage().pageNum);
       navigation.stop();
-      ui.elImg.removeAttribute("src");
-      ui.elSpread.removeAttribute("src");
     },
     { once: true },
   );
