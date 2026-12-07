@@ -129,7 +129,7 @@ export const SETTINGS_SCHEMA: { readonly [K in ScalarKey]: SchemaEntry<K> } = {
     key: "prefetchStrip",
     default: true,
     label: "Prefetch status strip",
-    hint: "Show each nearby page's image state at the bottom of the reader.",
+    hint: "Show each nearby page's image state in a rail beside the reader.",
   },
   maxNlRetry: {
     control: "number",

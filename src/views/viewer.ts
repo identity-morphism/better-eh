@@ -145,10 +145,10 @@ export function mountViewer(host: HTMLElement, pageData: PageData, ctx: ViewCont
   /**
    * The strip's fixed window, in page order, with the current page in the middle.
    *
-   * Cells are reserved for pages the prefetcher is about to warm, so the row never resizes or
+   * Cells are reserved for pages the prefetcher is about to warm, so the rail never resizes or
    * re-centres as one neighbour arrives after the other, and an offset that arrives late keeps its
    * place instead of appending out of page order. Jumping pages therefore changes the labels and
-   * states in place rather than rebuilding the row.
+   * states in place rather than rebuilding the rail.
    */
   const stripEntries = (slots: readonly PrefetchSlot[]): PrefetchStripEntry[] => {
     const byOffset = new Map(slots.map((slot) => [slot.offset, slot]));

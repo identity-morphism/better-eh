@@ -338,15 +338,16 @@ body.hud-pinned #page-nav button {
 
 #prefetch-strip {
   position: fixed;
-  left: 50%;
-  bottom: 12px;
-  transform: translateX(-50%);
+  /* Above the page counter; its capped height stops short of the page arrows at the centre. */
+  bottom: 82px;
+  right: 14px;
   display: flex;
+  flex-direction: column;
   align-items: center;
   gap: 4px;
   padding: 4px;
-  max-width: calc(100vw - 24px);
-  overflow-x: auto;
+  max-height: calc(50vh - 130px);
+  overflow-y: auto;
   border: 1px solid var(--scrim-line);
   border-radius: var(--radius-chip);
   background: var(--scrim-control);
@@ -403,7 +404,7 @@ body.hud-pinned #prefetch-strip {
   border-style: dashed;
   opacity: 0.6;
 }
-/* A page before the first or after the last keeps its slot so the row stays centred. */
+/* A page before the first or after the last keeps its slot so the rail stays centred. */
 .prefetch-slot[data-state="empty"] {
   visibility: hidden;
 }
