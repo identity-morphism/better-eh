@@ -1,6 +1,6 @@
 import { log, warn } from "../log";
 import { getSettings, onSettingsChange } from "../settings";
-import { createLru } from "./lru";
+import { createImageCache } from "./image-cache";
 
 let preloadContainer: HTMLDivElement | null = null;
 
@@ -20,25 +20,159 @@ function ensurePreloadContainer(): HTMLDivElement {
   return preloadContainer;
 }
 
-/** Warm images kept in the DOM; the oldest is dropped from the DOM when the cache is full. */
-const imgCache = createLru<string, HTMLImageElement>(getSettings().imgCacheLimit, (img, src) => {
-  img.remove();
-  log("evicted preload", src);
+/**
+ * Warm images kept in the DOM. Eviction is by distance from the reader's current page, so the pages
+ * on either side survive while a page warmed far ahead (or long left behind) goes first.
+ */
+const imgCache = createImageCache<HTMLImageElement>({
+  limit: getSettings().imgCacheLimit,
+  onEvict: (img, src) => {
+    img.remove();
+    log("evicted preload", src);
+  },
 });
 
-// A smaller cache limit drops the oldest preloaded images immediately; a larger one leaves the
-// current entries in place and applies to later inserts.
+// A smaller cache limit evicts the farthest pages immediately; a larger one applies to later
+// inserts while leaving the current window untouched.
 onSettingsChange((settings) => {
   imgCache.setLimit(settings.imgCacheLimit);
 });
 
-/** Move an already-preloaded image to the newest end; a missing source is left alone. */
+/** Re-centre cache eviction on the page the reader now shows. */
+export function setImagePage(pageNum: number): void {
+  imgCache.setCurrentPage(pageNum);
+}
+
+/** Mark an already-preloaded image as recently used, for distance ties; a missing source is ignored. */
 export function touchImage(src: string): void {
   imgCache.get(src);
 }
 
+/** Page number recorded on an element, so a surface teardown can restore its cache distance. */
+interface PageTagged {
+  __ehPage?: number;
+}
+
+function tagPage(img: HTMLImageElement, pageNum: number | undefined): void {
+  if (pageNum !== undefined && Number.isFinite(pageNum)) {
+    (img as HTMLImageElement & PageTagged).__ehPage = pageNum;
+  }
+}
+
+function taggedPage(img: HTMLImageElement): number | undefined {
+  return (img as HTMLImageElement & PageTagged).__ehPage;
+}
+
+/**
+ * Hand a preloaded image to the reader.
+ *
+ * Moving the element itself into the visible document keeps its decoded frame, so a page turn
+ * paints the prefetched page immediately. Assigning the same source to the shell's empty image
+ * would make the browser decode a second element, which shows the black canvas until it paints.
+ */
+export function takeImage(src: string): HTMLImageElement | null {
+  const cached = imgCache.get(src);
+  if (cached === undefined) {
+    return null;
+  }
+  imgCache.delete(src);
+  return cached;
+}
+
+/** Put a preloaded image where `shell` is, carrying over the attributes the layout keys on. */
+export function adoptImage(
+  shell: HTMLImageElement,
+  src: string,
+  pageNum?: number,
+): HTMLImageElement {
+  const cached = takeImage(src);
+  if (cached === null) {
+    tagPage(shell, pageNum);
+    return shell;
+  }
+  tagPage(cached, pageNum);
+  cached.id = shell.id;
+  cached.className = shell.className;
+  cached.alt = shell.alt;
+  cached.setAttribute("fetchpriority", "high");
+  if (shell.parentNode !== null) {
+    shell.replaceWith(cached);
+  }
+  return cached;
+}
+
+/** True when `src` is decoded and ready in the in-memory cache; touching it keeps it warm. */
+export function isImageReady(src: string): boolean {
+  const img = imgCache.get(src);
+  return img !== undefined && img.complete && img.naturalWidth > 0;
+}
+
+/** True when `src` is already cached, in flight or decoded, so it costs no new request. */
+export function isImageCached(src: string): boolean {
+  return imgCache.get(src) !== undefined;
+}
+
+/**
+ * Return the page image the reader is showing to the hidden preload cache.
+ *
+ * The reader remounts for every page turn, so the image just displayed would otherwise leave the
+ * cache and be fetched again when the reader steps back. Moving the element keeps both directions
+ * instant; an element still loading is kept too, with its request alive.
+ */
+export function releaseImage(img: HTMLImageElement, src: string, pageNum?: number): boolean {
+  if (img.getAttribute("src") !== src) {
+    return false;
+  }
+  // A complete image with no pixels is broken; an incomplete one is still loading and useful.
+  if (img.complete && img.naturalWidth === 0) {
+    return false;
+  }
+  img.onload = null;
+  img.onerror = () => {
+    // A broken hidden image must not satisfy a later preload or adoption.
+    imgCache.delete(src);
+    img.remove();
+    warn("preload error", src);
+  };
+  const page = pageNum ?? taggedPage(img);
+  tagPage(img, page);
+  img.removeAttribute("style");
+  img.removeAttribute("id");
+  img.className = "";
+  img.alt = "";
+  img.setAttribute("fetchpriority", "low");
+  ensurePreloadContainer().append(img);
+  imgCache.set(src, img, page ?? null);
+  return true;
+}
+
+/** Release one visible reader image; a failed release clears its source as teardown expects. */
+export function releaseElementImage(img: HTMLImageElement, fallbackPage?: number): void {
+  const src = img.getAttribute("src");
+  if (src === null || src === "") {
+    return;
+  }
+  if (!releaseImage(img, src, taggedPage(img) ?? fallbackPage)) {
+    img.removeAttribute("src");
+  }
+}
+
+/** Release every page image inside a reader surface before its container is cleared. */
+export function releaseVisibleImages(root: ParentNode, fallbackPage?: number): void {
+  for (const img of root.querySelectorAll<HTMLImageElement>(
+    "img#main-img, img#spread-img, img.reader-page-img",
+  )) {
+    releaseElementImage(img, fallbackPage);
+  }
+}
+
+/** Drop the whole image cache, used when the reader session ends. */
+export function resetImages(): void {
+  imgCache.clear();
+}
+
 /** Start loading an image into the hidden preload container, or return the cached one. */
-export function preloadImage(src: string): HTMLImageElement {
+export function preloadImage(src: string, pageNum?: number | null): HTMLImageElement {
   const cached = imgCache.get(src);
   if (cached) {
     return cached;
@@ -63,7 +197,7 @@ export function preloadImage(src: string): HTMLImageElement {
   };
   img.src = src;
   container.append(img);
-  imgCache.set(src, img);
+  imgCache.set(src, img, pageNum ?? null);
   log("preloading", src);
   return img;
 }

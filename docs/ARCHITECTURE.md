@@ -14,12 +14,15 @@
   drops a cached page after a view mutates it.
 - **`src/net/queue.ts`**: priority request scheduler with concurrency and interval limits.
 - **`src/net/connection.ts`**: Save-Data/2G detection and data-saver mode, gating the background
-  vocabulary download and reader prefetch.
+  vocabulary download and reader prefetch. **`src/net/network-quality.ts`** scales the reader's
+  prefetch depth and per-window image byte budget by effective type and downlink without disabling
+  prefetching.
 - **`src/net/http.ts`**: response classification (HTML, rate limits, login wall) and the shared
   POST helpers (`postForm`, `postJson`) every site mutation goes through.
 - **`src/fetch/`**: one page loader over transport and parser, with document and viewer-page caches,
-  LRU eviction, image preloading, and a prefetch window that publishes each nearby page's image
-  state for the reader's status strip.
+  a distance-ordered image cache, image preloading, and an adaptive prefetch window (measured
+  direction and dwell time, scaled by link quality and capped by a per-window byte budget) that
+  publishes each planned page's image state for the status strip.
 - **`src/page-image.ts`**: page image display, retry ladder and give-up handling; one slot factory
   per mount owns the retry limit and abort/currency composition.
 - **`src/reader-navigation.ts`**: one adapter per reader mode, carrying movement, HUD state, layout

@@ -1,3 +1,4 @@
+import { adoptImage, releaseElementImage, releaseVisibleImages } from "./fetch/images";
 import { loader } from "./fetch/loader";
 import { priorityOf } from "./net/priority";
 import type { PageImageSlot, PageImageSlotFactory } from "./page-image";
@@ -400,10 +401,20 @@ export function createReaderNavigation(options: ReaderNavigationOptions): Reader
 
     const clear = (): void => {
       pairToken += 1;
+      const image = options.spreadImage;
+      if (image.parentElement === options.spreadWrap && image.getAttribute("src") !== null) {
+        // Keep the decoded companion and give the next pair a fresh empty element in its place.
+        const shell = image.cloneNode(false) as HTMLImageElement;
+        shell.removeAttribute("src");
+        shell.hidden = true;
+        image.replaceWith(shell);
+        releaseElementImage(image, companion?.pageNum);
+        options.spreadImage = shell;
+      } else if (image.parentElement === options.spreadWrap) {
+        image.hidden = true;
+      }
       companion = null;
       companionSlot = null;
-      options.spreadImage.hidden = true;
-      options.spreadImage.removeAttribute("src");
       setSingle(false);
     };
 
@@ -432,6 +443,7 @@ export function createReaderNavigation(options: ReaderNavigationOptions): Reader
             return;
           }
           companion = facing;
+          options.spreadImage = adoptImage(options.spreadImage, facing.imgSrc, facing.pageNum);
           options.spreadImage.hidden = false;
           setSingle(false);
           options.spreadImage.alt = `${facing.galleryTitle.primary} — page ${facing.counterText}`;
@@ -578,12 +590,16 @@ export function createReaderNavigation(options: ReaderNavigationOptions): Reader
       view: PageImageSlot<HTMLImageElement>;
     } => {
       const node = el("div", { class: "reader-page" });
-      const img = el("img", {
-        class: "reader-page-img",
-        alt: `${data.galleryTitle.primary} — page ${data.counterText}`,
-        loading: "lazy",
-        decoding: "async",
-      });
+      const img = adoptImage(
+        el("img", {
+          class: "reader-page-img",
+          alt: `${data.galleryTitle.primary} — page ${data.counterText}`,
+          loading: "lazy",
+          decoding: "async",
+        }),
+        data.imgSrc,
+        data.pageNum,
+      );
       const retry = buttonEl({
         class: "btn btn-small reader-page-retry",
         text: "Retry",
@@ -696,10 +712,11 @@ export function createReaderNavigation(options: ReaderNavigationOptions): Reader
       base = data;
       options.spreadWrap.hidden = true;
       options.continuousContainer.hidden = false;
-      // The hidden single/spread images must not keep fetching the page the stack owns.
-      options.mainImage.removeAttribute("src");
+      // The hidden single/spread images must not keep fetching the page the stack owns; their
+      // decoded elements move to the cache so the stack's first page can adopt them.
+      releaseElementImage(options.mainImage, data.pageNum);
+      releaseElementImage(options.spreadImage);
       options.spreadImage.hidden = true;
-      options.spreadImage.removeAttribute("src");
       teardown();
       stack = createContinuousStack<PageData, PageImageSlot<HTMLImageElement>>({
         container: options.continuousContainer,
@@ -853,6 +870,7 @@ export function createReaderNavigation(options: ReaderNavigationOptions): Reader
           window.cancelAnimationFrame(frame);
           frame = undefined;
         }
+        releaseVisibleImages(options.continuousContainer, base?.pageNum);
         teardown();
       },
     };

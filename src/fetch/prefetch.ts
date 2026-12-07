@@ -1,8 +1,10 @@
-import { warn } from "../log";
+import { log, warn } from "../log";
 import { priorityOf } from "../net/priority";
 import type { PageData } from "../types";
 import { isAbortError, RateLimitedError } from "./errors";
 import type { RetryWithNlOptions, ViewerPageOptions } from "./loader";
+import { FALLBACK_PAGE_BYTES, pageImageBytes } from "./page-bytes";
+import type { PrefetchPlan } from "./prefetch-policy";
 
 /** Navigation bursts are common; only the page the reader settles on is worth warming. */
 export const PREFETCH_IDLE_MS = 150;
@@ -28,15 +30,19 @@ export interface PrefetcherClock {
 interface PrefetcherDeps {
   /** Fetch and parse one viewer page, sharing the loader's in-flight request with the reader. */
   viewerPage: (url: string, options: ViewerPageOptions) => Promise<PageData>;
-  preloadImage: (src: string) => PreloadedImage;
+  preloadImage: (src: string, pageNum: number | null) => PreloadedImage;
   touchImage: (src: string) => void;
   retryWithNl: (page: PageData, options?: RetryWithNlOptions) => Promise<PageData | null>;
   /** Requests currently on the wire, excluding queued work. */
   activeCount: () => number;
   /** The queue's configured concurrency. */
   concurrency: () => number;
-  /** How many pages to warm in each direction. */
-  depth: () => number;
+  /** The window to warm around the page on screen; computed by the prefetch policy. */
+  depths: () => PrefetchPlan;
+  /** Bytes this window may spend on speculative images. The nearest page each way is exempt. */
+  byteBudget: () => number;
+  /** True when an image is already cached, in flight or decoded, so it spends no new bytes. */
+  imageCached?: (src: string) => boolean | undefined;
   /** True when the connection asks for reduced data; warming is skipped entirely. */
   saveData?: () => boolean;
   /** Timer source, so the idle debounce is controlled by the caller and tests. */
@@ -44,7 +50,14 @@ interface PrefetcherDeps {
 }
 
 /** One page in the warmed window and the state of its image. */
-export type PrefetchState = "current" | "queued" | "loading" | "ready" | "failed";
+export type PrefetchState =
+  | "current"
+  | "queued"
+  | "loading"
+  | "ready"
+  | "failed"
+  /** Planned, but this window's byte budget ran out before its image was requested. */
+  | "skipped";
 
 /** One entry in the prefetch window, as the reader's status strip renders it. */
 export interface PrefetchSlot {
@@ -192,7 +205,7 @@ export function createPrefetcher(deps: PrefetcherDeps): Prefetcher {
       patchSlot(offset, { image: state });
     };
 
-    const img = deps.preloadImage(source);
+    const img = deps.preloadImage(source, page.pageNum);
     if (img.complete && img.naturalWidth > 0) {
       mark("ready");
       return;
@@ -202,6 +215,10 @@ export function createPrefetcher(deps: PrefetcherDeps): Prefetcher {
     img.addEventListener(
       "error",
       () => {
+        if (deps.imageCached?.(source) === false) {
+          // The reader adopted this element; its visible slot owns the retry ladder now.
+          return;
+        }
         mark("failed");
         if (generation !== mine || signal.aborted) {
           return;
@@ -230,6 +247,7 @@ export function createPrefetcher(deps: PrefetcherDeps): Prefetcher {
     mine: number,
     signal: AbortSignal,
     depth: number,
+    budget: { total: number; spent: number },
   ): Promise<string[]> {
     const images: string[] = [];
     let page = start;
@@ -247,6 +265,21 @@ export function createPrefetcher(deps: PrefetcherDeps): Prefetcher {
       }
       const offset = direction * (index + 1);
       if (next.imgSrc) {
+        // The nearest page each way is exempt: a page turn must never wait on the budget. Deeper
+        // pages are admitted only while the window's remaining bytes can hold their file size;
+        // an image already decoded in the cache spends nothing.
+        const cached = deps.imageCached?.(next.imgSrc) === true;
+        const cost = cached ? 0 : (pageImageBytes(next) ?? FALLBACK_PAGE_BYTES);
+        // A zero-cost page is already requested; it must not be skipped just because the exempt
+        // nearest page already pushed the window past its byte total.
+        if (index > 0 && cost > 0 && budget.spent + cost > budget.total) {
+          log("prefetch budget reached", direction === 1 ? "ahead" : "behind", next.counterText);
+          for (let rest = index; rest < depth; rest++) {
+            patchSlot(direction * (rest + 1), { page: null, src: null, image: "skipped" });
+          }
+          break;
+        }
+        budget.spent += cost;
         patchSlot(offset, { page: next, src: next.imgSrc, image: "loading" });
         preloadPageImage(next, offset, mine, signal);
         images.push(next.imgSrc);
@@ -284,10 +317,17 @@ export function createPrefetcher(deps: PrefetcherDeps): Prefetcher {
     if (deps.saveData?.() === true) {
       return;
     }
-    const depth = deps.depth();
-    if (depth < 1) {
+    const planned = deps.depths();
+    const forward = Math.max(0, Math.floor(planned.forward));
+    const backward = Math.max(0, Math.floor(planned.backward));
+    if (forward < 1 && backward < 1) {
       return;
     }
+    const measured = deps.byteBudget();
+    const budget = {
+      total: Number.isFinite(measured) ? Math.max(0, measured) : Number.POSITIVE_INFINITY,
+      spent: 0,
+    };
     const mine = generation;
     const signal = new AbortController();
     inflight = signal;
@@ -298,12 +338,16 @@ export function createPrefetcher(deps: PrefetcherDeps): Prefetcher {
         return;
       }
       void (async () => {
-        const [forward, backward] = await Promise.all([
-          warmOneWay(data, (page) => page.nextHref, 1, mine, signal.signal, depth),
-          warmOneWay(data, (page) => page.prevHref, -1, mine, signal.signal, depth),
+        const [ahead, behind] = await Promise.all([
+          forward > 0
+            ? warmOneWay(data, (page) => page.nextHref, 1, mine, signal.signal, forward, budget)
+            : [],
+          backward > 0
+            ? warmOneWay(data, (page) => page.prevHref, -1, mine, signal.signal, backward, budget)
+            : [],
         ]);
         if (generation === mine) {
-          touchWarmed(forward, backward);
+          touchWarmed(ahead, behind);
         }
       })().catch((error: unknown) => {
         warn("prefetch error", error);

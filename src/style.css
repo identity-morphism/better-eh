@@ -38,6 +38,11 @@ body.fit-w {
   overflow-y: auto;
   overflow-x: hidden;
 }
+/* A tall natural-width page scrolls past the body's box, so the html canvas shows through below
+   the first viewport; it must stay as black as the reader rather than fall back to the app's grey. */
+html:has(body.eh-viewer) {
+  background: var(--color-void);
+}
 body.fit-w #reader {
   position: relative;
   min-height: 100vh;
@@ -392,6 +397,15 @@ body.hud-pinned #prefetch-strip {
 .prefetch-slot[data-state="failed"] {
   border-color: var(--color-danger-line);
   color: var(--color-danger-text);
+}
+/* Planned by the window but not requested because its byte budget was spent. */
+.prefetch-slot[data-state="skipped"] {
+  border-style: dashed;
+  opacity: 0.6;
+}
+/* A page before the first or after the last keeps its slot so the row stays centred. */
+.prefetch-slot[data-state="empty"] {
+  visibility: hidden;
 }
 @media (hover: none) {
   #prefetch-strip {

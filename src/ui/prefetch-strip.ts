@@ -9,7 +9,8 @@ export interface PrefetchStripEntry {
   label: string;
   /** Hover text with the page and its image state. */
   title: string;
-  state: PrefetchState;
+  /** `empty` reserves the slot for a page that does not exist, keeping the row centred. */
+  state: PrefetchState | "empty";
 }
 
 export interface PrefetchStrip {
@@ -46,8 +47,15 @@ export function createPrefetchStrip(root: HTMLElement): PrefetchStrip {
       const { node } = cell;
       node.dataset.state = entry.state;
       node.dataset.offset = String(entry.offset);
-      node.title = entry.title;
-      node.textContent = entry.label;
+      if (entry.state === "empty") {
+        node.title = "";
+        node.textContent = "";
+        node.setAttribute("aria-hidden", "true");
+      } else {
+        node.title = entry.title;
+        node.textContent = entry.label;
+        node.removeAttribute("aria-hidden");
+      }
       ordered.push(node);
     }
     for (const [offset, cell] of cells) {
