@@ -25,7 +25,7 @@ interface Cell {
 }
 
 /**
- * Render the prefetch window as a row of small page markers.
+ * Render the prefetch window as a column of small page markers beside the reader.
  *
  * This is a status readout, not a pager: the colour and pulse of each marker report whether its
  * image is still downloading, ready, or failed. Cells are keyed by offset so state changes update
