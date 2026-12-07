@@ -26,6 +26,7 @@ describe("loginGate", () => {
 
     expect(native?.getAttribute("href")).toBe("https://e-hentai.org/favorites.php");
     expect(native?.textContent).toBe("Open native page");
+    expect(native?.className).not.toContain("btn-primary");
   });
 
   test("falls back to the default heading and no native escape", () => {

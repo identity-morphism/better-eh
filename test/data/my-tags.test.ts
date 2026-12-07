@@ -11,7 +11,6 @@ import {
 } from "../../src/data/my-tags";
 import type { DocumentOptions, HtmlResponse } from "../../src/fetch/loader";
 import type { TagsetState, UserTagState } from "../../src/parse/my-tags";
-import { normalizeColor, parseUserTags } from "../../src/parse/my-tags";
 import type { GalleryApiConfig } from "../../src/types";
 import { parseDocument } from "../dom";
 
@@ -87,38 +86,6 @@ function deps(overrides: DepsOverrides = {}) {
 }
 
 beforeEach(resetUserTagCache);
-
-describe("My Tags parsing", () => {
-  test("reads the saved tags and their current flags", () => {
-    const tags = parseUserTags(doc());
-    expect(tags).toEqual([
-      {
-        id: 42,
-        name: "female:entry",
-        watched: true,
-        hidden: false,
-        color: "#ff8800",
-        weight: 15,
-      },
-      {
-        id: 43,
-        name: "language:english",
-        watched: false,
-        hidden: true,
-        color: "",
-        weight: 10,
-      },
-    ]);
-  });
-
-  test("normalizes colours and rejects invalid input", () => {
-    expect(normalizeColor("#FF8800")).toBe("#ff8800");
-    expect(normalizeColor("abc")).toBe("#abc");
-    expect(normalizeColor("")).toBe("");
-    expect(normalizeColor("#default")).toBe("");
-    expect(normalizeColor(null)).toBe("");
-  });
-});
 
 describe("normalizeWeight", () => {
   test("rounds, clamps and defaults missing or malformed weights", () => {

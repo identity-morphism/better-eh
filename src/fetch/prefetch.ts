@@ -13,6 +13,8 @@ export const PREFETCH_IDLE_MS = 150;
 export interface PreloadedImage {
   readonly complete: boolean;
   readonly naturalWidth: number;
+  /** False once a failed preload drops the element; true while the reader shows it. */
+  readonly isConnected: boolean;
   addEventListener(
     type: "load" | "error",
     listener: () => void,
@@ -215,7 +217,7 @@ export function createPrefetcher(deps: PrefetcherDeps): Prefetcher {
     img.addEventListener(
       "error",
       () => {
-        if (deps.imageCached?.(source) === false) {
+        if (deps.imageCached?.(source) === false && img.isConnected) {
           // The reader adopted this element; its visible slot owns the retry ladder now.
           return;
         }

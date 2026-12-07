@@ -52,3 +52,5 @@ GM_setValue = "readonly"
 
 [test]
 preload = ["./test/setup.ts"]
+# Developer CLIs under scripts/ are not part of the userscript; keep them out of coverage output.
+coveragePathIgnorePatterns = ["scripts/**"]

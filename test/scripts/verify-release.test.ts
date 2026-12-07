@@ -1,8 +1,20 @@
 import { expect, test } from "bun:test";
 
-import { RELEASE_URLS, ReleaseCheckError, verifyRelease } from "../../scripts/verify-release";
+import { ReleaseCheckError, verifyRelease } from "../../scripts/verify-release";
 
 const VERSION = "1.1.1";
+
+/**
+ * The public endpoints as literals, not the script's `RELEASE_URLS`: a fake built from the script's
+ * own constants would keep serving a wrong address and the test could not catch it.
+ */
+const ENDPOINTS = {
+  raw: "https://raw.githubusercontent.com/identity-morphism/better-eh/master",
+  cdn: "https://cdn.jsdelivr.net/gh/identity-morphism/better-eh@master",
+  latest:
+    "https://github.com/identity-morphism/better-eh/releases/latest/download/better-eh.user.js",
+  sleazy: "https://sleazyfork.org/en/scripts/606064-better-eh/code.user.js",
+} as const;
 
 interface Reply {
   status?: number;
@@ -12,7 +24,7 @@ interface Reply {
 }
 
 function header(version: string): string {
-  return `// ==UserScript==\n// @version ${version}\n// @updateURL ${RELEASE_URLS.latest}\n// ==/UserScript==\n`;
+  return `// ==UserScript==\n// @version ${version}\n// @updateURL ${ENDPOINTS.latest}\n// ==/UserScript==\n`;
 }
 
 function fakeFetch(replies: Record<string, Reply>): typeof fetch {
@@ -37,12 +49,12 @@ function fakeFetch(replies: Record<string, Reply>): typeof fetch {
 
 function goodReplies(): Record<string, Reply> {
   const replies: Record<string, Reply> = {};
-  for (const base of [RELEASE_URLS.raw, RELEASE_URLS.cdn]) {
+  for (const base of [ENDPOINTS.raw, ENDPOINTS.cdn]) {
     replies[`${base}/assets/tag-index.bin`] = { body: "" };
     replies[`${base}/assets/tag-counts.bin`] = { body: "" };
   }
-  replies[RELEASE_URLS.latest] = { body: header(VERSION) };
-  replies[RELEASE_URLS.sleazy] = { body: header("1.0.10") };
+  replies[ENDPOINTS.latest] = { body: header(VERSION) };
+  replies[ENDPOINTS.sleazy] = { body: header("1.0.10") };
   return replies;
 }
 
@@ -61,7 +73,7 @@ test("accepts the published set and warns when the listing lags", async () => {
 
 test("rejects an asset without the CORS wildcard", async () => {
   const replies = goodReplies();
-  replies[`${RELEASE_URLS.raw}/assets/tag-index.bin`] = { cors: false };
+  replies[`${ENDPOINTS.raw}/assets/tag-index.bin`] = { cors: false };
 
   await expect(
     verifyRelease(
@@ -75,7 +87,7 @@ test("rejects an asset without the CORS wildcard", async () => {
 
 test("rejects a release asset with another version", async () => {
   const replies = goodReplies();
-  replies[RELEASE_URLS.latest] = { body: header("1.0.0") };
+  replies[ENDPOINTS.latest] = { body: header("1.0.0") };
 
   await expect(
     verifyRelease(
@@ -89,8 +101,8 @@ test("rejects a release asset with another version", async () => {
 
 test("rejects a release asset still advertising the old raw URL", async () => {
   const replies = goodReplies();
-  replies[RELEASE_URLS.latest] = {
-    body: `// ==UserScript==\n// @version ${VERSION}\n// @updateURL ${RELEASE_URLS.raw}/dist/better-eh.user.js\n// ==/UserScript==\n`,
+  replies[ENDPOINTS.latest] = {
+    body: `// ==UserScript==\n// @version ${VERSION}\n// @updateURL ${ENDPOINTS.raw}/dist/better-eh.user.js\n// ==/UserScript==\n`,
   };
 
   await expect(
@@ -105,7 +117,7 @@ test("rejects a release asset still advertising the old raw URL", async () => {
 
 test("keeps the listing advisory when its host is unreachable", async () => {
   const replies = goodReplies();
-  replies[RELEASE_URLS.sleazy] = { throws: true };
+  replies[ENDPOINTS.sleazy] = { throws: true };
   const warnings: string[] = [];
 
   await verifyRelease(

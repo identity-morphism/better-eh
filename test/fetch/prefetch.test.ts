@@ -71,6 +71,7 @@ class FakeImage implements PreloadedImage {
   readonly src: string;
   complete = false;
   naturalWidth = 0;
+  isConnected = false;
   private listeners: Record<"load" | "error", (() => void)[]> = { load: [], error: [] };
 
   constructor(src: string) {
@@ -672,6 +673,8 @@ describe("prefetch scheduling", () => {
     if (ahead === undefined) {
       throw new Error("the forward image was never preloaded");
     }
+    // The reader moved the element into the page and removed it from the prefetch cache.
+    ahead.isConnected = true;
     ahead.fire("error");
     await flushMicrotasks(50);
 
@@ -681,6 +684,8 @@ describe("prefetch scheduling", () => {
 
   test("a failed warmed image retries once through the no-limit path", async () => {
     const rig = createRig("nl", 6, 1);
+    // A failed preload drops its cache entry and leaves the preload container, like production.
+    rig.controls.imageCached = () => false;
 
     rig.prefetcher.warm(rig.pages.page(3));
     rig.clock.advance(PREFETCH_IDLE_MS);

@@ -19,18 +19,33 @@ test("keeps only the newest bounded tail", () => {
   expect(events.at(-1)).toMatchObject({ level: "warn", message: "still here" });
 });
 
-test("builds a report with version, route, scalars and recent errors", () => {
-  log("opened", { route: "/g/1" });
-  recordError(new Error("boom"), "test");
+test("builds a report with version, URL, scalars and recent errors", () => {
+  const globals = globalThis as unknown as {
+    GM_info?: { script?: { version?: string } };
+    location?: URL;
+  };
+  const previousInfo = globals.GM_info;
+  const previousLocation = globals.location;
+  globals.GM_info = { script: { version: "9.9.9" } };
+  globals.location = new URL("https://e-hentai.org/g/1/abc/");
 
-  const report = diagnosticReport();
+  try {
+    log("opened", { route: "/g/1" });
+    recordError(new Error("boom"), "test");
 
-  expect(report).toContain("Better EH");
-  expect(report).toContain("URL:");
-  expect(report).toContain("Settings:");
-  expect(report).toContain('"scrollStep"');
-  expect(report).not.toContain('"keymap"');
-  expect(report).toContain("test Error: boom");
+    const report = diagnosticReport();
+
+    expect(report).toContain("Better EH 9.9.9");
+    expect(report).toContain("URL: https://e-hentai.org/g/1/abc/");
+    expect(report).toContain("Settings:");
+    expect(report).toContain('"scrollStep"');
+    expect(report).not.toContain('"keymap"');
+    expect(report).toContain("test Error: boom");
+    expect(report).toContain("opened");
+  } finally {
+    globals.GM_info = previousInfo;
+    globals.location = previousLocation;
+  }
 });
 
 test("describes circular values instead of throwing", () => {

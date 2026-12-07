@@ -61,13 +61,20 @@ describe("preloadImage", () => {
 
   test("releaseImage refuses a broken image or another source", () => {
     const src = "https://img.test/broken-direct.jpg";
-    const img = document.createElement("img");
-    img.setAttribute("src", src);
-    Object.defineProperty(img, "complete", { value: true });
-    Object.defineProperty(img, "naturalWidth", { value: 0 });
+    const broken = document.createElement("img");
+    broken.setAttribute("src", src);
+    Object.defineProperty(broken, "complete", { value: true });
+    Object.defineProperty(broken, "naturalWidth", { value: 0 });
 
-    expect(releaseImage(img, src)).toBe(false);
-    expect(releaseImage(img, "https://img.test/other.jpg")).toBe(false);
+    expect(releaseImage(broken, src)).toBe(false);
+
+    // A healthy image must still be refused by the source guard, not by the broken-image check.
+    const ready = document.createElement("img");
+    ready.setAttribute("src", src);
+    Object.defineProperty(ready, "complete", { value: true });
+    Object.defineProperty(ready, "naturalWidth", { value: 800 });
+
+    expect(releaseImage(ready, "https://img.test/other.jpg")).toBe(false);
     expect(isImageCached(src)).toBe(false);
   });
 });

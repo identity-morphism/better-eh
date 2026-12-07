@@ -40,8 +40,15 @@ describe("home view", () => {
 
     const current = host.querySelector<HTMLAnchorElement>(".home-nav-link[aria-current='page']");
     expect(current?.textContent).toBe("Overview");
-    expect([...host.querySelectorAll(".home-nav-link")].map((node) => node.textContent)).toContain(
-      "My Tags",
+    const others = [...host.querySelectorAll<HTMLAnchorElement>(".home-nav-link")].filter(
+      (link) => link.getAttribute("aria-current") !== "page",
+    );
+    expect(others.map((link) => link.textContent)).toContain("My Tags");
+    expect(others.every((link) => link.getAttribute("href")?.startsWith("https://") === true)).toBe(
+      true,
+    );
+    expect(others.find((link) => link.textContent === "My Tags")?.getAttribute("href")).toBe(
+      "https://e-hentai.org/mytags",
     );
   });
 

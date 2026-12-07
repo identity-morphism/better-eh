@@ -38,8 +38,8 @@ describe("core tag vocabulary", () => {
     }
     expect(data.groups.get("language")).toContain("english");
     expect(data.groups.get("female")).toContain("sole female");
-    expect(data.counts?.max).toBeGreaterThan(0);
-    expect(data.counts?.counts.size).toBeGreaterThan(0);
+    expect(data.counts?.max).toBeGreaterThan(100_000);
+    expect(data.counts?.counts.size).toBeGreaterThan(500);
 
     const total = [...data.groups.values()].reduce((sum, keys) => sum + keys.length, 0);
     expect(total).toBeGreaterThan(1_000);
@@ -60,8 +60,8 @@ describe("core tag vocabulary", () => {
     expect(requests).toBe(0);
     expect(index?.updated).toBe(0);
     // First-run suggestions rank with the same popularity the core was selected by.
-    expect(index?.lookup.get(tagId("language", "english"))?.count).toBeGreaterThan(0);
-    expect(index?.lookup.get(tagId("female", "sole female"))).toBeDefined();
+    expect(index?.lookup.get(tagId("language", "english"))?.count).toBeGreaterThan(100_000);
+    expect(index?.lookup.get(tagId("female", "sole female"))?.count).toBeGreaterThan(100_000);
   });
 
   test("serves the core while the download is pending and after it fails", async () => {

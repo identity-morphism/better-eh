@@ -137,6 +137,10 @@ describe("gallery torrents view", () => {
     );
     const native = requireNode<HTMLAnchorElement>(host, ".empty-state a[data-native]");
     expect(native.getAttribute("href")).toContain("eh_native=1");
-    expect(requireNode<HTMLAnchorElement>(host, ".gallery-torrents-back")).not.toBeNull();
+    const back = requireNode<HTMLAnchorElement>(host, ".gallery-torrents-back");
+    expect(back.textContent).toBe("Back to gallery");
+    expect(new URL(back.getAttribute("href") ?? "", PAGE_URL).href).toBe(
+      "https://e-hentai.org/g/987654/abcdef1234/",
+    );
   });
 });

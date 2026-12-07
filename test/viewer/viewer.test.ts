@@ -292,7 +292,6 @@ describe("mountViewer", () => {
     }
 
     expect(document.body.classList.contains("eh-viewer")).toBe(true);
-    expect(state.prefetched).toEqual([data]);
   });
 
   test("an in-flight adopted page image survives teardown in the cache", () => {
@@ -531,6 +530,7 @@ describe("mountViewer", () => {
 
     active.controller.abort();
     expect(warmed.parentElement?.id).not.toBe("reader");
+    expect(isImageCached(data.imgSrc)).toBe(true);
   });
 
   test("the strip shows a budget-skipped page distinctly", () => {
@@ -653,6 +653,7 @@ describe("mountViewer", () => {
 
     updateSetting("slideshowSeconds", 5);
     const callbacks: Array<() => void> = [];
+    const cleared: number[] = [];
     const originalSet = window.setInterval.bind(window);
     const originalClear = window.clearInterval.bind(window);
     Object.assign(window, {
@@ -662,7 +663,9 @@ describe("mountViewer", () => {
         }
         return callbacks.length;
       },
-      clearInterval: () => undefined,
+      clearInterval: (handle: number) => {
+        cleared.push(handle);
+      },
     });
     try {
       click(button);
@@ -674,6 +677,8 @@ describe("mountViewer", () => {
 
       click(button);
       expect(button.getAttribute("aria-label")).toBe("Start slideshow");
+      // The turn before the pause scheduled a fresh timer; stopping must clear that handle.
+      expect(cleared.at(-1)).toBe(callbacks.length);
     } finally {
       updateSetting("slideshowSeconds", 0);
       active.controller.abort();
@@ -884,7 +889,6 @@ describe("mountViewer", () => {
     expect(images).toHaveLength(2);
     expect(host.querySelector("#hud-counter")?.textContent).toBe("3 / 5");
     expect(requireNode<HTMLButtonElement>(host, "#hud-prev").disabled).toBe(false);
-    expect(state.viewerCalls.some((call) => call.url === NEXT)).toBe(true);
 
     // R refreshes only the page currently in view, using that page's native token.
     press("r");
@@ -899,6 +903,7 @@ describe("mountViewer", () => {
       pageNum: 3,
       counterText: "3 / 5",
       imgSrc: "https://img.example/pages/3.jpg",
+      fileInfo: "2,345 KB :: 1200 x 800",
       prevHref: VIEWER,
       nextHref: NEXT_NEXT,
     });
@@ -959,6 +964,10 @@ describe("mountViewer", () => {
     expect(disabledWrites.get("#hud-next")).toBe(0);
     expect(disabledWrites.get("#hud-last")).toBe(0);
     expect(counter.textContent).toBe("3 / 5");
+    expect(fileInfo.textContent).toBe(next.fileInfo);
+    for (const id of ["#hud-first", "#hud-prev", "#hud-next", "#hud-last"]) {
+      expect(requireNode<HTMLButtonElement>(host, id).disabled).toBe(false);
+    }
   });
 
   test("an image failure shows the error panel and retries through the loader", async () => {

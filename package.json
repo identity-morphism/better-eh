@@ -29,7 +29,8 @@
     "check": "./node_modules/.bin/bun run format:check && ./node_modules/.bin/bun run lint && ./node_modules/.bin/bun run typecheck",
     "prek": "prek run --all-files",
     "check:pr-version": "./node_modules/.bin/bun run scripts/check-pr-version.ts",
-    "test:coverage": "./node_modules/.bin/bun run scripts/check-coverage.ts"
+    "test:coverage": "./node_modules/.bin/bun run scripts/check-coverage.ts",
+    "coverage:html": "./node_modules/.bin/bun test --isolate --coverage-reporter=lcov --coverage-dir=.cache/coverage && ./node_modules/.bin/bun run scripts/coverage-html.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

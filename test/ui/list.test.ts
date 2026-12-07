@@ -58,8 +58,10 @@ describe("renderList", () => {
     const reset = [...(empty?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find(
       (button) => button.textContent === "Clear search and filters",
     );
-    expect(reset).toBeDefined();
-    reset?.click();
+    if (reset === undefined) {
+      throw new Error("missing the clear search and filters action");
+    }
+    reset.click();
     expect(navigations).toEqual(["/"]);
     expect(empty?.querySelector("a")?.textContent).toBe("Open native page");
 
@@ -265,6 +267,9 @@ describe("renderList", () => {
     );
 
     const input = host.querySelector<HTMLInputElement>(".pager-seek-input");
+    expect(input).not.toBeNull();
+    expect(host.querySelector(".pager-nums")).toBeNull();
+    expect(host.querySelectorAll(".pager-num")).toHaveLength(0);
     expect(input?.value).toBe("");
     if (input) {
       input.value = "2020-06";
