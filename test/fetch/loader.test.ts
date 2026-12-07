@@ -280,13 +280,19 @@ describe("PageLoader.viewerPage in flight", () => {
 
 describe("PageLoader.viewerPage cancellation", () => {
   test("a cancelable load aborts the transport and caches nothing", async () => {
+    const html = await fixtureHtml("viewer.html");
     const gate = Promise.withResolvers<Response>();
     let transportSignal: AbortSignal | undefined;
+    let attempts = 0;
     const calls: string[] = [];
     const pageLoader = createPageLoader({
       request: (url, options) => {
         calls.push(url);
+        attempts += 1;
         transportSignal = options.signal;
+        if (attempts > 1) {
+          return Promise.resolve(htmlResponse(html, VIEWER_URL));
+        }
         options.signal?.addEventListener(
           "abort",
           () => {
@@ -307,8 +313,11 @@ describe("PageLoader.viewerPage cancellation", () => {
     const error = await failure(() => load);
     expect(error.name).toBe("AbortError");
     expect(transportSignal?.aborted).toBe(true);
-    // Nothing was cached: the transport never delivered a page, so a later call would ask again.
-    expect(calls).toEqual([VIEWER_URL]);
+
+    // Nothing was cached: a later call must ask the transport again.
+    const retried = await pageLoader.viewerPage(VIEWER_URL);
+    expect(retried.viewerUrl).toBe(VIEWER_URL);
+    expect(calls).toEqual([VIEWER_URL, VIEWER_URL]);
   });
 
   test("an ordinary joiner protects the shared load from the owner's cancel", async () => {

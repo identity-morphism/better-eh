@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { parseMyTags, parseTagset, parseUserTags } from "../../src/parse/my-tags";
+import { normalizeColor, parseMyTags, parseTagset, parseUserTags } from "../../src/parse/my-tags";
 import { loadFixture, parseDocument } from "../dom";
 
 const MYTAGS_URL = "https://e-hentai.org/mytags";
@@ -110,6 +110,11 @@ describe("parseMyTags", () => {
   });
 
   test("normalizes colours and rejects invalid input", () => {
+    expect(normalizeColor("#FF8800")).toBe("#ff8800");
+    expect(normalizeColor("")).toBe("");
+    expect(normalizeColor("#default")).toBe("");
+    expect(normalizeColor(null)).toBe("");
+
     const plain = parseDocument(`
       <div id="usertags_outer">
         <div id="usertag_7">

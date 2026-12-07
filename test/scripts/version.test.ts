@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { newestReleaseTag } from "../scripts/version";
+import { newestReleaseTag } from "../../scripts/version";
 
 describe("newestReleaseTag", () => {
   test("orders by version, not by tag name", () => {

@@ -355,8 +355,10 @@ describe("tag combobox", () => {
     const applied = options().find((node) =>
       node.getAttribute("aria-label")?.includes("already applied"),
     );
-    expect(applied).toBeDefined();
-    applied?.click();
+    if (applied === undefined) {
+      throw new Error("missing the already-applied tag option");
+    }
+    applied.click();
 
     expect(input.value).toBe("female:big");
     expect(document.querySelector('[role="dialog"]')).toBeNull();

@@ -22,6 +22,7 @@ bun install
 bun run check            # format check + lint + type check
 bun run test             # fixtures across parse, fetch, routes, viewer and ui; one global per file
 bun run test:coverage    # the same suite, then the src/ line-coverage floor CI enforces
+bun run coverage:html    # same lcov run, rendered to .cache/coverage/html/index.html
 bun run test:browser     # built userscript smoke gate (Playwright, local fixtures, axe)
 bun run check:header     # built bundle metadata: matches, grants, update URLs, version
 bun run typecheck        # built-in type checker through the pinned Bun

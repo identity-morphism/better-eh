@@ -3,6 +3,7 @@ import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { getSettings, updateSetting } from "../../src/settings";
 import type { GalleryData } from "../../src/types";
 import { until } from "./async";
+import { viewContext } from "./dom";
 import { stubNetwork } from "./favorites-network";
 import { mountGallery, renderGalleryAt } from "./gallery-harness";
 
@@ -52,7 +53,12 @@ describe("gallery favorite button", () => {
 
   test("favoriting from the header updates its label and count without a reload", async () => {
     document.cookie = "ipb_member_id=42";
-    renderGalleryAt(host, { ...data, favorite: null });
+    let reloads = 0;
+    renderGalleryAt(
+      host,
+      { ...data, favorite: null },
+      viewContext({ reload: () => (reloads += 1) }),
+    );
 
     const meta = (): string => host.querySelector(".gallery-meta")?.textContent ?? "";
     expect(meta()).toContain("42 favorites");
@@ -71,5 +77,6 @@ describe("gallery favorite button", () => {
       "Read later, edit favorite",
     );
     expect(meta()).toContain("43 favorites");
+    expect(reloads).toBe(0);
   });
 });

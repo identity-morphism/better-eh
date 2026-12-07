@@ -103,21 +103,28 @@ describe("prefetch policy", () => {
 
   test("a new gallery starts neutral again", () => {
     const { clock, policy } = rig();
-    policy.plan(page(2), 2);
-    clock.now += 3000;
-    policy.plan(page(3), 2);
-    expect(policy.plan(page(2, OTHER), 2)).toEqual({ forward: 2, backward: 2 });
+    policy.plan(page(2), 4);
+    for (const num of [3, 4, 5]) {
+      clock.now += 200;
+      policy.plan(page(num), 4);
+    }
+
+    clock.now += 200;
+    // A carried direction or pace from the fast forward run would shrink this window.
+    expect(policy.plan(page(2, OTHER), 4)).toEqual({ forward: 4, backward: 4 });
   });
 
   test("a remount for the same page is not another turn", () => {
     const { clock, policy } = rig();
-    policy.plan(page(2), 2);
-    clock.now += 3000;
-    expect(policy.plan(page(2), 2)).toEqual({ forward: 2, backward: 2 });
-    clock.now += 3000;
-    expect(policy.plan(page(3), 2)).toEqual({ forward: 2, backward: 2 });
-    clock.now += 3000;
-    expect(policy.plan(page(4), 2)).toEqual({ forward: 2, backward: 1 });
+    policy.plan(page(2), 4);
+    clock.now += 200;
+    policy.plan(page(3), 4);
+    clock.now += 10_000;
+
+    // The remount must not consume the long gap and reset the pace clock.
+    expect(policy.plan(page(3), 4)).toEqual({ forward: 2, backward: 2 });
+    clock.now += 200;
+    expect(policy.plan(page(4), 4)).toEqual({ forward: 4, backward: 3 });
   });
 
   test("reset forgets pace and direction", () => {

@@ -433,7 +433,17 @@ describe("gallery parity actions", () => {
       ?.dispatchEvent(new Event("contextmenu", { bubbles: true, cancelable: true }));
 
     expect(opened).toBe(false);
-    expect(document.querySelector(".action-menu-panel")).not.toBeNull();
+    expect(document.querySelector('[role="menu"]')?.getAttribute("aria-label")).toBe(
+      "Site actions",
+    );
+    const menuLabels = [...document.querySelectorAll('[role="menuitem"]')].map(
+      (node) => node.textContent,
+    );
+    const railLabels = [...host.querySelectorAll(".gallery-rail .rail-link")].map(
+      (node) => node.textContent,
+    );
+    expect(menuLabels).toEqual(railLabels);
+    expect(menuLabels).toContain("Open native page");
   });
 
   test("keeps the parent gallery and offers the native escape without site actions", async () => {

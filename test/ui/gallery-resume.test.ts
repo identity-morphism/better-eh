@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 
 import { getResume, RESUME_TTL_MS, saveResume } from "../../src/data/resume";
 import type { GalleryData } from "../../src/types";
+import { viewContext } from "./dom";
 import { GALLERY_URL, mountGallery, renderGalleryAt } from "./gallery-harness";
 
 function save(pageNum: number, now = Date.now()): void {
@@ -46,11 +47,13 @@ describe("gallery resume control", () => {
 
   test("clears the record without opening the page", () => {
     save(9);
-    renderGalleryAt(host, data);
+    const navigations: string[] = [];
+    renderGalleryAt(host, data, viewContext({ navigate: (url) => navigations.push(url) }));
 
     host.querySelector<HTMLButtonElement>(".gallery-resume-clear")?.click();
 
     expect(host.querySelector(".gallery-resume")).toBeNull();
     expect(getResume(GALLERY_URL)).toBeNull();
+    expect(navigations).toEqual([]);
   });
 });

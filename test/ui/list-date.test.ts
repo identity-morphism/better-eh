@@ -262,11 +262,20 @@ describe("posted-date range policy", () => {
       }),
     );
 
-    render(row.data.page, RANGE_URL, listSource(row));
+    let loads = 0;
+    const source = listSource(row);
+    if (source === undefined) {
+      throw new Error("missing the list page source");
+    }
+    render(row.data.page, RANGE_URL, (url, signal) => {
+      loads += 1;
+      return source(url, signal);
+    });
     expect(host.querySelectorAll(".card")).toHaveLength(1);
 
     lastObserver().trigger(host.querySelector(".infinite-scroll") as Element);
     await settle();
+    expect(loads).toBe(1);
 
     expect(host.querySelectorAll(".card")).toHaveLength(2);
     expect(host.textContent).toContain("Beta");
@@ -276,6 +285,7 @@ describe("posted-date range policy", () => {
     // The fetched page crossed `since`, so the cursor is done: another intersection is a no-op.
     lastObserver().trigger(host.querySelector(".infinite-scroll") as Element);
     await settle();
+    expect(loads).toBe(1);
 
     updateSetting("listInfiniteScroll", false);
   });

@@ -4,6 +4,7 @@ import type { GalleryData } from "../../src/types";
 import type { GalleryViewDeps } from "../../src/views/gallery";
 import { loadFixture } from "../dom";
 import { until } from "./async";
+import { requireNode } from "./dom";
 import { GALLERY_URL, mountGallery, renderGalleryAt } from "./gallery-harness";
 
 function submit(form: HTMLFormElement | null): void {
@@ -27,10 +28,10 @@ describe("comment editing", () => {
 
   test("offers Edit only on the author's comment and only when signed in", () => {
     render();
-    const own = host.querySelector('.comment[data-comment-id="9001"]');
-    const other = host.querySelector('.comment[data-comment-id="0"]');
-    expect(own?.querySelector(".comment-edit")).not.toBeNull();
-    expect(other?.querySelector(".comment-edit")).toBeNull();
+    const own = requireNode<HTMLElement>(host, '.comment[data-comment-id="9001"]');
+    const other = requireNode<HTMLElement>(host, '.comment[data-comment-id="0"]');
+    expect(own.querySelector(".comment-edit")).not.toBeNull();
+    expect(other.querySelector(".comment-edit")).toBeNull();
 
     render({}, { ...data, apiConfig: null });
     expect(host.querySelector(".comment-edit")).toBeNull();
