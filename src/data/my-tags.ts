@@ -10,6 +10,7 @@
 
 import type { DocumentOptions, HtmlResponse } from "../fetch/loader";
 import { postForm, postJson } from "../net/http";
+import { priorityOf } from "../net/priority";
 import type { ApiCredentials } from "../parse/gallery";
 import type { TagsetField, TagsetState, UserTagState } from "../parse/my-tags";
 import { normalizeColor, parseUserTags } from "../parse/my-tags";
@@ -108,6 +109,18 @@ function normalizeName(name: string): string {
  */
 const userTagCache = new Map<string, UserTagState>();
 
+/** Whether a full `/mytags` read filled the cache this session. */
+let userTagsLoaded = false;
+
+/** The background read in flight, shared so two views cannot open `/mytags` twice. */
+let pendingUserTags: Promise<readonly UserTagState[]> | null = null;
+
+/** The transports a background `/mytags` read needs; no credentials, because it only reads. */
+export interface MyTagLoadDeps {
+  loadDocument: (url: string, options: DocumentOptions) => Promise<HtmlResponse>;
+  myTagsUrl: string;
+}
+
 /**
  * Remember the tags a `/mytags` page listed.
  *
@@ -125,9 +138,44 @@ export function lookupUserTag(name: string): UserTagState | undefined {
   return userTagCache.get(normalizeName(name));
 }
 
+/**
+ * Read `/mytags` once in the background and fill the cache for every later chip.
+ *
+ * Signed-in owned pages call this after rendering, so the visible page is never held up and a
+ * second mount joins the same request. Failures are not cached: the next mount retries.
+ */
+export function preloadUserTags(deps: MyTagLoadDeps): Promise<readonly UserTagState[]> {
+  if (userTagsLoaded) {
+    return Promise.resolve(Array.from(userTagCache.values()));
+  }
+  if (pendingUserTags !== null) {
+    return pendingUserTags;
+  }
+
+  const run = (async (): Promise<readonly UserTagState[]> => {
+    const response = await deps.loadDocument(deps.myTagsUrl, {
+      priority: priorityOf("background"),
+    });
+    const tags = parseUserTags(response.doc);
+    cacheUserTags(tags);
+    userTagsLoaded = true;
+    return tags;
+  })();
+  pendingUserTags = run;
+  const settle = (): void => {
+    if (pendingUserTags === run) {
+      pendingUserTags = null;
+    }
+  };
+  run.then(settle, settle);
+  return run;
+}
+
 /** Forget every cached id; tests share the module, and a new page load repopulates the cache. */
 export function resetUserTagCache(): void {
   userTagCache.clear();
+  userTagsLoaded = false;
+  pendingUserTags = null;
 }
 
 /** Round a weight and keep it inside the site's -99..99 range; missing input means 10. */
@@ -192,6 +240,7 @@ async function loadUserTag(name: string, deps: MyTagDeps): Promise<UserTagState 
   }
   const tags = parseUserTags(response.doc);
   cacheUserTags(tags);
+  userTagsLoaded = true;
   return tags.find((entry) => normalizeName(entry.name) === name);
 }
 

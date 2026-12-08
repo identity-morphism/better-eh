@@ -1312,6 +1312,23 @@ input[type="radio"] {
   opacity: 0.85;
 }
 
+/* My Tags marks: a saved colour outlines the chip, a watch adds a dot, a hide mutes it. */
+.tag-chip.is-my-marked {
+  border-color: var(--tag-mark, var(--ns-color, var(--color-line)));
+}
+
+.tag-chip.is-my-watched::after {
+  @apply ml-1.5 inline-block h-1.5 w-1.5 rounded-full align-middle;
+  content: "";
+  background: var(--tag-mark, currentColor);
+}
+
+.tag-chip.is-my-hidden {
+  opacity: 0.55;
+  text-decoration: line-through;
+  text-decoration-color: var(--color-muted);
+}
+
 .ns-artist {
   --ns-color: var(--ns-artist);
 }

@@ -6,10 +6,12 @@ import {
   cacheUserTags,
   lookupUserTag,
   normalizeWeight,
+  preloadUserTags,
   resetUserTagCache,
   saveTagset,
 } from "../../src/data/my-tags";
 import type { DocumentOptions, HtmlResponse } from "../../src/fetch/loader";
+import { priorityOf } from "../../src/net/priority";
 import type { TagsetState, UserTagState } from "../../src/parse/my-tags";
 import type { GalleryApiConfig } from "../../src/types";
 import { parseDocument } from "../dom";
@@ -34,7 +36,7 @@ function doc(): Document {
         <div id="tagpreview_42" title="female:entry"></div>
         <input id="tagwatch_42" type="checkbox" checked>
         <input id="taghide_42" type="checkbox">
-        <input id="tagcolor_42" value="#FF8800">
+        <input id="tagcolor_42" value="#ff8800">
         <input id="tagweight_42" value="15">
       </div>
       <div id="usertag_43">
@@ -388,6 +390,66 @@ describe("My Tags mutations", () => {
   });
 });
 
+describe("preloadUserTags", () => {
+  test("shares one background read and caches it for the session", async () => {
+    const calls: DocumentOptions[] = [];
+    const loadDocument = (_url: string, options: DocumentOptions) => {
+      calls.push(options);
+      return Promise.resolve({ doc: doc(), url: MYTAGS_URL });
+    };
+
+    const first = preloadUserTags({ myTagsUrl: MYTAGS_URL, loadDocument });
+    const second = preloadUserTags({ myTagsUrl: MYTAGS_URL, loadDocument });
+    expect(second).toBe(first);
+    await Promise.all([first, second]);
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.priority).toBe(priorityOf("background"));
+    expect(lookupUserTag("female:entry")).toMatchObject({
+      watched: true,
+      color: "#ff8800",
+    });
+    expect(lookupUserTag("language:english")?.hidden).toBe(true);
+
+    await preloadUserTags({ myTagsUrl: MYTAGS_URL, loadDocument });
+    expect(calls).toHaveLength(1);
+  });
+
+  test("does not cache a failure, so the next caller retries", async () => {
+    let calls = 0;
+    const loadDocument = () => {
+      calls += 1;
+      return calls === 1
+        ? Promise.reject(new Error("offline"))
+        : Promise.resolve({ doc: doc(), url: MYTAGS_URL });
+    };
+
+    await expect(preloadUserTags({ myTagsUrl: MYTAGS_URL, loadDocument })).rejects.toThrow(
+      "offline",
+    );
+    expect(lookupUserTag("female:entry")).toBeUndefined();
+
+    await preloadUserTags({ myTagsUrl: MYTAGS_URL, loadDocument });
+    expect(calls).toBe(2);
+    expect(lookupUserTag("female:entry")?.color).toBe("#ff8800");
+  });
+
+  test("resetUserTagCache forgets the loaded session", async () => {
+    let calls = 0;
+    const loadDocument = () => {
+      calls += 1;
+      return Promise.resolve({ doc: doc(), url: MYTAGS_URL });
+    };
+
+    await preloadUserTags({ myTagsUrl: MYTAGS_URL, loadDocument });
+    resetUserTagCache();
+    expect(lookupUserTag("female:entry")).toBeUndefined();
+
+    await preloadUserTags({ myTagsUrl: MYTAGS_URL, loadDocument });
+    expect(calls).toBe(2);
+  });
+});
+
 const TAGSET: TagsetState = {
   choices: [{ id: "1", label: "Tagset #1 (2)", selected: true }],
   currentId: "1",
@@ -399,7 +461,7 @@ const TAGSET: TagsetState = {
     { name: "tagset_action", kind: "value", value: "" },
     { name: "tagset_name", kind: "value", value: "" },
     { name: "tagset_enable", kind: "checkbox", value: "on" },
-    { name: "tagset_color", kind: "value", value: "#FF8800" },
+    { name: "tagset_color", kind: "value", value: "#ff8800" },
     { name: "site_marker", kind: "value", value: "keep-me" },
   ],
 };
@@ -445,7 +507,7 @@ describe("saveTagset", () => {
     expect(body.get("tagset_action")).toBe("rename");
     expect(body.get("tagset_name")).toBe("Reading queue");
     expect(body.get("tagset_enable")).toBe("on");
-    expect(body.get("tagset_color")).toBe("#FF8800");
+    expect(body.get("tagset_color")).toBe("#ff8800");
     expect(body.get("site_marker")).toBe("keep-me");
   });
 
@@ -474,7 +536,7 @@ describe("saveTagset", () => {
     let body = new URLSearchParams();
     await saveTagset(
       withoutEnable,
-      { enabled: true, color: "#FF8800" },
+      { enabled: true, color: "#ff8800" },
       {
         post: (_url, next) => {
           body = next;
