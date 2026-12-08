@@ -13,6 +13,7 @@ import {
   cacheUserTags,
   lookupUserTag,
   normalizeWeight,
+  replaceUserTag,
   saveTagset as saveTagsetRequest,
 } from "../data/my-tags";
 import type { DocumentOptions } from "../fetch/loader";
@@ -40,6 +41,10 @@ export type SaveTagset = (
 export interface MyTagsViewDeps extends MyTagTransports {
   /** Transport for the tagset form; defaults to the native form POST. */
   saveTagset?: SaveTagset;
+  /** Transport for the mass form that removes a replaced tag; defaults to the native POST. */
+  removeTag?: (url: string, body: URLSearchParams, signal?: AbortSignal) => Promise<void>;
+  /** Transport for changing a row's tag name; defaults to the add-then-remove round trip. */
+  replaceTag?: (from: UserTagState, to: string, signal: AbortSignal) => Promise<void>;
 }
 
 /** The in-app address of one tagset, preserving the page's other query parameters. */
@@ -459,6 +464,9 @@ export function renderMyTags(
       if (!(target instanceof HTMLElement)) {
         return;
       }
+      if (target.closest(".my-tags-save") === null) {
+        return;
+      }
       const row = target.closest<HTMLElement>(".my-tags-row");
       if (row !== null) {
         void rowSaves.get(row)?.();
@@ -556,12 +564,49 @@ export function renderMyTags(
     return form;
   };
 
+  const replaceTag =
+    deps?.replaceTag ??
+    ((from: UserTagState, to: string, signal: AbortSignal) =>
+      replaceUserTag(from, to, {
+        myTagsUrl: data.url,
+        loadDocument: load,
+        addTag: deps?.addTag,
+        removeTag: deps?.removeTag,
+        signal,
+      }));
+
   const buildRow = (tag: UserTagState, credentials: ApiCredentials | null): HTMLElement => {
     const inputs = tagInputs(tag, credentials === null, ctx.signal, false);
     const state: UserTagState = { ...tag };
     const summary = el("span", { class: "my-tags-row-state", text: describeTag(state) });
+    const name = el("span", { class: "my-tags-row-name", text: tag.name });
     const error = el("p", { class: "my-tags-error", role: "alert" });
     error.hidden = true;
+
+    // EH has no rename call, so the form only collects the new name; `replaceTag` adds it and
+    // removes the old entry, and a failure leaves the saved row untouched.
+    const renameInput = textInput({
+      class: "field-input my-tags-rename-input",
+      value: tag.name,
+      "aria-label": "Tag to track",
+    });
+    const renameSave = buttonEl({ class: "btn btn-small", type: "submit", text: "Change" });
+    const renameCancel = buttonEl({ class: "btn btn-small my-tags-rename-cancel", text: "Cancel" });
+    const rename = el(
+      "form",
+      { class: "my-tags-rename", autocomplete: "off" },
+      renameInput,
+      renameSave,
+      renameCancel,
+    );
+    rename.hidden = true;
+    const renameOpen = buttonEl({
+      class: "btn btn-small my-tags-rename-open",
+      text: "Change",
+      "aria-expanded": "false",
+    });
+    renameOpen.hidden = credentials === null;
+
     const row = el(
       "div",
       {
@@ -569,16 +614,72 @@ export function renderMyTags(
         "data-tag-id": String(tag.id),
         "data-tag-name": tag.name.toLowerCase(),
       },
-      el(
-        "div",
-        { class: "my-tags-row-head" },
-        el("span", { class: "my-tags-row-name", text: tag.name }),
-        summary,
-      ),
+      el("div", { class: "my-tags-row-head" }, name, summary, renameOpen),
+      rename,
       inputs.node,
       error,
     );
     rowInputs.set(row, inputs);
+
+    const closeRename = (): void => {
+      rename.hidden = true;
+      renameOpen.hidden = credentials === null;
+      renameOpen.setAttribute("aria-expanded", "false");
+      name.hidden = false;
+      renameInput.value = tag.name;
+    };
+    renameOpen.addEventListener(
+      "click",
+      () => {
+        rename.hidden = false;
+        renameOpen.hidden = true;
+        renameOpen.setAttribute("aria-expanded", "true");
+        name.hidden = true;
+        renameInput.focus();
+      },
+      { signal: ctx.signal },
+    );
+    renameCancel.addEventListener("click", closeRename, { signal: ctx.signal });
+
+    let changing = false;
+    const changeTag = async (): Promise<void> => {
+      if (changing) {
+        return;
+      }
+      changing = true;
+      const change = readChange(inputs);
+      const next: UserTagState = {
+        ...state,
+        watched: change.watched ?? state.watched,
+        hidden: change.hidden ?? state.hidden,
+        color: change.color === null ? "" : normalizeColor(change.color),
+        weight: change.weight === undefined ? state.weight : normalizeWeight(change.weight),
+      };
+      await runSaveAction({
+        button: renameSave,
+        idle: "Change",
+        busy: "Changing…",
+        error,
+        failure: "Could not change tag.",
+        save: async () => {
+          await replaceTag(next, renameInput.value, ctx.signal);
+          return "Tag changed";
+        },
+        onSaved: (message) => {
+          showToast(message);
+          ctx.reload();
+        },
+      });
+      changing = false;
+    };
+    rename.addEventListener(
+      "submit",
+      (event) => {
+        event.preventDefault();
+        void changeTag();
+      },
+      { signal: ctx.signal },
+    );
 
     if (credentials !== null) {
       const save = buttonEl({ class: "btn btn-small my-tags-save", text: "Save" });

@@ -103,6 +103,14 @@
   @apply flex justify-end;
 }
 
+.my-tags-rename {
+  @apply flex flex-wrap items-center gap-1.5;
+}
+
+.my-tags-rename-input {
+  @apply w-[220px] max-w-full;
+}
+
 .my-tags-error,
 .my-tags-tagset-error {
   @apply m-0 text-control text-danger-text;

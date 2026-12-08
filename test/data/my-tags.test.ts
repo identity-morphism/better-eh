@@ -7,6 +7,7 @@ import {
   lookupUserTag,
   normalizeWeight,
   preloadUserTags,
+  replaceUserTag,
   resetUserTagCache,
   saveTagset,
 } from "../../src/data/my-tags";
@@ -563,5 +564,86 @@ describe("saveTagset", () => {
       "Use a #rgb or #rrggbb colour, or leave the field empty.",
     );
     expect(posted).toBe(false);
+  });
+});
+
+describe("replaceUserTag", () => {
+  const from: UserTagState = {
+    id: 42,
+    name: "female:entry",
+    watched: true,
+    hidden: false,
+    color: "#ff8800",
+    weight: 15,
+  };
+
+  function server(entries: Array<{ id: number; name: string }>) {
+    const adds: URLSearchParams[] = [];
+    const removes: URLSearchParams[] = [];
+    const transports = {
+      myTagsUrl: MYTAGS_URL,
+      loadDocument: (url: string) => Promise.resolve({ doc: tagList(entries), url }),
+      addTag: (_url: string, body: URLSearchParams) => {
+        adds.push(body);
+        entries.push({ id: 99, name: body.get("tagname_new") ?? "" });
+        return Promise.resolve();
+      },
+      removeTag: (_url: string, body: URLSearchParams) => {
+        removes.push(body);
+        const id = Number(body.getAll("modify_usertags[]")[0]);
+        const index = entries.findIndex((entry) => entry.id === id);
+        if (index >= 0) {
+          entries.splice(index, 1);
+        }
+        return Promise.resolve();
+      },
+    };
+    return { entries, adds, removes, transports };
+  }
+
+  beforeEach(() => {
+    cacheUserTags([from]);
+  });
+
+  test("adds the new name with the row state, then removes the old entry", async () => {
+    const world = server([{ id: 42, name: "female:entry" }]);
+    await replaceUserTag(from, "Artist:New Tag", world.transports);
+
+    expect(world.adds[0]?.get("usertag_action")).toBe("add");
+    expect(world.adds[0]?.get("tagname_new")).toBe("Artist:New Tag");
+    expect(world.adds[0]?.get("tagwatch_new")).toBe("on");
+    expect(world.adds[0]?.get("tagcolor_new")).toBe("#ff8800");
+    expect(world.adds[0]?.get("tagweight_new")).toBe("15");
+    expect(world.removes[0]?.get("usertag_action")).toBe("mass");
+    expect(world.removes[0]?.get("usertag_target")).toBe("0");
+    expect(world.removes[0]?.getAll("modify_usertags[]")).toEqual(["42"]);
+    expect(lookupUserTag("female:entry")).toBeUndefined();
+  });
+
+  test("leaves the old tag alone when the add never appears on the page", async () => {
+    const world = server([{ id: 42, name: "female:entry" }]);
+    world.transports.addTag = () => Promise.resolve();
+    await expect(replaceUserTag(from, "artist:new", world.transports)).rejects.toThrow(
+      "left untouched",
+    );
+    expect(world.removes).toHaveLength(0);
+    expect(lookupUserTag("female:entry")?.id).toBe(42);
+  });
+
+  test("reports an old entry the mass form did not remove", async () => {
+    const world = server([{ id: 42, name: "female:entry" }]);
+    world.transports.removeTag = () => Promise.resolve();
+    await expect(replaceUserTag(from, "artist:new", world.transports)).rejects.toThrow(
+      "still there",
+    );
+  });
+
+  test("refuses a name that is already saved", async () => {
+    cacheUserTags([{ ...from, id: 43, name: "language:english" }]);
+    const world = server([{ id: 42, name: "female:entry" }]);
+    await expect(replaceUserTag(from, "language:english", world.transports)).rejects.toThrow(
+      "already saved",
+    );
+    expect(world.adds).toHaveLength(0);
   });
 });

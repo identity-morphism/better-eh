@@ -232,16 +232,24 @@ async function saveUserTag(deps: MyTagDeps, id: number, next: SavedTagNext): Pro
   throwIfFailed(data);
 }
 
-/** Read `/mytags` once, refresh the cache, and return the requested tag's row. */
-async function loadUserTag(name: string, deps: MyTagDeps): Promise<UserTagState | undefined> {
+/** Fresh `/mytags` read: parse, refill the cache, and return every saved tag. */
+async function readUserTags(
+  deps: Pick<MyTagDeps, "loadDocument" | "myTagsUrl" | "signal">,
+): Promise<readonly UserTagState[] | null> {
   const response = await deps.loadDocument(deps.myTagsUrl, { fresh: true, signal: deps.signal });
   if (deps.signal?.aborted) {
-    return undefined;
+    return null;
   }
   const tags = parseUserTags(response.doc);
   cacheUserTags(tags);
   userTagsLoaded = true;
-  return tags.find((entry) => normalizeName(entry.name) === name);
+  return tags;
+}
+
+/** Read `/mytags` once, refresh the cache, and return the requested tag's row. */
+async function loadUserTag(name: string, deps: MyTagDeps): Promise<UserTagState | undefined> {
+  const tags = await readUserTags(deps);
+  return tags?.find((entry) => normalizeName(entry.name) === name);
 }
 
 /**
@@ -385,4 +393,95 @@ export async function applyMyTag(
   const add = deps.addTag ?? addTagForm;
   await add(deps.myTagsUrl, body, deps.signal);
   return "added";
+}
+
+/** Transports for changing a saved tag's name; EH has no rename API, only the native forms. */
+export interface ReplaceUserTagDeps {
+  myTagsUrl: string;
+  loadDocument: (url: string, options: DocumentOptions) => Promise<HtmlResponse>;
+  /** Transport for the native add form. */
+  addTag?: (url: string, body: URLSearchParams, signal?: AbortSignal) => Promise<void>;
+  /** Transport for the native mass-action form that removes the old entry. */
+  removeTag?: (url: string, body: URLSearchParams, signal?: AbortSignal) => Promise<void>;
+  signal?: AbortSignal;
+}
+
+/** The mass form needs every `*_new` field, even when it only removes ids. */
+function removeTagBody(id: number): URLSearchParams {
+  const body = new URLSearchParams({
+    usertag_action: "mass",
+    tagname_new: "",
+    tagcolor_new: "",
+    tagweight_new: "10",
+    usertag_target: "0",
+  });
+  body.append("modify_usertags[]", String(id));
+  return body;
+}
+
+async function removeTagForm(
+  url: string,
+  body: URLSearchParams,
+  signal?: AbortSignal,
+): Promise<void> {
+  await postForm(url, body, { tag: "my-tags", failure: "Could not remove tag", signal });
+}
+
+/**
+ * Change a saved tag's name.
+ *
+ * EH has no rename call, so this adds the new name with the row's state, confirms it on a fresh
+ * `/mytags` read, and only then removes the old entry through the mass form. A failure at either
+ * confirmation point leaves the old tag in place, or says that it still needs a manual removal.
+ */
+export async function replaceUserTag(
+  from: UserTagState,
+  to: string,
+  deps: ReplaceUserTagDeps,
+): Promise<void> {
+  const name = collapseWhitespace(to).trim();
+  if (name === "") {
+    throw new Error("Enter a tag name.");
+  }
+  if (normalizeName(name) === normalizeName(from.name)) {
+    return;
+  }
+  if (lookupUserTag(name) !== undefined) {
+    throw new Error(`"${name}" is already saved. Remove one of them on the site first.`);
+  }
+
+  const addBody = new URLSearchParams({
+    usertag_action: "add",
+    tagname_new: name,
+    tagweight_new: String(from.weight),
+    usertag_target: "0",
+  });
+  if (from.watched) {
+    addBody.set("tagwatch_new", "on");
+  }
+  if (from.hidden) {
+    addBody.set("taghide_new", "on");
+  }
+  if (from.color !== "") {
+    addBody.set("tagcolor_new", from.color);
+  }
+  await (deps.addTag ?? addTagForm)(deps.myTagsUrl, addBody, deps.signal);
+
+  const added = await readUserTags(deps);
+  if (added === null) {
+    return;
+  }
+  if (!added.some((entry) => normalizeName(entry.name) === normalizeName(name))) {
+    throw new Error("The site did not save the new tag; the old one was left untouched.");
+  }
+
+  await (deps.removeTag ?? removeTagForm)(deps.myTagsUrl, removeTagBody(from.id), deps.signal);
+
+  const remaining = await readUserTags(deps);
+  if (remaining?.some((entry) => entry.id === from.id) === true) {
+    throw new Error(
+      "The new tag was saved, but the old entry is still there; remove it on the site.",
+    );
+  }
+  userTagCache.delete(normalizeName(from.name));
 }

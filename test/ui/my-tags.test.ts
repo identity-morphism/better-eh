@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
 import { resetUserTagCache } from "../../src/data/my-tags";
-import type { MyTagsPage, TagsetState } from "../../src/parse/my-tags";
+import type { MyTagsPage, TagsetState, UserTagState } from "../../src/parse/my-tags";
 import type { MyTagsViewDeps, SaveTagset } from "../../src/views/my-tags";
 import { renderMyTags } from "../../src/views/my-tags";
 import { deferred, flushMicrotasks, until } from "./async";
@@ -343,5 +343,42 @@ describe("renderMyTags", () => {
       expect(host.querySelector(".my-tags-tagset-save")).toBeNull();
       expect(host.querySelectorAll(".my-tags-row")).toHaveLength(2);
     }
+  });
+});
+
+describe("my-tags tag change", () => {
+  test("opens the name form and replaces the row's tag", async () => {
+    let reloads = 0;
+    const calls: Array<{ from: UserTagState; to: string }> = [];
+    const ctx = viewContext({
+      reload: () => {
+        reloads += 1;
+      },
+    });
+    renderMyTags(host, data, ctx, {
+      replaceTag: (from, to) => {
+        calls.push({ from, to });
+        return Promise.resolve();
+      },
+    });
+
+    const row = requireNode<HTMLElement>(host, '[data-tag-id="4242"]');
+    const form = requireNode<HTMLFormElement>(row, ".my-tags-rename");
+    expect(form.hidden).toBe(true);
+    requireNode<HTMLButtonElement>(row, ".my-tags-rename-open").click();
+    expect(form.hidden).toBe(false);
+
+    requireNode<HTMLInputElement>(row, ".my-tags-rename-input").value = "artist:new";
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await until(() => reloads === 1);
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.to).toBe("artist:new");
+    expect(calls[0]?.from).toMatchObject({
+      id: 4242,
+      watched: true,
+      color: "#ff8800",
+      weight: 15,
+    });
   });
 });
