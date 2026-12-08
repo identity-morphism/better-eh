@@ -76,6 +76,16 @@
   @apply flex flex-wrap items-end gap-3 text-control text-fg;
 }
 
+/* A checkbox row shares the fields' 32px control height, so its label centres on the inputs it
+   sits beside; the box itself grows to 16px, never to the full control height. */
+.my-tags-fields .check {
+  @apply min-h-8;
+}
+
+.my-tags-fields .check input[type="checkbox"] {
+  @apply size-4;
+}
+
 .my-tags-weight-field {
   @apply w-[84px];
 }
