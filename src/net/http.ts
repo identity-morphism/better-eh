@@ -33,7 +33,7 @@ async function post(
     init: {
       method: "POST",
       body,
-      credentials: "same-origin",
+      credentials: "include",
       headers: { "Content-Type": contentType },
     },
   });
