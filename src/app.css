@@ -824,6 +824,23 @@ input[type="radio"] {
   @apply w-[84px];
 }
 
+/* Integer fields keep the shared box but drop the browser's stock stepper arrows: each engine
+   draws them in its own native chrome, which is the one part of these controls the app cannot
+   skin. Keyboard arrows and typed digits still work, and tabular figures keep a value from
+   shifting as it changes. */
+.field-input[type="number"] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+  font-variant-numeric: tabular-nums;
+}
+
+.field-input[type="number"]::-webkit-inner-spin-button,
+.field-input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+}
+
 .check-row {
   @apply flex flex-wrap gap-2.5 text-control text-fg;
 }
