@@ -7,11 +7,8 @@
  * alone.
  */
 
-interface PackageJson {
-  version: string;
-}
-
-const ROOT = `${import.meta.dir}/..`;
+import type { PackageJson } from "./root";
+import { fail, readPackageJson, spawnSync } from "./root";
 const BASE = process.argv.slice(2).find((arg) => !arg.startsWith("--")) ?? "origin/master";
 
 /** The message for a version that moved, or null when it is unchanged. */
@@ -29,39 +26,24 @@ export function versionDrift(
   );
 }
 
-function fail(message: string): never {
-  console.error(`version: ${message}`);
-  process.exit(1);
-}
-
 async function main(): Promise<void> {
-  const resolve = Bun.spawnSync({
-    cmd: ["git", "rev-parse", "--verify", `${BASE}^{commit}`],
-    cwd: ROOT,
-    stdout: "pipe",
-    stderr: "ignore",
-  });
+  const resolve = spawnSync(["git", "rev-parse", "--verify", `${BASE}^{commit}`]);
   if (resolve.exitCode !== 0) {
     console.log(`version: cannot resolve ${BASE} in this clone, skipping`);
     return;
   }
 
-  const baseFile = Bun.spawnSync({
-    cmd: ["git", "show", `${BASE}:package.json`],
-    cwd: ROOT,
-    stdout: "pipe",
-    stderr: "ignore",
-  });
+  const baseFile = spawnSync(["git", "show", `${BASE}:package.json`]);
   if (baseFile.exitCode !== 0) {
     console.log(`version: ${BASE} has no package.json, skipping`);
     return;
   }
 
-  const baseVersion = (JSON.parse(baseFile.stdout.toString()) as Partial<PackageJson>).version;
-  const current = ((await Bun.file(`${ROOT}/package.json`).json()) as PackageJson).version;
+  const baseVersion = (JSON.parse(baseFile.stdout) as Partial<PackageJson>).version;
+  const current = (await readPackageJson()).version;
   const drift = versionDrift(baseVersion, current);
   if (drift !== null) {
-    fail(drift);
+    fail("version", drift);
   }
 
   console.log(`version: ${current} unchanged from ${BASE}`);

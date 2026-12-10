@@ -5,13 +5,12 @@
  * stored twice), capped, and expiring. Named quick tags live in `quick-tags`.
  */
 
-import { isUnknownArray } from "../guards";
-import { createStore, gmStorage } from "../store";
+import { DAY_MS } from "../guards";
+import { STORAGE_KEYS } from "../storage-keys";
+import { createListStore } from "../store";
 import { collapseWhitespace } from "../strings";
 
-const HISTORY_KEY = "eh:search-history:v1";
 const VERSION = 1;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const RECENT_LIMIT = 32;
 export const RECENT_TTL_MS = 90 * DAY_MS;
@@ -29,9 +28,18 @@ function isRecent(value: unknown): value is RecentQuery {
   return typeof record.text === "string" && typeof record.usedAt === "number";
 }
 
-const historyStore = createStore<unknown[]>(
-  { key: HISTORY_KEY, version: VERSION, empty: () => [], guard: isUnknownArray },
-  gmStorage(),
+/** The stored list reduced to valid recent queries; anything else is an empty list. */
+function decodeRecentQueries(raw: unknown): RecentQuery[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  return raw.filter(isRecent);
+}
+
+const historyStore = createListStore<RecentQuery>(
+  STORAGE_KEYS.searchHistory,
+  VERSION,
+  decodeRecentQueries,
 );
 
 /** Recent queries, newest first, without duplicates or expired entries. */
@@ -39,7 +47,7 @@ export function recentQueries(now = Date.now()): RecentQuery[] {
   const seen = new Set<string>();
   const recent: RecentQuery[] = [];
   for (const value of historyStore.read()) {
-    if (!isRecent(value) || now - value.usedAt >= RECENT_TTL_MS) {
+    if (now - value.usedAt >= RECENT_TTL_MS) {
       continue;
     }
     const text = collapseWhitespace(value.text);

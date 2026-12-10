@@ -1,12 +1,36 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
+import { gzipSync } from "node:zlib";
 
-import { base64FromBytes } from "../../src/tags/base64";
 import { loadTagCounts, resetTagCounts } from "../../src/tags/counts";
-import { buildTagIndex, getTagIndex, resetTagIndex, tagId } from "../../src/tags/db";
-import { encodeTagCountsBytes, tagKeyId } from "../../src/tags/tag-counts-codec";
+import { buildTagIndex, getTagIndex, resetTagIndex } from "../../src/tags/db";
+import type { TagEntry, TagIndex } from "../../src/tags/db";
+import type { NamespaceId } from "../../src/tags/model";
+import { tagId, tagIdentity } from "../../src/tags/model";
+import { encodeTagCountsText } from "../../src/tags/text-codec";
 
-const CACHE_KEY = "eh:tag-index:v2";
-const COUNTS_KEY = "eh:tag-counts:v3";
+const sha12 = (body: string): string =>
+  createHash("sha256").update(body).digest("hex").slice(0, 12);
+
+/** Test-side lookup by storage id: namespace arrays are key-sorted, so find by exact key. */
+function lookupOf(index: TagIndex | null | undefined): {
+  get(id: string): TagEntry | undefined;
+} {
+  return {
+    get: (id) => {
+      const separator = id.indexOf("\u0000");
+      if (separator < 0 || index === null || index === undefined) {
+        return undefined;
+      }
+      const ns = id.slice(0, separator) as NamespaceId;
+      const key = id.slice(separator + 1);
+      return index.byNamespace.get(ns)?.find((entry) => entry.key === key);
+    },
+  };
+}
+
+const CACHE_KEY = "eh:tag-index:v3";
+const COUNTS_KEY = "eh:tag-counts:v4";
 const originalFetch = globalThis.fetch;
 
 afterEach(() => {
@@ -37,8 +61,8 @@ const RAW = {
 describe("tag index", () => {
   test("builds namespaces, normalizes keys, drops metadata and attaches popularity", () => {
     const counts = new Map([
-      [tagKeyId("big brevity"), 500],
-      [tagKeyId("big brother"), 25],
+      [tagIdentity("female", "big brevity"), 500],
+      [tagIdentity("female", "big brother"), 25],
     ]);
     const index = buildTagIndex(RAW, 1234, { counts, max: 500 });
 
@@ -50,31 +74,31 @@ describe("tag index", () => {
       "sole female",
     ]);
     expect(index.byNamespace.get("artist")?.map((entry) => entry.key)).toEqual(["2", "foo"]);
-    expect(index.byNamespace.has("rows")).toBe(false);
-    expect(index.byNamespace.has("unknown")).toBe(false);
-    expect(index.lookup.get(tagId("female", "big brevity"))?.folded).toBe("big brevity");
+    expect([...index.byNamespace.keys()]).not.toContain("rows");
+    expect([...index.byNamespace.keys()]).not.toContain("unknown");
+    expect(lookupOf(index).get(tagId("female", "big brevity"))?.folded).toBe("big brevity");
 
     expect(index.maxCount).toBe(500);
-    expect(index.lookup.get(tagId("female", "big brevity"))?.count).toBe(500);
-    expect(index.lookup.get(tagId("female", "big brother"))?.count).toBe(25);
-    expect(index.lookup.get(tagId("female", "sole female"))?.count).toBe(0);
+    expect(lookupOf(index).get(tagId("female", "big brevity"))?.count).toBe(500);
+    expect(lookupOf(index).get(tagId("female", "big brother"))?.count).toBe(25);
+    expect(lookupOf(index).get(tagId("female", "sole female"))?.count).toBe(0);
   });
 
   test("reads the stored index and applies the cached popularity", () => {
     resetTagIndex();
     resetTagCounts();
     GM_setValue(CACHE_KEY, {
-      version: 2,
+      version: 3,
       values: {
         updated: 55,
         payload: { female: ["big brother", "Big_brevity"] },
       },
     });
     GM_setValue(COUNTS_KEY, {
-      version: 3,
+      version: 4,
       values: {
         updated: 1,
-        payload: base64FromBytes(encodeTagCountsBytes(new Map([["big brevity", 500]]))),
+        payload: { [tagIdentity("female", "big brevity")]: 500 },
       },
     });
 
@@ -86,14 +110,14 @@ describe("tag index", () => {
       "big brother",
     ]);
     expect(index?.maxCount).toBe(500);
-    expect(index?.lookup.get(tagId("female", "big brevity"))?.count).toBe(500);
+    expect(lookupOf(index).get(tagId("female", "big brevity"))?.count).toBe(500);
   });
 
-  test("a counts refresh keeps lookup lazy until a caller reads it", async () => {
+  test("a counts refresh reuses the namespace arrays and attaches the new counts", async () => {
     resetTagIndex();
     resetTagCounts();
     GM_setValue(CACHE_KEY, {
-      version: 2,
+      version: 3,
       values: { updated: 55, payload: { female: ["big brevity", "sole female"] } },
     });
     GM_setValue(COUNTS_KEY, null);
@@ -103,42 +127,56 @@ describe("tag index", () => {
       throw new Error("expected the stored index");
     }
 
-    // Instrument the previous index's getter: a spread rebuild would invoke it while attaching the
-    // refresh, even though nothing displays the map.
-    let reads = 0;
-    const previous = index;
-    Object.defineProperty(index, "lookup", {
-      configurable: true,
-      enumerable: true,
-      get() {
-        reads += 1;
-        return new Map(
-          previous.entries.map((entry) => [tagId(entry.ns.id, entry.key), entry] as const),
-        );
-      },
-    });
-
-    const bytes = encodeTagCountsBytes(new Map([["big brevity", 800_000]]), 1_000_000);
+    const builtAt = "2026-01-02T03:04:05.000Z";
+    const bytes = gzipSync(
+      encodeTagCountsText(new Map([[tagIdentity("female", "big brevity"), 800_000]]), {
+        builtAt,
+        sha12,
+      }),
+      { level: 9 },
+    );
     globalThis.fetch = ((input: RequestInfo | URL) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-      return url.includes("tag-counts.bin")
+      return url.includes("tag-counts.txt.gz")
         ? Promise.resolve(new Response(new Blob([bytes.slice()])))
         : Promise.reject(new Error(`unexpected request: ${url}`));
     }) as typeof fetch;
 
     await loadTagCounts(true);
 
-    expect(reads).toBe(0);
     const refreshed = getTagIndex();
     expect(refreshed).not.toBe(index);
-    expect(refreshed?.maxCount).toBe(1_000_000);
+    expect(refreshed?.maxCount).toBe(800_000);
     expect(refreshed?.byNamespace).toBe(index.byNamespace);
-    expect(reads).toBe(0);
 
-    const entry = refreshed?.lookup.get(tagId("female", "big brevity"));
-    expect(reads).toBe(1);
-    expect(entry?.count).toBeGreaterThan(700_000);
-    expect(entry?.count).toBeLessThan(900_000);
+    const entry = lookupOf(refreshed).get(tagId("female", "big brevity"));
+    expect(entry?.count).toBe(800_000);
+
+    // The stored stamp is the asset's build time, not the download time.
+    const stored = GM_getValue<{ values: { updated: number } }>(COUNTS_KEY);
+    expect(stored.values.updated).toBe(Date.parse(builtAt));
+  });
+
+  test("attaches each namespace its own count for a shared key", () => {
+    const index = buildTagIndex(
+      {
+        data: [
+          { namespace: "female", data: { entry: {} } },
+          { namespace: "male", data: { entry: {} } },
+        ],
+      },
+      1,
+      {
+        counts: new Map([
+          [tagIdentity("female", "entry"), 5],
+          [tagIdentity("male", "entry"), 7],
+        ]),
+        max: 7,
+      },
+    );
+
+    expect(lookupOf(index).get(tagId("female", "entry"))?.count).toBe(5);
+    expect(lookupOf(index).get(tagId("male", "entry"))?.count).toBe(7);
   });
 
   test("rejects malformed and empty payloads", () => {

@@ -1,5 +1,6 @@
 import { getSettings, onSettingsChange } from "../settings";
 import type { UserSettings } from "../types";
+import { whenAborted } from "./dom";
 import type { InfiniteScrollHandle } from "./infinite-scroll";
 import { infiniteScroll } from "./infinite-scroll";
 import type { CursorPage } from "./page-cursor";
@@ -60,9 +61,7 @@ export function createPagedRegion<T>({
     if (stopped || on === infinite) {
       return;
     }
-    scroll?.stop();
-    scroll?.element.remove();
-    scroll = null;
+    stopScroll();
     for (const revert of undo.splice(0).reverse()) {
       revert();
     }
@@ -84,11 +83,19 @@ export function createPagedRegion<T>({
       load,
       append: (items) => {
         undo.push(append(items));
-        onSync?.();
       },
+      // Forward fail/end syncs too: the sentinel's onChange covers append, failure and end,
+      // where the append wrapper alone only ever saw successful pages.
+      onChange: onSync,
     });
     placeSentinel(scroll.element);
     onSync?.();
+  };
+
+  const stopScroll = (): void => {
+    scroll?.stop();
+    scroll?.element.remove();
+    scroll = null;
   };
 
   const off = onSettingsChange((settings) => setMode(enabled(settings)));
@@ -99,15 +106,11 @@ export function createPagedRegion<T>({
     stopped = true;
     off();
     signal.removeEventListener("abort", stop);
-    scroll?.stop();
-    scroll?.element.remove();
-    scroll = null;
+    stopScroll();
   };
 
-  if (signal.aborted) {
-    stop();
-  } else {
-    signal.addEventListener("abort", stop, { once: true });
+  whenAborted(signal, stop);
+  if (!signal.aborted) {
     setMode(enabled(getSettings()));
   }
 }

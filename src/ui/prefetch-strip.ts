@@ -10,14 +10,14 @@ export interface PrefetchStripEntry {
   /** Hover text with the page and its image state. */
   title: string;
   /** `empty` reserves the slot for a page that does not exist, keeping the row centred. */
-  state: PrefetchState | "empty";
+  state: PrefetchState | "empty" | "queued";
 }
 
 export interface PrefetchStrip {
   /** Replace the strip with `entries`, reusing cells for offsets that stay put. */
   update(entries: readonly PrefetchStripEntry[]): void;
   /** Remove every cell and hide the strip. */
-  destroy(): void;
+  stop(): void;
 }
 
 interface Cell {
@@ -76,7 +76,7 @@ export function createPrefetchStrip(root: HTMLElement): PrefetchStrip {
 
   return {
     update,
-    destroy() {
+    stop() {
       root.replaceChildren();
       root.hidden = true;
       cells.clear();

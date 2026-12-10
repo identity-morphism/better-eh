@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  containsExpression,
   formatTagToken,
   parseSearchTerms,
   removeTerm,
@@ -11,12 +10,11 @@ import {
   termAt,
   termIdentity,
   termLabel,
-  termState,
-  termStateLabel,
   termTagIdentity,
   toggleExpressionInSearch,
   toggleTagInSearch,
 } from "../../src/tags/model";
+import { termState, termStateLabel } from "../../src/ui/sign-presentation";
 
 function onlyTerm(text: string) {
   const term = parseSearchTerms(text)[0];
@@ -161,13 +159,6 @@ describe("quick tag expressions", () => {
     );
     expect(toggleExpressionInSearch("", EXPRESSION)).toBe(EXPRESSION);
     expect(toggleExpressionInSearch(`cat ${EXPRESSION} dog`, EXPRESSION)).toBe("cat dog");
-  });
-
-  test("matches namespaces, quoting, signs and exact markers", () => {
-    expect(containsExpression('female:"small brevity"', EXPRESSION)).toBe(false);
-    expect(containsExpression('f:keyword f:"small brevity"', EXPRESSION)).toBe(true);
-    expect(containsExpression('f:keyword f:"Small_brevity$"', EXPRESSION)).toBe(true);
-    expect(containsExpression("cat", "")).toBe(false);
   });
 });
 

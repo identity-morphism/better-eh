@@ -9,18 +9,12 @@
  */
 
 import type { SearchTerm } from "../tags/model";
-import {
-  parseSearchTerms,
-  removeTerm,
-  setTermSign,
-  SIGN_PRESENTATION,
-  TAG_SIGNS,
-  termLabel,
-} from "../tags/model";
+import { parseSearchTerms, removeTerm, setTermSign, TAG_SIGNS, termLabel } from "../tags/model";
 import type { ActionMenuItem } from "./action-menu";
 import { bindContextMenu, openActionMenu } from "./action-menu";
-import { buttonEl, el } from "./dom";
+import { buttonEl, el, nsClass, whenAborted } from "./dom";
 import { trackScrollEdges } from "./jump-row";
+import { SIGN_PRESENTATION } from "./sign-presentation";
 
 /** What a chip edit did, so the caller can put focus back where it was. */
 export type ChipAction =
@@ -91,7 +85,7 @@ function createChipNode(term: SearchTerm): { node: HTMLElement; toggle: HTMLButt
   if (term.ns) {
     toggle.append(
       el("span", {
-        class: `term-ns ns-${term.ns.id}`,
+        class: `term-ns ${nsClass(term.ns.id)}`,
         text: term.ns.label,
       }),
     );
@@ -103,16 +97,13 @@ function createChipNode(term: SearchTerm): { node: HTMLElement; toggle: HTMLButt
 }
 
 /** Forward aborts from the view signal to a row-owned controller, removing the forwarding hook. */
-function linkAbort(controller: AbortController, signal: AbortSignal | undefined): void {
-  if (signal === undefined) {
-    return;
-  }
+function linkAbort(controller: AbortController, signal: AbortSignal): void {
   if (signal.aborted) {
     controller.abort();
     return;
   }
   const forward = (): void => controller.abort();
-  signal.addEventListener("abort", forward, { once: true });
+  whenAborted(signal, forward);
   controller.signal.addEventListener("abort", () => signal.removeEventListener("abort", forward), {
     once: true,
   });
@@ -124,7 +115,7 @@ function linkAbort(controller: AbortController, signal: AbortSignal | undefined)
  * Chip listeners live on a per-render controller, which is aborted before a rebuild, so chips that
  * leave the DOM never accumulate records on the long-lived view signal.
  */
-export function createSearchChips(onSearch: ChipHandler, signal?: AbortSignal): SearchChipsHandle {
+export function createSearchChips(onSearch: ChipHandler, signal: AbortSignal): SearchChipsHandle {
   const row = el("div", {
     class: "search-filters",
     role: "group",

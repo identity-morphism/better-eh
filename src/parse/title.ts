@@ -67,9 +67,11 @@ export function parseTitle(raw: string): ParsedTitle {
 
   const parts = text.split(TITLE_SEPARATOR);
 
+  // A blank title stays blank in the data; the view layer adds the display fallback, so parsed
+  // data never claims a title the page did not print.
   return {
     leading,
-    primary: parts[0] || "Untitled",
+    primary: parts[0] ?? "",
     secondary: parts[1] || null,
     trailing,
   };

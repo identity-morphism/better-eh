@@ -65,7 +65,7 @@ export function postedDate(posted: string): string | null {
  * Both bounds are inclusive. Items without a recognizable posted date are dropped: the range asked
  * for a day, and an unknown day cannot satisfy it. An inactive range returns every item unchanged.
  */
-export function filterByDateRange<T extends { posted: string }>(
+export function filterByDateRange<T extends { posted: string | null }>(
   items: readonly T[],
   range: DateRange,
 ): DateRangeResult<T> {
@@ -78,7 +78,7 @@ export function filterByDateRange<T extends { posted: string }>(
   const kept: T[] = [];
   let crossedSince = false;
   for (const item of items) {
-    const day = postedDate(item.posted);
+    const day = item.posted === null ? null : postedDate(item.posted);
     if (day === null) {
       continue;
     }

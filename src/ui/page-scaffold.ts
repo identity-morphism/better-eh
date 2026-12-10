@@ -1,7 +1,7 @@
 import type { Child } from "./dom";
 import { el } from "./dom";
 import { listHeader } from "./list-header";
-import { siteNav } from "./topbar";
+import { siteNav } from "./site-nav";
 
 interface PageScaffoldOptions {
   title: string;

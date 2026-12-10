@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { normalizeColor, parseMyTags, parseTagset, parseUserTags } from "../../src/parse/my-tags";
-import { loadFixture, parseDocument } from "../dom";
+import { loadFixture, parseDocument } from "../parse-dom";
 
 const MYTAGS_URL = "https://e-hentai.org/mytags";
 

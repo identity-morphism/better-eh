@@ -4,7 +4,7 @@ import type { TorrentInfo } from "../../src/data/gallery-torrents";
 import type { GalleryTorrentsPage } from "../../src/parse/gallery-torrents";
 import { parseGalleryTorrents } from "../../src/parse/gallery-torrents";
 import { renderGalleryTorrents } from "../../src/views/gallery-torrents";
-import { loadFixture } from "../dom";
+import { loadFixture } from "../parse-dom";
 import { until } from "./async";
 import { installDom, mountHost, requireNode, viewContext } from "./dom";
 

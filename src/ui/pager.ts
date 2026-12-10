@@ -1,4 +1,6 @@
-import { buttonEl, el, icon } from "./dom";
+import { zeroBasedPageUrl } from "../parse/url";
+import { buttonEl, el, icon, textInput } from "./dom";
+import { parsePageInput } from "./page-jump";
 
 /** Numeric page strip data; omitted for single-page or unknown-length listings. */
 interface PagerPages {
@@ -7,8 +9,11 @@ interface PagerPages {
   href: (page: number) => string;
 }
 
-/** Numeric jump control: one-based page numbers, no total required (the site rejects overflow). */
-interface PagerJump {
+/**
+ * Numeric go-to-page control: one-based page numbers, no total required (the site rejects
+ * overflow).
+ */
+interface PagerGoToPage {
   current: number;
   go: (page: number) => void;
 }
@@ -28,7 +33,7 @@ interface PagerOptions {
   /** Renders a numbered strip instead of bare previous/next links. */
   pages?: PagerPages;
   /** Jump directly to a page; shown only when the listing has another page. */
-  jump?: PagerJump;
+  goToPage?: PagerGoToPage;
   /** Seek to a date or offset; shown only when the listing has another page. */
   seek?: PagerSeek;
 }
@@ -41,13 +46,7 @@ interface PagerOptions {
  * or `page`.
  */
 function pageHref(baseUrl: string, page: number, param: string): string {
-  const url = new URL(baseUrl);
-  if (page <= 1) {
-    url.searchParams.delete(param);
-  } else {
-    url.searchParams.set(param, String(page - 1));
-  }
-  return url.href;
+  return zeroBasedPageUrl(baseUrl, Math.max(0, page - 1), param);
 }
 
 /** Page numbers to show: the ends, the current page and one neighbour either side. */
@@ -81,7 +80,11 @@ function numericStrip({ current, total, href }: PagerPages): HTMLElement[] {
 }
 
 /** Shared shell for the jump and seek controls: label, input, Go and a submit handler. */
-function jumpForm(label: string, input: HTMLInputElement, onSubmit: () => void): HTMLFormElement {
+function goToPageForm(
+  label: string,
+  input: HTMLInputElement,
+  onSubmit: () => void,
+): HTMLFormElement {
   const form = el(
     "form",
     { class: "pager-jump" },
@@ -110,7 +113,7 @@ export function pager({
   info = "",
   label,
   pages,
-  jump,
+  goToPage,
   seek,
 }: PagerOptions): HTMLElement {
   const wrap = el("nav", { class: "pager", "aria-label": label });
@@ -142,36 +145,35 @@ export function pager({
   }
 
   const paginated = numbered || prev !== null || next !== null;
-  if (jump && paginated) {
-    const input = el("input", {
+  if (goToPage && paginated) {
+    const input = textInput({
       class: "field-input pager-jump-input",
       type: "number",
       min: 1,
       step: 1,
       inputmode: "numeric",
-      value: String(jump.current),
+      value: String(goToPage.current),
       "aria-label": "Jump to page",
       title: "Jump to page",
     });
     wrap.append(
-      jumpForm("Page", input, () => {
-        const page = Number.parseInt(input.value, 10);
-        if (Number.isFinite(page) && page >= 1) {
-          jump.go(page);
+      goToPageForm("Page", input, () => {
+        const page = parsePageInput(input.value);
+        if (page !== null && page >= 1) {
+          goToPage.go(page);
         }
       }),
     );
   }
 
   if (seek && paginated) {
-    const input = el("input", {
+    const input = textInput({
       class: "field-input pager-jump-input pager-seek-input",
-      type: "text",
       placeholder: "date or offset",
       "aria-label": "Seek to a date or offset",
       title: "Enter a year (2020), a date (2020-06-15), or an offset such as 1d, 2w, 3m or 1y.",
     });
-    const form = jumpForm("Seek", input, () => {
+    const form = goToPageForm("Seek", input, () => {
       const value = input.value.trim();
       if (value !== "") {
         seek.go(value);
@@ -218,6 +220,6 @@ export function numberedPager({
     info,
     label,
     pages: { current: page, total, href },
-    jump: { current: page, go: (target) => navigate(href(target)) },
+    goToPage: { current: page, go: (target) => navigate(href(target)) },
   });
 }

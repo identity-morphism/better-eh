@@ -1,5 +1,10 @@
 import type { KeyMap } from "./keymap-schema";
+import type { Category } from "./parse/query";
 import type { ScalarSettings } from "./settings-schema";
+import type { NamespaceId } from "./tags/model";
+
+/** A site category as its table declares it: name, class, bit and listing path. */
+export type CategoryRef = Category;
 
 export interface TitleMetadata {
   text: string;
@@ -7,18 +12,35 @@ export interface TitleMetadata {
 }
 
 export interface ParsedTitle {
-  leading: TitleMetadata[];
+  readonly leading: readonly TitleMetadata[];
   primary: string;
   secondary: string | null;
-  trailing: TitleMetadata[];
+  readonly trailing: readonly TitleMetadata[];
+}
+
+/**
+ * The viewer info bar (`1,234 KB :: 800 x 1200`) parsed once at the edge.
+ *
+ * `label` is the verbatim text the HUD prints; `bytes`, `width` and `height` are the numbers
+ * downstream consumers (the prefetch budget, the continuous reader's aspect estimate) used to
+ * re-parse out of the label with their own regexes.
+ */
+export interface PageFileInfo {
+  label: string;
+  bytes: number | null;
+  width: number | null;
+  height: number | null;
 }
 
 export interface PageData {
   viewerUrl: string;
   pageNum: number;
   counterText: string;
+  /** Page total parsed from `counterText` once, or null when the counter carries none. */
+  totalPages: number | null;
   galleryTitle: ParsedTitle;
-  imgSrc: string;
+  /** The page image address, or null when the viewer markup carried none (never invented). */
+  imgSrc: string | null;
   /** The site's "Download original" URL, when the viewer served a resized image. */
   originalHref: string | null;
   nextHref: string | null;
@@ -26,8 +48,8 @@ export interface PageData {
   /** First and last pages of the gallery, as the native viewer's end arrows link them. */
   firstHref: string | null;
   lastHref: string | null;
-  fileInfo: string;
-  galleryHref: string;
+  fileInfo: PageFileInfo;
+  galleryHref: string | null;
   nlToken: string | null;
   /** Native "Get forum image link" page. */
   forumHref: string | null;
@@ -37,23 +59,30 @@ export interface PageData {
 
 export interface TagRef {
   name: string;
-  href: string;
+  href: string | null;
   /** The site's editorial note after the tag's pipe, or null when the tag has none. */
   note: string | null;
 }
 
+/**
+ * A tag namespace as parsed: a known site namespace by id, or the raw label the page printed when
+ * it names none the app knows. Resolved once at the parse edge (see `tagNamespaceRef` in
+ * `tags/model.ts`), so views never re-resolve spellings or aliases.
+ */
+export type TagNamespaceRef = { kind: "known"; id: NamespaceId } | { kind: "raw"; raw: string };
+
 export interface TagGroup {
-  ns: string;
+  ns: TagNamespaceRef;
   tags: TagRef[];
 }
 
 export interface GalleryThumb {
-  href: string;
+  href: string | null;
   label: number;
   sprite: string;
   x: number;
-  width: number;
-  height: number;
+  /** Tile size the sprite declares, or null when the tile carries none (never invented). */
+  size: { width: number; height: number } | null;
   spriteCount: number;
 }
 
@@ -72,9 +101,9 @@ export interface GalleryComment {
   author: string;
   authorHref: string | null;
   posted: string;
-  body: string;
+  readonly body: string;
   /** The body as text and link runs, in order; joining their `text` gives the plain `body`. */
-  segments: readonly CommentSegment[];
+  readonly segments: readonly CommentSegment[];
   score: number | null;
   votes: string | null;
   uploader: boolean;
@@ -128,45 +157,52 @@ export interface GalleryData {
   token: string;
   title: ParsedTitle;
   alternateTitle: string | null;
-  category: { name: string; cls: string } | null;
-  uploader: { name: string; href: string } | null;
-  posted: string;
+  category: CategoryRef | null;
+  uploader: { name: string; href: string | null } | null;
+  posted: string | null;
   parentHref: string | null;
-  size: string;
+  size: string | null;
   pageCount: number | null;
   favCount: number | null;
-  rating: number | null;
-  ratingCount: number | null;
   /** Favorite folder the gallery sits in, or null when it is not favorited. */
   favorite: FavoriteMark | null;
-  tags: TagGroup[];
-  thumbs: GalleryThumb[];
+  readonly tags: readonly TagGroup[];
+  readonly thumbs: readonly GalleryThumb[];
   coverSrc: string | null;
   /** Size `#gd1` declares for the cover; the cover box keeps this aspect instead of a fixed one. */
   coverSize: { width: number; height: number } | null;
-  pageSummary: string;
-  /** The same summary line parsed once; null when the page carries no recognizable range. */
+  /** The site's "Showing A - B of C" line parsed once; format it at render when present. */
   pageRange: PageRange | null;
-  firstPageHref: string | null;
+  /** The summary line verbatim when it does not parse as a range; otherwise null. */
+  pageSummary: string | null;
   prevHref: string | null;
   nextHref: string | null;
   comments: readonly GalleryComment[];
-  /** Rating details beyond the legacy `rating`/`ratingCount` scalars. */
   ratingInfo: GalleryRating;
   actions: GalleryActions;
-  /** The site's `Visible` metadata ("Yes"/"No"), or null when the row is absent. */
-  visible: string | null;
+  /** The site's `Visible` metadata ("Yes"/"No"), or null when the row is absent or unrecognized. */
+  visible: "Yes" | "No" | null;
   /** Null on pages without the inline API script (anonymous/older layouts). */
   apiConfig: GalleryApiConfig | null;
 }
 
-/** Favorite-folder mark the site paints on a result row's posted date. */
-export interface FavoriteMark {
-  /** Folder name the site prints in the mark's `title`. */
-  folder: string;
-  /** Favorite slot decoded from the mark's inline colour, or null when it is not a known slot. */
-  slot: number | null;
+/** One of the site's ten favorite-folder slots. */
+export type FavoriteSlot = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+
+/** The slot for a decoded folder index, or null when it names no slot. */
+export function toFavoriteSlot(value: number): FavoriteSlot | null {
+  return Number.isInteger(value) && value >= 0 && value <= 9 ? (value as FavoriteSlot) : null;
 }
+
+/**
+ * Favorite mark the site paints on a result row: either the folder it prints (with its slot decoded
+ * from the inline colour or sprite offset, or null when unknown), or a bare star whose folder the
+ * page did not name. The outer null on consumers means not favorited, so a star with an unknown
+ * slot is this type's second arm, never a null-filled folder arm.
+ */
+export type FavoriteMark =
+  | { kind: "folder"; folder: string; slot: FavoriteSlot | null }
+  | { kind: "star"; slot: FavoriteSlot | null };
 
 export interface ListItem {
   href: string;
@@ -178,11 +214,11 @@ export interface ListItem {
   coverSize: { width: number; height: number } | null;
   /** Average rating in half-star steps, or null when the site shows no stars. */
   rating: number | null;
-  category: { name: string; cls: string } | null;
+  category: CategoryRef | null;
   uploader: string | null;
   /** Uploader profile link, when the row carries one. */
   uploaderHref: string | null;
-  posted: string;
+  posted: string | null;
   pages: number | null;
   /** Torrent-search link the site shows on rows with torrents. */
   torrentsHref: string | null;
@@ -197,15 +233,6 @@ export interface ListPageData {
   prevHref: string | null;
   resultText: string | null;
 }
-
-/** Viewer layout: one page, a facing pair, or a vertical stack. */
-export type ReaderMode = "single" | "spread" | "continuous";
-
-/** Page order for spreads, click zones, and swipes. */
-export type ReadingDirection = "ltr" | "rtl";
-
-/** How the data-saver gate treats the browser's Save-Data/2G hint. */
-export type DataSaverMode = "auto" | "on" | "off";
 
 export interface UserSettings extends ScalarSettings {
   keymap: KeyMap;

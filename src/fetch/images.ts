@@ -43,24 +43,29 @@ export function setImagePage(pageNum: number): void {
   imgCache.setCurrentPage(pageNum);
 }
 
-/** Mark an already-preloaded image as recently used, for distance ties; a missing source is ignored. */
-export function touchImage(src: string): void {
-  imgCache.get(src);
-}
-
-/** Page number recorded on an element, so a surface teardown can restore its cache distance. */
-interface PageTagged {
-  __ehPage?: number;
-}
+/**
+ * Page number recorded for an element, so a surface teardown can restore its cache distance. A side
+ * table, not an expando property on the element.
+ */
+const pageTags = new WeakMap<HTMLImageElement, number>();
 
 function tagPage(img: HTMLImageElement, pageNum: number | undefined): void {
   if (pageNum !== undefined && Number.isFinite(pageNum)) {
-    (img as HTMLImageElement & PageTagged).__ehPage = pageNum;
+    pageTags.set(img, pageNum);
   }
 }
 
 function taggedPage(img: HTMLImageElement): number | undefined {
-  return (img as HTMLImageElement & PageTagged).__ehPage;
+  return pageTags.get(img);
+}
+
+/** Evict a hidden preload that failed, so it can never satisfy a later preload or adoption. */
+function attachErrorEviction(img: HTMLImageElement, src: string): void {
+  img.onerror = () => {
+    imgCache.delete(src);
+    img.remove();
+    warn("preload error", src);
+  };
 }
 
 /**
@@ -76,6 +81,10 @@ export function takeImage(src: string): HTMLImageElement | null {
     return null;
   }
   imgCache.delete(src);
+  // The visible slot installs its own handlers; clear the preload ones so a stale eviction
+  // handler cannot fire for an image the reader now shows (and may later release fresh).
+  cached.onload = null;
+  cached.onerror = null;
   return cached;
 }
 
@@ -109,7 +118,7 @@ export function isImageReady(src: string): boolean {
 
 /** True when `src` is already cached, in flight or decoded, so it costs no new request. */
 export function isImageCached(src: string): boolean {
-  return imgCache.get(src) !== undefined;
+  return imgCache.peek(src) !== undefined;
 }
 
 /**
@@ -128,13 +137,8 @@ export function releaseImage(img: HTMLImageElement, src: string, pageNum?: numbe
     return false;
   }
   img.onload = null;
-  img.onerror = () => {
-    // A broken hidden image must not satisfy a later preload or adoption.
-    imgCache.delete(src);
-    img.remove();
-    warn("preload error", src);
-  };
-  const page = pageNum ?? taggedPage(img);
+  attachErrorEviction(img, src);
+  const page = pageNum ?? taggedPage(img) ?? imgCache.pageOf(src) ?? undefined;
   tagPage(img, page);
   img.removeAttribute("style");
   img.removeAttribute("id");
@@ -189,12 +193,7 @@ export function preloadImage(src: string, pageNum?: number | null): HTMLImageEle
       (error) => warn("preload decode failed", src, error),
     );
   };
-  img.onerror = () => {
-    // A broken image must not hold a slot: it can never satisfy a later `preloadImage` call.
-    imgCache.delete(src);
-    img.remove();
-    warn("preload error", src);
-  };
+  attachErrorEviction(img, src);
   img.src = src;
   container.append(img);
   imgCache.set(src, img, pageNum ?? null);

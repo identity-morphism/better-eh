@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 
 import type { GalleryData } from "../../src/types";
 import type { GalleryViewDeps } from "../../src/views/gallery";
-import { loadFixture } from "../dom";
+import { loadFixture } from "../parse-dom";
 import { until } from "./async";
 import { requireNode } from "./dom";
 import { GALLERY_URL, mountGallery, renderGalleryAt } from "./gallery-harness";

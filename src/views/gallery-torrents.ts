@@ -20,8 +20,8 @@ export interface GalleryTorrentsViewDeps {
   loadInfo?: LoadTorrentInfo;
 }
 
-function metaItem(label: string, value: string): HTMLElement {
-  return factRow(label, value === "" ? "—" : value, "gallery-torrent-meta-item");
+function metaItem(label: string, value: string | null): HTMLElement {
+  return factRow(label, value === null || value === "" ? "—" : value, "gallery-torrent-meta-item");
 }
 
 function infoRow(label: string, href: string | null): HTMLElement {
@@ -148,10 +148,10 @@ function torrentCard(
       { class: "gallery-torrent-meta" },
       metaItem("Posted", torrent.posted),
       metaItem("Size", torrent.size),
-      metaItem("Seeds", String(torrent.seeds)),
-      metaItem("Peers", String(torrent.peers)),
-      metaItem("Downloads", String(torrent.downloads)),
-      metaItem("Uploader", torrent.uploader),
+      metaItem("Seeds", torrent.seeds === null ? "—" : String(torrent.seeds)),
+      metaItem("Peers", torrent.peers === null ? "—" : String(torrent.peers)),
+      metaItem("Downloads", torrent.downloads === null ? "—" : String(torrent.downloads)),
+      metaItem("Uploader", torrent.uploader ?? "—"),
     ),
     detailsSlot,
   );
@@ -171,11 +171,12 @@ export function renderGalleryTorrents(
   deps: GalleryTorrentsViewDeps = {},
 ): void {
   const loadInfo: LoadTorrentInfo = deps.loadInfo ?? loadTorrentInfo;
-  const root = pageScaffold(el("div", { id: "gallery-torrents", class: "gallery-torrents" }), {
-    title: data.title === "" ? "Gallery torrents" : data.title,
+  pageScaffold(host, {
+    title: ctx.heading ?? (data.title === "" ? "Gallery torrents" : data.title),
     summary: [el("span", { text: countText(data.torrents.length, "torrent") })],
     signal: ctx.signal,
   });
+  const root = el("div", { id: "gallery-torrents", class: "gallery-torrents" });
 
   if (data.galleryHref !== null) {
     root.append(galleryBackLink(data.galleryHref, "gallery-torrents-back"));
@@ -191,5 +192,5 @@ export function renderGalleryTorrents(
     root.append(list);
   }
 
-  host.replaceChildren(root);
+  host.append(root);
 }

@@ -9,7 +9,8 @@
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-const ROOT = join(import.meta.dir, "..");
+import { parseLcovRecords } from "./lcov";
+import { ROOT, spawnSync } from "./root";
 const COVERAGE_DIR = join(ROOT, ".cache", "coverage");
 const FLOOR = 0.9;
 
@@ -20,13 +21,12 @@ interface Totals {
 
 function totals(lcov: string): Totals {
   const result: Totals = { found: 0, hit: 0 };
-  for (const record of lcov.split("end_of_record")) {
-    const path = /^SF:(.+)$/m.exec(record)?.[1]?.trim();
-    if (!path?.startsWith("src/")) {
+  for (const record of parseLcovRecords(lcov)) {
+    if (!record.path.startsWith("src/")) {
       continue;
     }
-    result.found += Number(/^LF:(\d+)$/m.exec(record)?.[1] ?? 0);
-    result.hit += Number(/^LH:(\d+)$/m.exec(record)?.[1] ?? 0);
+    result.found += record.found;
+    result.hit += record.hit;
   }
   return result;
 }
@@ -34,18 +34,16 @@ function totals(lcov: string): Totals {
 rmSync(COVERAGE_DIR, { recursive: true, force: true });
 mkdirSync(COVERAGE_DIR, { recursive: true });
 
-const run = Bun.spawnSync({
-  cmd: [
+const run = spawnSync(
+  [
     process.execPath,
     "test",
     "--isolate",
     "--coverage-reporter=lcov",
     `--coverage-dir=${COVERAGE_DIR}`,
   ],
-  cwd: ROOT,
-  stdout: "inherit",
-  stderr: "inherit",
-});
+  { inherit: true },
+);
 if (run.exitCode !== 0) {
   console.error("coverage: the test suite failed, so there is no report to judge");
   process.exit(1);

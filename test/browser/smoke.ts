@@ -16,6 +16,8 @@ import AxeBuilder from "@axe-core/playwright";
 import type { Browser, BrowserContext, Page } from "playwright";
 import { chromium, devices, firefox, webkit } from "playwright";
 
+import { favoriteFolderInputs } from "../ui/fixtures";
+
 const ROOT = `${import.meta.dir}/../..`;
 
 function fail(message: string): never {
@@ -24,8 +26,12 @@ function fail(message: string): never {
 
 const userscript = await Bun.file(`${ROOT}/dist/better-eh.user.js`).text();
 const assets: Record<string, Uint8Array> = {
-  "tag-index.bin": new Uint8Array(await Bun.file(`${ROOT}/assets/tag-index.bin`).arrayBuffer()),
-  "tag-counts.bin": new Uint8Array(await Bun.file(`${ROOT}/assets/tag-counts.bin`).arrayBuffer()),
+  "tag-index.txt.gz": new Uint8Array(
+    await Bun.file(`${ROOT}/assets/tag-index.txt.gz`).arrayBuffer(),
+  ),
+  "tag-counts.txt.gz": new Uint8Array(
+    await Bun.file(`${ROOT}/assets/tag-counts.txt.gz`).arrayBuffer(),
+  ),
 };
 
 /** One fixture per route path, so each owned view boots from a page the parser recognizes. */
@@ -53,10 +59,7 @@ const FIXTURES: Record<string, string> = {
 };
 
 /** The favorite folder names `getFolders` reads from the site's user settings page. */
-const FOLDER_INPUTS = Array.from(
-  { length: 10 },
-  (_, slot) => `<input name="favorite_${slot}" value="${slot === 0 ? "Read later" : ""}">`,
-).join("");
+const FOLDER_INPUTS = favoriteFolderInputs();
 
 /** Gallery GETs per pathname, so a cache bypass is observable without a stateful fixture. */
 const hits = new Map<string, number>();
@@ -205,7 +208,7 @@ async function expectAccessible(
 // The data assets are hosted outside the fixture origin, so serve the checked-in bytes for the
 // mirrors the userscript asks for instead of depending on the repository being reachable.
 async function serveAssets(page: Page): Promise<void> {
-  await page.route(/\/assets\/tag-(?:index|counts)\.bin$/u, (route) => {
+  await page.route(/\/assets\/tag-(?:index|counts)\.txt\.gz$/u, (route) => {
     const name = new URL(route.request().url()).pathname.split("/").at(-1) ?? "";
     const body = assets[name];
     return body

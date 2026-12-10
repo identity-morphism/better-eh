@@ -12,12 +12,11 @@ import type { Unsubscribe } from "./emitter";
 import { createEmitter } from "./emitter";
 import type { SearchQuery } from "./parse/query";
 import { buildSearchUrl, emptySearchQuery, parseSearchQuery } from "./parse/query";
+import { STORAGE_KEYS } from "./storage-keys";
 import { createStore, sessionStorageAdapter } from "./store";
 
 /** The committed query keeps its pre-split key so a session written by the old code still reads. */
-const QUERY_KEY = "eh:search-context:v1";
 const QUERY_VERSION = 1;
-const DRAFT_KEY = "eh:search-draft:v1";
 const DRAFT_VERSION = 1;
 
 /**
@@ -30,10 +29,10 @@ const adapter = sessionStorageAdapter();
 
 const queryStore = createStore<string>(
   {
-    key: QUERY_KEY,
+    key: STORAGE_KEYS.searchContext,
     version: QUERY_VERSION,
     empty: () => "",
-    guard: (value): value is string => typeof value === "string",
+    decode: (value) => (typeof value === "string" ? value : ""),
   },
   adapter,
 );
@@ -41,18 +40,16 @@ const queryStore = createStore<string>(
 /** `null` means no draft was ever written, so the committed text seeds the draft. */
 const draftStore = createStore<string | null>(
   {
-    key: DRAFT_KEY,
+    key: STORAGE_KEYS.searchDraft,
     version: DRAFT_VERSION,
     empty: () => null,
-    guard: (value): value is string | null => value === null || typeof value === "string",
+    decode: (value) => (value === null || typeof value === "string" ? value : null),
   },
   adapter,
 );
 
 let draftTimer: number | null = null;
 let pendingDraft: string | null = null;
-let boundWindow: Window | null = null;
-let boundDocument: Document | null = null;
 
 /** Persist the newest draft now and cancel the timer that would have done it. */
 function flushDraftWrite(): void {
@@ -74,31 +71,31 @@ function flushWhenHidden(): void {
   }
 }
 
+let lifecycleBound = false;
+
 /**
- * Bind the flush points to the current document.
+ * Bind the flush points once, on the first keystroke that needs them.
  *
- * Tests replace the global window between cases; following the live object keeps the listener on
- * the page that is actually open and removes the one on the discarded document.
+ * A userscript's window never swaps under it, so nothing is ever rebound. Binding lazily rather
+ * than at module load keeps the listeners on the window the draft is actually typed into when the
+ * module was evaluated before any document existed.
  */
-function bindDraftLifecycle(): void {
-  const view = typeof window === "undefined" ? null : window;
-  if (view !== null && view !== boundWindow) {
-    boundWindow?.removeEventListener("pagehide", flushDraftWrite);
-    boundWindow?.removeEventListener("blur", flushDraftWrite);
-    view.addEventListener("pagehide", flushDraftWrite);
-    view.addEventListener("blur", flushDraftWrite);
-    boundWindow = view;
+function bindLifecycleOnce(): void {
+  if (lifecycleBound) {
+    return;
   }
-  const doc = typeof document === "undefined" ? null : document;
-  if (doc !== null && doc !== boundDocument) {
-    boundDocument?.removeEventListener("visibilitychange", flushWhenHidden);
-    doc.addEventListener("visibilitychange", flushWhenHidden);
-    boundDocument = doc;
+  lifecycleBound = true;
+  if (typeof window !== "undefined") {
+    window.addEventListener("pagehide", flushDraftWrite);
+    window.addEventListener("blur", flushDraftWrite);
+  }
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", flushWhenHidden);
   }
 }
 
 function scheduleDraftWrite(text: string): void {
-  bindDraftLifecycle();
+  bindLifecycleOnce();
   pendingDraft = text;
   if (draftTimer !== null) {
     window.clearTimeout(draftTimer);
@@ -194,5 +191,3 @@ export function subscribeSearchDraft(
 function notify(): void {
   draftChanged.emit(getSearchDraft());
 }
-
-bindDraftLifecycle();

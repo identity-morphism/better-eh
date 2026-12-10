@@ -2,11 +2,11 @@ import type { TagVoteTransports } from "../data/gallery-actions";
 import type { MyTagTransports } from "../data/my-tags";
 import type { UserTagState } from "../parse/my-tags";
 import type { TagSign } from "../tags/model";
-import { SIGN_PRESENTATION } from "../tags/model";
-import { buttonEl, el, icon, tagInput } from "./dom";
+import { buttonEl, el, icon, tagComposerForm } from "./dom";
 import { createPendingAction } from "./pending-action";
-import { bindPopover, closePopovers } from "./popover";
-import type { PopoverBinding } from "./popover";
+import { bindPopover, closePopovers, createMenuTracker } from "./popover";
+import type { TrackedMenu } from "./popover";
+import { SIGN_PRESENTATION } from "./sign-presentation";
 
 /** Callbacks the tag menu invokes. Mutations reject so the panel can report the failure inline. */
 export interface TagMenuHandlers extends TagVoteTransports, MyTagTransports {
@@ -29,18 +29,18 @@ export interface TagMenuTag {
   name: string;
 }
 
-let openMenu: { anchor: HTMLElement; binding: PopoverBinding } | null = null;
+const tagMenus = createMenuTracker();
 
 /** Open (or close) the per-tag action menu anchored to its trigger. */
 export function openTagMenu(
   anchor: HTMLElement,
   tag: TagMenuTag,
-  tagHref: string,
+  tagHref: string | null,
   handlers: TagMenuHandlers,
   signal: AbortSignal,
 ): void {
-  if (openMenu?.anchor === anchor && openMenu.binding.isOpen()) {
-    openMenu.binding.close();
+  if (tagMenus.isOpenFor(anchor)) {
+    tagMenus.current()?.close();
     return;
   }
   closePopovers();
@@ -51,8 +51,6 @@ export function openTagMenu(
 
   const content = el("div", { class: "tag-menu" });
   const error = el("p", { class: "tag-menu-error", role: "alert", hidden: "" });
-  const form = el("form", { class: "tag-menu-new" });
-  const input = tagInput("field-input");
   const extraButtons: HTMLButtonElement[] = [];
   const buttons = {
     up: buttonEl({ class: "tag-menu-item", text: "Vote up" }),
@@ -74,15 +72,15 @@ export function openTagMenu(
   };
 
   // The binding exists before the action handlers so they can close their own panel; it opens only
-  // after `content` is assembled.
+  // after `content` is assembled. `menu` is assigned below, before `binding.open()`, so the
+  // dispose closure can forget it by identity.
+  let menu: TrackedMenu | null = null;
   const binding = bindPopover(
     anchor,
     () => ({
       content,
       dispose: () => {
-        if (openMenu?.anchor === anchor) {
-          openMenu = null;
-        }
+        tagMenus.forget(menu);
       },
     }),
     {
@@ -130,26 +128,18 @@ export function openTagMenu(
   buttons.exclude.addEventListener("click", () => applySign("-"));
   buttons.or.addEventListener("click", () => applySign("~"));
 
-  form.append(input, buttonEl({ class: "btn btn-small", type: "submit", text: "Add tags" }));
-  form.addEventListener(
-    "submit",
-    (event) => {
-      event.preventDefault();
-      const value = input.value.trim();
-      if (value === "") {
-        return;
-      }
-      run(() => handlers.addTags(value), input);
-    },
-    { signal },
+  const { form } = tagComposerForm("field-input", "tag-menu-new", signal, (value, input) =>
+    run(() => handlers.addTags(value), input),
   );
 
-  const myTagButtons: HTMLButtonElement[] = [];
+  let watchButton: HTMLButtonElement | null = null;
+  let hideButton: HTMLButtonElement | null = null;
   if (handlers.watchTag) {
     const watch = buttonEl({
       class: "tag-menu-item",
       text: saved?.watched === true ? "Unwatch tag" : "Watch tag",
     });
+    watchButton = watch;
     watch.addEventListener("click", () => {
       const runWatch = handlers.watchTag;
       if (runWatch) {
@@ -157,13 +147,13 @@ export function openTagMenu(
       }
     });
     extraButtons.push(watch);
-    myTagButtons.push(watch);
   }
   if (handlers.hideTag) {
     const hide = buttonEl({
       class: "tag-menu-item",
       text: saved?.hidden === true ? "Unhide tag" : "Hide tag",
     });
+    hideButton = hide;
     hide.addEventListener("click", () => {
       const runHide = handlers.hideTag;
       if (runHide) {
@@ -171,12 +161,15 @@ export function openTagMenu(
       }
     });
     extraButtons.push(hide);
-    myTagButtons.push(hide);
   }
 
   const actionRows: HTMLElement[] = [
     el("div", { class: "tag-menu-actions" }, buttons.up, buttons.down),
   ];
+  // Watch/hide were pushed first, so they form the My Tags row; colour and remove follow.
+  const myTagButtons = extraButtons.filter(
+    (button) => button === watchButton || button === hideButton,
+  );
   if (myTagButtons.length > 0) {
     actionRows.push(el("div", { class: "tag-menu-actions" }, ...myTagButtons));
   }
@@ -248,6 +241,6 @@ export function openTagMenu(
     form,
   );
 
-  openMenu = { anchor, binding };
+  menu = tagMenus.track({ anchor, close: () => binding.close(), isOpen: () => binding.isOpen() });
   binding.open();
 }

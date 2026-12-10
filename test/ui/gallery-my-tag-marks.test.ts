@@ -1,10 +1,9 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
 import { resetUserTagCache } from "../../src/data/my-tags";
-import type { DocumentOptions, HtmlResponse } from "../../src/fetch/loader";
-import { priorityOf } from "../../src/net/priority";
 import { DEFAULT_SETTINGS, updateSettings } from "../../src/settings";
-import { parseDocument } from "../dom";
+import type { DocumentOptions, HtmlResponse } from "../../src/transport/loader";
+import { parseDocument } from "../parse-dom";
 import { flushMicrotasks } from "./async";
 import { viewContext } from "./dom";
 import { mountGallery, renderGalleryAt } from "./gallery-harness";
@@ -62,7 +61,7 @@ describe("gallery My Tags marks", () => {
 
     expect(calls).toHaveLength(1);
     expect(calls[0]?.url).toBe(MYTAGS_URL);
-    expect(calls[0]?.options.priority).toBe(priorityOf("background"));
+    expect(calls[0]?.options.priority).toBe("background");
 
     const alice = chipByText(mounted.host, "alice");
     expect(alice.classList.contains("is-my-marked")).toBe(true);

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { requireShell, SHELL_IDS } from "../../src/views/shell";
-import { parseDocument } from "../dom";
+import { parseDocument } from "../parse-dom";
 import { installDom } from "../ui/dom";
 
 describe("viewer shell contract", () => {

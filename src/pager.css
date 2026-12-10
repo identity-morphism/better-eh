@@ -1,0 +1,66 @@
+/* Pager, jump rows and infinite scroll. */
+/* ------------------------------------------------------------------ pager */
+
+.pager {
+  @apply flex flex-wrap items-center justify-center gap-4 pt-6 pb-12;
+}
+
+.pager.is-above {
+  @apply pt-5 pb-0;
+}
+
+.pager-btn {
+  @apply text-control no-underline;
+  height: 28px;
+  padding-inline: 12px;
+}
+
+.pager-nums {
+  @apply flex flex-wrap items-center justify-center gap-1;
+}
+
+.pager-num {
+  @apply min-w-7 text-control text-muted no-underline;
+  height: 28px;
+  padding-inline: 8px;
+}
+
+.pager-gap {
+  @apply px-1 text-meta text-muted;
+}
+
+/* -------------------------------------------------------------- jump rows */
+
+/* In-page jump navigation (settings sections, toplist blocks). One scrolling line of text links,
+   deliberately not tab-shaped: these move within the page, they do not change route. */
+.settings-jump,
+.toplist-jump {
+  @apply sticky z-20 flex items-center overflow-x-auto bg-surface text-meta text-muted;
+  gap: 2px;
+  padding: 4px 8px;
+  border: 1px solid var(--color-line);
+  top: var(--topbar-h, 0px);
+  border-radius: var(--radius-card);
+}
+
+.settings-jump-link,
+.toplist-jump-link {
+  @apply inline-flex shrink-0 items-center rounded-row no-underline;
+  height: 24px;
+  padding-inline: 8px;
+  transition:
+    color 0.15s,
+    background-color 0.15s,
+    border-color 0.15s;
+}
+
+/* --------------------------------------------------------- infinite scroll */
+
+.infinite-scroll {
+  @apply flex flex-col items-center gap-2 pt-5 pb-10 text-control text-muted;
+}
+
+.infinite-status:empty {
+  /* The sentinel needs height even between requests so it stays observable. */
+  min-height: 1px;
+}

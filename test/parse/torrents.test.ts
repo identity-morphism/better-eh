@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { parseTorrents } from "../../src/parse/torrents";
-import { loadFixture, parseDocument } from "../dom";
+import { loadFixture, parseDocument } from "../parse-dom";
 
 const TORRENTS_URL = "https://e-hentai.org/torrents.php?s=seeded&u=4689964";
 
@@ -12,12 +12,12 @@ describe("parseTorrents", () => {
   test("reads the filters from the URL", () => {
     expect(data.status).toBe("seeded");
     expect(data.uploaderFilter).toBe("4689964");
-    expect(data.search).toBe("");
+    expect(data.search).toBeNull();
 
     const plain = parseTorrents(doc, "https://e-hentai.org/torrents.php");
     expect(plain.status).toBe("all");
     expect(plain.uploaderFilter).toBeNull();
-    expect(plain.search).toBe("");
+    expect(plain.search).toBeNull();
 
     expect(parseTorrents(doc, "https://e-hentai.org/torrents.php?search=elf").search).toBe("elf");
 
@@ -35,7 +35,7 @@ describe("parseTorrents", () => {
   });
 
   test("reads the numeric strip and the arrow links from the pager", () => {
-    expect(data.pages).toEqual([1, 2, 3, 100]);
+    expect(data.total).toBe(100);
     expect(data.nextHref).toBe("https://e-hentai.org/torrents.php?page=1");
     expect(data.prevHref).toBeNull();
   });

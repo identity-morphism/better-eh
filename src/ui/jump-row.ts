@@ -6,8 +6,9 @@
  * anchors.
  */
 
+import { whenAborted } from "./dom";
 import type { FrameHandle } from "./frame";
-import { cancelFrame, requestFrame } from "./frame";
+import { cancelFrame, coalesce, requestFrame } from "./frame";
 
 /** A jump row and the sections it targets, index-aligned. */
 interface JumpRow {
@@ -44,27 +45,38 @@ export function syncScrollEdges(row: HTMLElement): void {
  * chips. The listener lives with the row (or with the view signal); one animation frame syncs the
  * initial overflow state after the row has a width.
  */
-export function trackScrollEdges(row: HTMLElement, signal?: AbortSignal): void {
+export function trackScrollEdges(row: HTMLElement, signal: AbortSignal): void {
   row.addEventListener("scroll", () => syncScrollEdges(row), { passive: true, signal });
-  if (signal) {
-    window.addEventListener("resize", () => syncScrollEdges(row), { passive: true, signal });
-  }
+  window.addEventListener("resize", () => syncScrollEdges(row), { passive: true, signal });
   requestFrame(() => syncScrollEdges(row));
+}
+
+/**
+ * Centre a target in its scrolling row without touching the page scroll.
+ *
+ * A target already fully visible leaves the row alone. `"instant"` (and rows without `scrollTo`)
+ * set `scrollLeft` directly, so callers syncing edge fades see the final position.
+ */
+export function revealInRow(
+  row: HTMLElement,
+  target: HTMLElement,
+  behavior: ScrollBehavior = "smooth",
+): void {
+  const start = target.offsetLeft;
+  if (start >= row.scrollLeft && start + target.offsetWidth <= row.scrollLeft + row.clientWidth) {
+    return;
+  }
+  const left = Math.max(0, start - (row.clientWidth - target.offsetWidth) / 2);
+  if (behavior === "instant" || typeof row.scrollTo !== "function") {
+    row.scrollLeft = left;
+    return;
+  }
+  row.scrollTo({ left, behavior });
 }
 
 /** Centre a link in its scrolling row without touching the page scroll. */
 function revealLink(row: HTMLElement, link: HTMLElement): void {
-  if (typeof row.scrollTo !== "function") {
-    return;
-  }
-  const start = link.offsetLeft;
-  if (start >= row.scrollLeft && start + link.offsetWidth <= row.scrollLeft + row.clientWidth) {
-    return;
-  }
-  row.scrollTo({
-    left: Math.max(0, start - (row.clientWidth - link.offsetWidth) / 2),
-    behavior: "smooth",
-  });
+  revealInRow(row, link);
 }
 
 /**
@@ -80,15 +92,13 @@ function revealLink(row: HTMLElement, link: HTMLElement): void {
  * observer when the band (viewport minus reading line) changed, and `activate` writes
  * `aria-current` on at most the previous and the new link.
  */
-export function trackJumpRow(
+export function trackSectionRow(
   { row, links, sections }: JumpRow,
   signal: AbortSignal,
 ): (index: number) => void {
   let current = -1;
   let observer: IntersectionObserver | null = null;
   let observerMargin = "";
-  let edgesFrame: FrameHandle = null;
-  let resizeFrame: FrameHandle = null;
   let bootOuter: FrameHandle = null;
   let bootInner: FrameHandle = null;
 
@@ -162,15 +172,8 @@ export function trackJumpRow(
     syncScrollEdges(row);
   };
 
-  const scheduleEdges = (): void => {
-    if (edgesFrame !== null) {
-      return;
-    }
-    edgesFrame = requestFrame(() => {
-      edgesFrame = null;
-      syncEdges();
-    });
-  };
+  const edgesCoalesced = coalesce(syncEdges);
+  const scheduleEdges = (): void => edgesCoalesced.schedule();
 
   const applyResize = (): void => {
     observe();
@@ -178,22 +181,15 @@ export function trackJumpRow(
     syncEdges();
   };
 
-  const scheduleResize = (): void => {
-    if (resizeFrame !== null) {
-      return;
-    }
-    resizeFrame = requestFrame(() => {
-      resizeFrame = null;
-      applyResize();
-    });
-  };
+  const resizeCoalesced = coalesce(applyResize);
+  const scheduleResize = (): void => resizeCoalesced.schedule();
 
   const release = (): void => {
-    for (const frame of [edgesFrame, resizeFrame, bootOuter, bootInner]) {
+    edgesCoalesced.cancel();
+    resizeCoalesced.cancel();
+    for (const frame of [bootOuter, bootInner]) {
       cancelFrame(frame);
     }
-    edgesFrame = null;
-    resizeFrame = null;
     bootOuter = null;
     bootInner = null;
     observer?.disconnect();
@@ -215,7 +211,7 @@ export function trackJumpRow(
   });
 
   window.addEventListener("resize", scheduleResize, { passive: true, signal });
-  signal.addEventListener("abort", release, { once: true });
+  whenAborted(signal, release);
 
   return activate;
 }

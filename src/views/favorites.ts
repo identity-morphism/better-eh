@@ -2,12 +2,13 @@ import { deleteFavorites, moveFavorites } from "../data/favorites";
 import { snapshot as librarySnapshot } from "../data/library";
 import type { FavoriteOrder, FavoritesPage } from "../parse/favorites";
 import { orderParam } from "../parse/favorites";
-import { formatPageRange } from "../parse/gallery";
+import { formatPageRange } from "../parse/pager";
+import { patchUrl } from "../parse/url";
 import { SITE_PATHS } from "../site";
 import type { ListItem } from "../types";
 import { createCardGrid } from "../ui/card-grid";
-import { buttonEl, el } from "../ui/dom";
-import { trackScrollEdges } from "../ui/jump-row";
+import { buttonEl, el, whenAborted } from "../ui/dom";
+import { revealInRow, trackScrollEdges } from "../ui/jump-row";
 import { pageScaffold } from "../ui/page-scaffold";
 import { pager } from "../ui/pager";
 import { createPendingAction } from "../ui/pending-action";
@@ -16,6 +17,7 @@ import { openPopover } from "../ui/popover";
 import { resultCard } from "../ui/result-card";
 import { nativePageAction, statePanel } from "../ui/state-panel";
 import { plural } from "../ui/text";
+import { displayTitlePrimary } from "../ui/title";
 import { showToast } from "../ui/toast";
 import type { ViewContext } from "./context";
 import { createSelection } from "./favorites-selection";
@@ -130,9 +132,7 @@ function folderHref(baseUrl: string, active: number | "all"): string {
 }
 
 function orderHref(baseUrl: string, active: number | "all", order: FavoriteOrder): string {
-  const url = new URL(folderHref(baseUrl, active));
-  url.searchParams.set("inline_set", orderParam(order));
-  return url.href;
+  return patchUrl(folderHref(baseUrl, active), { set: { inline_set: orderParam(order) } });
 }
 
 function folderTab(label: string, count: number, href: string, active: boolean): HTMLAnchorElement {
@@ -185,10 +185,12 @@ export function renderFavorites(
 
   const selection = createSelection(data.items.map((item) => item.gid));
   const pending = createPendingAction();
-  let retryAction: BulkAction | null = null;
   let movePopover: Popover | null = null;
-  let armedDelete = false;
-  let armedCount = 0;
+  // One bulk-action state instead of independent flags: armed and failed are mutually exclusive
+  // by construction, and leaving `armed` always clears its timer and button paint.
+  type BulkState =
+    { kind: "idle" } | { kind: "armed"; count: number } | { kind: "failed"; action: BulkAction };
+  let bulk: BulkState = { kind: "idle" };
   let armTimer: number | undefined;
 
   const countLabel = el("span", { class: "favorites-bulk-count" });
@@ -236,12 +238,18 @@ export function renderFavorites(
   /** Each rendered card's checkbox, so a selection change writes only the boxes it changed. */
   const boxes = new Map<string, HTMLInputElement>();
 
+  const setBulk = (next: BulkState): void => {
+    const wasArmed = bulk.kind === "armed";
+    bulk = next;
+    if (wasArmed && next.kind !== "armed") {
+      clearTimeout(armTimer);
+      removeButton.classList.remove("is-armed");
+      removeButton.textContent = "Delete";
+    }
+  };
+
   const disarmDelete = (): void => {
-    armedDelete = false;
-    armedCount = 0;
-    clearTimeout(armTimer);
-    removeButton.classList.remove("is-armed");
-    removeButton.textContent = "Delete";
+    setBulk({ kind: "idle" });
   };
 
   const syncBar = (): void => {
@@ -257,13 +265,13 @@ export function renderFavorites(
     if (countLabel.textContent !== label) {
       countLabel.textContent = label;
     }
-    statusText.hidden = retryAction === null;
-    retryButton.hidden = retryAction === null;
+    statusText.hidden = bulk.kind !== "failed";
+    retryButton.hidden = bulk.kind !== "failed";
     removeButton.disabled = total === 0 || pending.busy;
     moveButton.disabled = total === 0 || pending.busy;
     retryButton.disabled = pending.busy;
     // A confirmation names the count it will delete; a different selection needs a fresh one.
-    if (total === 0 || (armedDelete && total !== armedCount)) {
+    if (bulk.kind === "armed" && total !== bulk.count) {
       disarmDelete();
     }
     selectAll.checked = selection.all;
@@ -280,7 +288,7 @@ export function renderFavorites(
     if (pending.busy || selection.size === 0) {
       return;
     }
-    retryAction = null;
+    setBulk({ kind: "idle" });
     statusText.hidden = true;
     syncBar();
 
@@ -298,7 +306,7 @@ export function renderFavorites(
       },
       failure: "Favorite update failed.",
       failed: (message) => {
-        retryAction = action;
+        setBulk({ kind: "failed", action });
         statusText.textContent = message;
       },
       // The clicked action was disabled while the request ran; put focus on the recovery path.
@@ -365,7 +373,7 @@ export function renderFavorites(
       type: "checkbox",
       name: "modifygids[]",
       value: item.gid,
-      "aria-label": `Select ${item.title.primary}`,
+      "aria-label": `Select ${displayTitlePrimary(item.title)}`,
     });
     // `change` carries no modifiers; remember whether the click that causes it held shift.
     let shift = false;
@@ -409,9 +417,8 @@ export function renderFavorites(
         return;
       }
       // Two steps: a bulk delete that removes a whole folder's page needs a deliberate confirm.
-      if (!armedDelete) {
-        armedDelete = true;
-        armedCount = selection.size;
+      if (bulk.kind !== "armed") {
+        setBulk({ kind: "armed", count: selection.size });
         removeButton.classList.add("is-armed");
         removeButton.textContent = `Delete ${selection.size}?`;
         armTimer = window.setTimeout(disarmDelete, 4000);
@@ -430,8 +437,8 @@ export function renderFavorites(
   retryButton.addEventListener(
     "click",
     () => {
-      if (retryAction) {
-        perform(retryAction);
+      if (bulk.kind === "failed") {
+        perform(bulk.action);
       }
     },
     { signal: ctx.signal },
@@ -531,7 +538,7 @@ export function renderFavorites(
   if (typeof ResizeObserver !== "undefined") {
     const observer = new ResizeObserver(syncBulkSpace);
     observer.observe(bar);
-    ctx.signal.addEventListener("abort", () => observer.disconnect(), { once: true });
+    whenAborted(ctx.signal, () => observer.disconnect());
   }
   window.addEventListener("resize", syncBulkSpace, { passive: true, signal: ctx.signal });
 
@@ -539,14 +546,11 @@ export function renderFavorites(
   // scroll edges drive the fades, so the leading tab is not hard-clipped mid-word.
   const activeTab = tabs.querySelector<HTMLElement>(".favorites-tab.is-active");
   if (activeTab !== null) {
-    tabs.scrollLeft = Math.max(
-      0,
-      activeTab.offsetLeft - (tabs.clientWidth - activeTab.offsetWidth) / 2,
-    );
+    revealInRow(tabs, activeTab, "instant");
   }
   trackScrollEdges(tabs, ctx.signal);
 
   const unsubscribe = selection.subscribe(syncBar);
-  ctx.signal.addEventListener("abort", unsubscribe, { once: true });
+  whenAborted(ctx.signal, unsubscribe);
   syncBar();
 }

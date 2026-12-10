@@ -1,7 +1,7 @@
 import { getSettings, onSettingsChange } from "../settings";
 import type { UserSettings } from "../types";
-import type { FrameHandle } from "./frame";
-import { cancelFrame, requestFrame } from "./frame";
+import { whenAborted } from "./dom";
+import { coalesce } from "./frame";
 
 /** A view's sizing callback and the lifetime that owns it. */
 interface ViewScaleOptions {
@@ -19,30 +19,17 @@ interface ViewScaleOptions {
 export function bindViewScale({ signal, apply }: ViewScaleOptions): void {
   apply(getSettings());
 
-  let frame: FrameHandle = null;
-  const schedule = (): void => {
-    if (frame !== null) {
-      return;
-    }
-    frame = requestFrame(() => {
-      frame = null;
-      apply(getSettings());
-    });
-  };
+  const coalesced = coalesce(() => apply(getSettings()));
+  const schedule = (): void => coalesced.schedule();
 
   const off = onSettingsChange(schedule);
   window.addEventListener("resize", schedule, { passive: true });
 
   const cleanup = (): void => {
     off();
-    cancelFrame(frame);
-    frame = null;
+    coalesced.cancel();
     window.removeEventListener("resize", schedule);
   };
 
-  if (signal.aborted) {
-    cleanup();
-    return;
-  }
-  signal.addEventListener("abort", cleanup, { once: true });
+  whenAborted(signal, cleanup);
 }

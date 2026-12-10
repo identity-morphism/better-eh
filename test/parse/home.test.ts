@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import { ParseMismatchError } from "../../src/fetch/errors";
+import { ParseMismatchError } from "../../src/parse/errors";
 import { parseHome } from "../../src/parse/home";
 import { assertHomePage } from "../../src/parse/sanity";
-import { loadFixture, parseDocument } from "../dom";
+import { loadFixture, parseDocument } from "../parse-dom";
 
 const HOME_URL = "https://e-hentai.org/home.php";
 const doc = await loadFixture("home.html");

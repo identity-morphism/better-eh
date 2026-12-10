@@ -1,3 +1,5 @@
+import { recordError } from "./log";
+
 /**
  * The one listener contract behind in-app change notifications.
  *
@@ -28,7 +30,12 @@ export function createEmitter<T>(): Emitter<T> {
     },
     emit(value) {
       for (const listener of listeners) {
-        listener(value);
+        try {
+          listener(value);
+        } catch (error) {
+          // One throwing listener must not stop later listeners or break the writer.
+          recordError(error, "emitter listener");
+        }
       }
     },
   };

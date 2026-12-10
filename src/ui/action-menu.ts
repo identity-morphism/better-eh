@@ -1,20 +1,13 @@
 import { buttonEl, el } from "./dom";
-import type { Popover } from "./popover";
-import { closePopovers, openPopover } from "./popover";
+import type { PopoverBinding } from "./popover";
+import { bindPopover, closePopovers } from "./popover";
 import { openPopup } from "./popup-window";
 
 /** One row of an {@link openActionMenu} panel. */
-export interface ActionMenuItem {
-  label: string;
-  /** Runs after the menu closes. */
-  run?: () => void;
-  /** Renders a link instead of a button. */
-  href?: string;
-  /** Leave the navigation to the site's own page load. */
-  native?: boolean;
-  /** Open the site page in a sized window instead of navigating away. */
-  popup?: { width: number; height: number };
-}
+export type ActionMenuItem =
+  | { label: string; run: () => void }
+  | { label: string; href: string; native?: boolean }
+  | { label: string; href: string; popup: { width: number; height: number } };
 
 /** Inputs for {@link openActionMenu}. */
 interface ActionMenuRequest {
@@ -30,56 +23,59 @@ interface ActionMenuRequest {
  * Pair it with {@link bindContextMenu} so the same menu opens on right-click, Shift+F10 or the menu
  * key.
  */
-export function openActionMenu({ anchor, label, items, signal }: ActionMenuRequest): Popover {
+export function openActionMenu({
+  anchor,
+  label,
+  items,
+  signal,
+}: ActionMenuRequest): PopoverBinding {
   closePopovers();
 
-  const content = el("div", { class: "action-menu", role: "none" });
-  let dismiss = (): void => {};
+  const binding = bindPopover(
+    anchor,
+    (close) => {
+      const content = el("div", { class: "action-menu", role: "none" });
 
-  for (const item of items) {
-    const node =
-      item.href === undefined
-        ? buttonEl({
-            class: "action-menu-item",
-            role: "menuitem",
-            text: item.label,
-            onclick: () => {
-              dismiss();
-              item.run?.();
-            },
-          })
-        : (() => {
-            const href = item.href;
-            const popup = item.popup;
-            return el("a", {
+      for (const item of items) {
+        const node = !("href" in item)
+          ? buttonEl({
               class: "action-menu-item",
               role: "menuitem",
-              href,
-              "data-native": item.native === true ? "" : null,
               text: item.label,
-              onclick: (event: Event) => {
-                dismiss();
-                if (popup) {
-                  event.preventDefault();
-                  openPopup(href, popup.width, popup.height);
-                }
+              onclick: () => {
+                close();
+                item.run();
               },
-            });
-          })();
-    content.append(node);
-  }
+            })
+          : (() => {
+              const href = item.href;
+              const popup = "popup" in item ? item.popup : undefined;
+              return el("a", {
+                class: "action-menu-item",
+                role: "menuitem",
+                href,
+                "data-native": "native" in item && item.native === true ? "" : null,
+                text: item.label,
+                onclick: (event: Event) => {
+                  close();
+                  if (popup) {
+                    event.preventDefault();
+                    openPopup(href, popup.width, popup.height);
+                  }
+                },
+              });
+            })();
+        content.append(node);
+      }
 
-  const popover = openPopover({
-    content,
-    anchor,
-    role: "menu",
-    label,
-    className: "action-menu-panel",
-    autoFocus: true,
+      return { content };
+    },
+    { role: "menu", label, className: "action-menu-panel", autoFocus: true },
     signal,
-  });
-  dismiss = () => popover.close();
-  return popover;
+  );
+
+  binding.open();
+  return binding;
 }
 
 /** Open `open` on right-click instead of the browser menu. */

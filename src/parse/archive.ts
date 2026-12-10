@@ -1,4 +1,4 @@
-import { anchorHref, cleanText, parseNumber } from "./helpers";
+import { anchorHref, cleanText, labelledText, parseNumber, textOf } from "./helpers";
 import { galleryHref, galleryTorrentsHref, queryGalleryIdentity, safeUrl } from "./url";
 
 /** Which archive the site offers for a gallery. */
@@ -20,8 +20,6 @@ export type ArchiveCost =
 /** One of the chooser's two download forms. */
 export interface ArchiveOption {
   kind: ArchiveKind;
-  /** Hidden form field; the POST echoes it back. */
-  dltype: string;
   /** Submit button label, which is also the POST's `dlcheck` value. */
   label: string;
   /** Absolute form target, including the archiver key when the site supplies one. */
@@ -29,8 +27,13 @@ export interface ArchiveOption {
   cost: ArchiveCost;
   /** Estimated archive size as printed, e.g. `18.46 MiB`; null for N/A or a missing value. */
   size: string | null;
-  /** The form can be submitted from the app: enabled, and its cost is known. */
-  available: boolean;
+  /** The site rendered the submit control disabled (or missing). */
+  disabled: boolean;
+}
+
+/** The form can be submitted from the app: enabled, and its cost is known. */
+export function archiveOptionAvailable(option: ArchiveOption): boolean {
+  return !option.disabled && (option.cost.kind === "free" || option.cost.kind === "gp");
 }
 
 /** Parsed `/archiver.php` chooser for one gallery. */
@@ -47,24 +50,11 @@ export interface ArchivePage {
   torrentsHref: string | null;
 }
 
-/** Read the strong value after a label, falling back to the label's own inline text. */
-function labelledText(container: Element, label: string): string {
-  for (const node of container.querySelectorAll("div, p")) {
-    const text = cleanText(node.textContent);
-    if (!text.startsWith(label)) {
-      continue;
-    }
-    const strong = node.querySelector("strong");
-    return cleanText(strong?.textContent) || cleanText(text.slice(label.length));
-  }
-  return "";
-}
-
 /** The div that wraps one form with its cost line and size line. */
 function optionContainer(form: Element): Element {
   let node = form.parentElement;
   while (node !== null && node.id !== "db") {
-    const text = cleanText(node.textContent);
+    const text = textOf(node);
     if (text.includes("Download Cost:") && text.includes("Estimated Size:")) {
       return node;
     }
@@ -123,16 +113,14 @@ function optionFrom(form: Element, base: string): ArchiveOption | null {
   const container = optionContainer(form);
   const cost = parseCost(labelledText(container, "Download Cost:"));
   const disabled = submit === null || submit.hasAttribute("disabled");
-  const available = !disabled && (cost.kind === "free" || cost.kind === "gp");
 
   return {
     kind,
-    dltype,
     label,
     action,
     cost,
     size: parseSize(labelledText(container, "Estimated Size:")),
-    available,
+    disabled,
   };
 }
 
@@ -144,7 +132,7 @@ function parseFunds(doc: Document): ArchivePage["funds"] {
   }
 
   for (const paragraph of container.querySelectorAll("p")) {
-    if (!cleanText(paragraph.textContent).startsWith("Current Funds:")) {
+    if (!textOf(paragraph).startsWith("Current Funds:")) {
       continue;
     }
     const text = cleanText(paragraph.nextElementSibling?.textContent ?? paragraph.textContent);
@@ -185,7 +173,7 @@ export function parseArchivePage(doc: Document, url: string): ArchivePage {
 
   return {
     url,
-    title: cleanText(container?.querySelector("h1")?.textContent),
+    title: textOf(container?.querySelector("h1")),
     funds: parseFunds(doc),
     original,
     resample,

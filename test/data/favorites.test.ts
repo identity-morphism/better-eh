@@ -1,8 +1,9 @@
 import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 
-import { LoginRequiredError } from "../../src/fetch/errors";
+import { ParseMismatchError } from "../../src/parse/errors";
 import { DEFAULT_SETTINGS, getSettings, updateSettings } from "../../src/settings";
-import { parseDocument } from "../dom";
+import { LoginRequiredError } from "../../src/transport/errors";
+import { parseDocument } from "../parse-dom";
 import { installDom } from "../ui/dom";
 
 interface DocumentCall {
@@ -15,7 +16,7 @@ let documentFixture: Document | null = null;
 
 // The loader is the only dependency that touches the network here; replacing it keeps these tests
 // on the favorites contract (request bodies, folder parsing, notes) instead of the loader's cache.
-void mock.module("../../src/fetch/loader", () => ({
+void mock.module("../../src/transport/loader", () => ({
   loader: {
     document: (url: string, options?: { fresh?: boolean }) => {
       documentCalls.push({ url, fresh: options?.fresh === true });
@@ -153,7 +154,8 @@ describe("favorite folders", () => {
     signedIn(53);
     documentFixture = parseDocument("<html><body><form><p>Sign in</p></form></body></html>");
 
-    await expect(getFolders()).rejects.toBeInstanceOf(LoginRequiredError);
+    const failure = await getFolders().catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(ParseMismatchError);
   });
 });
 
@@ -212,9 +214,18 @@ describe("favorite mutations", () => {
 
   test("a login wall answered with HTTP 200 is a failed mutation", async () => {
     signedIn();
-    responseBody = "You must sign in to continue.";
+    responseBody = '<form method="post"><input type="password" name="pass"></form>';
 
     await expect(setFavorite(GALLERY, 0)).rejects.toBeInstanceOf(LoginRequiredError);
+  });
+
+  test("a success body that merely mentions signing in still applies", async () => {
+    signedIn();
+    responseBody = "You must sign in to continue.";
+
+    await setFavorite(GALLERY, 0);
+
+    expect(calls).toHaveLength(1);
   });
 
   test("bulk delete does nothing for an empty selection and repeats each gid otherwise", async () => {

@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
-import { parseArchiveDownloadHref, parseArchivePage } from "../../src/parse/archive";
-import { loadFixture, parseDocument } from "../dom";
+import {
+  archiveOptionAvailable,
+  parseArchiveDownloadHref,
+  parseArchivePage,
+} from "../../src/parse/archive";
+import { loadFixture, parseDocument } from "../parse-dom";
 
 const ARCHIVE_URL = "https://e-hentai.org/archiver.php?gid=123456&token=abcdef1234&or=fake-or-key";
 
@@ -16,21 +20,19 @@ describe("parseArchivePage", () => {
     expect(data.torrentsHref).toBe("/gallerytorrents.php?gid=123456&t=abcdef1234");
     expect(data.original).toEqual({
       kind: "original",
-      dltype: "org",
       label: "Download Original Archive",
       action: ARCHIVE_URL,
       cost: { kind: "gp", amount: 8800 },
       size: "18.46 MiB",
-      available: true,
+      disabled: false,
     });
     expect(data.resample).toEqual({
       kind: "resample",
-      dltype: "res",
       label: "Download Resample Archive",
       action: ARCHIVE_URL,
       cost: { kind: "gp", amount: 218 },
       size: "2.17 MiB",
-      available: true,
+      disabled: false,
     });
   });
 
@@ -57,7 +59,7 @@ describe("parseArchivePage", () => {
     );
     expect(disabled.resample?.cost).toEqual({ kind: "unavailable" });
     expect(disabled.resample?.size).toBeNull();
-    expect(disabled.resample?.available).toBe(false);
+    expect(disabled.resample && archiveOptionAvailable(disabled.resample)).toBe(false);
 
     const priced = parseArchivePage(
       parseDocument(`<!doctype html><html><body><div id="db">
@@ -76,9 +78,9 @@ describe("parseArchivePage", () => {
       "https://e-hentai.org/archiver.php?gid=1&token=aa",
     );
     expect(priced.original?.cost).toEqual({ kind: "free" });
-    expect(priced.original?.available).toBe(true);
+    expect(priced.original && archiveOptionAvailable(priced.original)).toBe(true);
     expect(priced.resample?.cost).toEqual({ kind: "insufficient" });
-    expect(priced.resample?.available).toBe(false);
+    expect(priced.resample && archiveOptionAvailable(priced.resample)).toBe(false);
 
     const unknown = parseArchivePage(
       parseDocument(`<!doctype html><html><body><div id="db"><h1>Gallery</h1>
@@ -88,7 +90,7 @@ describe("parseArchivePage", () => {
       "https://e-hentai.org/archiver.php?gid=1&token=aa",
     );
     expect(unknown.original?.cost).toEqual({ kind: "unknown", text: "Ask staff" });
-    expect(unknown.original?.available).toBe(false);
+    expect(unknown.original && archiveOptionAvailable(unknown.original)).toBe(false);
   });
 });
 

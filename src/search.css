@@ -1,0 +1,362 @@
+/* Search filters, tag suggestions and the search form. */
+/* -------------------------------------------------------- search filters */
+
+.search-filters,
+.cat-row {
+  @apply flex flex-wrap items-center gap-1.5;
+}
+
+.term-chip {
+  @apply inline-flex min-w-0 items-stretch overflow-hidden rounded-none bg-panel;
+  border: 1px solid var(--color-line-strong);
+}
+
+.term-chip.is-excluded {
+  border-color: color-mix(in srgb, var(--color-accent) 70%, var(--color-line-strong));
+}
+
+.term-chip.is-or,
+.tag-chip.is-added.is-or {
+  border-style: dashed;
+}
+
+.term-toggle {
+  @apply inline-flex min-w-0 cursor-pointer items-center gap-1.5 border-0 bg-transparent px-2 py-[3px] text-muted;
+  font: inherit;
+}
+
+.term-toggle:hover,
+.search-filters-clear:hover,
+.filters-summary:hover,
+.settings-jump-link[aria-current],
+.toplist-jump-link[aria-current] {
+  @apply text-fg;
+}
+
+.term-sign {
+  @apply w-3 shrink-0 text-center text-control font-bold text-muted;
+}
+
+.term-chip.is-excluded .term-sign {
+  /* A 1.9:1 accent-hover sign was invisible; danger-text clears 4.5:1 on panel and panel-hover. */
+  color: var(--color-danger-text);
+}
+
+.term-ns {
+  @apply shrink-0 text-micro tracking-[0.05em] uppercase;
+  color: var(--ns-color, var(--color-muted));
+}
+
+.term-value {
+  @apply max-w-[260px] truncate text-control text-fg;
+}
+
+.term-chip.is-excluded .term-value {
+  @apply line-through opacity-75;
+}
+
+.search-filters-clear {
+  @apply ml-0.5 inline-flex min-h-6 cursor-pointer items-center border-0 bg-transparent px-1.5 py-0.5 text-meta text-muted;
+}
+
+/* -------------------------------------------------------- tag suggestions */
+
+.tag-combobox {
+  @apply fixed flex flex-col overflow-hidden;
+}
+
+.tag-combobox-list {
+  @apply min-h-0 flex-1 overflow-y-auto overscroll-contain p-1;
+  scrollbar-width: thin;
+  scroll-padding: 4px;
+}
+
+.tag-option {
+  @apply flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2 py-1.5;
+}
+
+.tag-option:hover,
+.tag-option.is-active {
+  @apply bg-panel-hover;
+}
+
+.tag-option-sign {
+  @apply w-3 shrink-0 text-center text-body font-bold;
+  color: var(--color-danger-text);
+}
+
+.tag-option-badge {
+  @apply shrink-0 rounded-none text-micro uppercase;
+  padding: 1px 4px;
+  border: 1px solid;
+  letter-spacing: 0.04em;
+  /* The namespace hue stays in the border and tint; small text keeps the high-contrast foreground. */
+  color: var(--color-fg);
+  border-color: color-mix(in srgb, var(--ns-color, var(--color-muted)) 45%, transparent);
+  background: color-mix(in srgb, var(--ns-color, var(--color-muted)) 12%, transparent);
+}
+
+.tag-option-key {
+  @apply min-w-0 flex-1 truncate text-control;
+}
+
+.tag-option-key mark {
+  @apply rounded-inline text-inherit;
+  background: color-mix(in srgb, var(--color-star) 30%, transparent);
+}
+
+.tag-option-meta {
+  @apply shrink-0 text-micro text-muted;
+}
+
+.tag-option.is-applied .tag-option-meta {
+  color: var(--color-star);
+}
+
+.tag-option.is-namespace .tag-option-key {
+  font-weight: 600;
+}
+
+.tag-combobox-state {
+  @apply grid gap-1 px-3.5 py-4 text-control text-muted;
+}
+
+.tag-combobox-state strong {
+  @apply text-fg;
+  font-weight: 600;
+}
+
+.tag-combobox-foot {
+  @apply flex shrink-0 items-center justify-between gap-2.5 border-t border-line bg-panel px-2 py-1.5 text-micro text-muted;
+}
+
+.tag-combobox-count,
+.fav-name {
+  @apply truncate;
+}
+
+.tag-combobox-actions {
+  @apply flex shrink-0 items-center gap-2;
+}
+
+.tag-combobox-hints,
+.card-artist {
+  @apply text-muted;
+}
+
+.tag-combobox-exclude {
+  @apply cursor-pointer rounded-none bg-transparent text-micro text-muted;
+  min-height: 24px;
+  padding: 2px 8px;
+  border: 1px solid var(--color-line-strong);
+  font: inherit;
+}
+
+/* ----------------------------------------------------------------- search */
+
+.search-panel {
+  @apply grid gap-2.5 border-b border-line pt-2.5 pb-4;
+}
+
+/* Native `.cs` category buttons: the site's hue, re-tinted for a dark theme. The lightness and
+   chroma are fixed so one white label clears 4.5:1 on every one of the ten. */
+.cat-chip {
+  padding-inline: 12px;
+  transition: opacity 0.15s;
+  border: 1px solid color-mix(in oklab, var(--cat, var(--color-accent)) 70%, transparent);
+  background: linear-gradient(
+    oklch(0.47 var(--cat-c, 0.1) var(--cat-h, 20)),
+    oklch(0.42 var(--cat-c, 0.1) var(--cat-h, 20))
+  );
+  color: var(--color-fg);
+}
+
+.cat-chip:hover {
+  opacity: 0.85;
+}
+
+/* A deselected category is still an interactive label, so it stays readable instead of fading
+   like a disabled control. */
+.cat-chip[aria-pressed="false"] {
+  opacity: 0.6;
+}
+
+.cat-chip[aria-pressed="false"]:hover {
+  opacity: 0.8;
+}
+
+/* Quick tags sit under the category chips: saved expressions, not categories. */
+.quick-tags {
+  @apply flex flex-wrap items-center gap-1.5;
+}
+
+.quick-tag {
+  @apply bg-panel text-muted;
+  padding-inline: 12px;
+  border: 1px solid var(--color-line-strong);
+  transition:
+    color 0.15s,
+    background-color 0.15s,
+    border-color 0.15s;
+}
+
+.quick-tag:hover {
+  @apply border-line-strong text-fg;
+}
+
+.quick-tag[aria-pressed="true"] {
+  @apply border-accent bg-panel-hover text-fg;
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--color-accent) 55%, transparent);
+}
+
+.quick-tag-label {
+  @apply max-w-[180px] truncate;
+}
+
+.quick-tag-edit {
+  @apply bg-transparent text-muted;
+  margin-left: 2px;
+  padding-inline: 10px;
+  border: 1px dashed var(--color-line-strong);
+}
+
+.quick-tag-edit:hover,
+.tag-chip:hover {
+  @apply border-accent text-fg;
+}
+
+.quick-tag-editor-panel {
+  @apply max-w-[calc(100vw-2rem)];
+}
+
+.quick-tag-editor {
+  @apply flex w-[460px] max-w-full flex-col gap-2 p-3 text-control;
+}
+
+.quick-tag-editor-title {
+  @apply m-0 text-fg;
+  font-weight: 600;
+}
+
+.quick-tag-editor-hint {
+  @apply m-0 text-meta text-muted;
+}
+
+.quick-tag-list {
+  @apply flex max-h-[320px] flex-col gap-2 overflow-y-auto;
+}
+
+.quick-tag-row {
+  @apply grid grid-cols-[minmax(72px,0.7fr)_minmax(0,1.6fr)_auto] items-center gap-1.5;
+}
+
+.quick-tag-input {
+  @apply w-full px-2 text-meta;
+}
+
+.quick-tag-remove {
+  @apply h-6 w-6 text-control;
+}
+
+.quick-tag-editor-actions {
+  @apply mt-1 flex items-center gap-1.5;
+}
+
+.quick-tag-editor-spacer {
+  @apply flex-1;
+}
+
+.filters {
+  @apply w-fit rounded-control bg-surface;
+  border: 1px solid var(--color-line);
+}
+
+.filters-summary {
+  @apply flex cursor-pointer select-none items-center gap-2 px-3 py-2.5 text-control text-muted;
+}
+
+.filters-count {
+  @apply inline-flex min-w-[18px] items-center justify-center rounded-none px-1.5 py-0.5 text-micro font-bold;
+}
+
+.filters-active {
+  @apply min-w-0 truncate text-meta font-normal text-muted;
+}
+
+.filters-grid {
+  @apply flex flex-wrap items-end gap-4 px-3 pb-3;
+}
+
+.filters-grid > .field {
+  @apply w-[190px];
+}
+
+.filters-grid .filters-actions {
+  @apply ml-auto;
+}
+
+.field {
+  @apply flex flex-col gap-1.5 text-meta text-muted;
+}
+
+.field-row {
+  @apply flex items-center gap-1.5;
+}
+
+.field-input,
+.field-select {
+  /* The fill is nearly the section colour, so this border is what identifies the field: 3:1. */
+  @apply h-8 min-w-0 rounded-control bg-canvas text-control text-fg;
+  padding-inline: 10px;
+  border: 1px solid var(--color-field-line);
+}
+
+.field-select:focus,
+.field-input:focus {
+  @apply border-accent;
+}
+
+.field-input {
+  @apply w-[84px];
+}
+
+/* Integer fields keep the shared box but drop the browser's stock stepper arrows: each engine
+   draws them in its own native chrome, which is the one part of these controls the app cannot
+   skin. Keyboard arrows and typed digits still work, and tabular figures keep a value from
+   shifting as it changes. */
+.field-input[type="number"] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+  font-variant-numeric: tabular-nums;
+}
+
+.field-input[type="number"]::-webkit-inner-spin-button,
+.field-input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+}
+
+.check-row {
+  @apply flex flex-wrap gap-2.5 text-control text-fg;
+}
+
+.check {
+  @apply inline-flex cursor-pointer items-center gap-1.5;
+}
+
+.filters-actions {
+  @apply flex justify-end gap-2;
+}
+
+/* Native-only escape hatches: file search and the site's own settings form. */
+.filters-native,
+.settings-native,
+.pager-info,
+.pager-jump-label {
+  @apply text-meta text-muted;
+}
+
+.filters-native {
+  @apply mr-auto self-center;
+}

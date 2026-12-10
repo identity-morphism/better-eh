@@ -39,7 +39,6 @@ beforeEach(() => {
   document = installDom();
   stubNetwork();
   GM_setValue("eh:library:v1", {});
-  GM_setValue("eh:resume:v1", {});
 });
 
 const GALLERY_URL = "https://e-hentai.org/g/111/aaaa/";
@@ -106,6 +105,16 @@ describe("resultCard", () => {
     expect(cover?.getAttribute("height")).toBe("353");
   });
 
+  test("falls back to Untitled when the parsed primary title is empty", () => {
+    const article = resultCard(
+      { ...ITEM, title: { ...ITEM.title, primary: "" } },
+      new AbortController().signal,
+    );
+
+    expect(article.querySelector(".card-primary")?.textContent).toBe("Untitled");
+    expect(article.querySelector(".card-cover")?.getAttribute("aria-label")).toBe("Untitled");
+  });
+
   test("clones one cached star glyph pair into every half target", () => {
     const first = resultCard(ITEM, new AbortController().signal);
     const second = resultCard(ITEM, new AbortController().signal);
@@ -167,7 +176,7 @@ describe("resultCard", () => {
 
   test("a parsed favorite outlines the card and colours the star from the start", () => {
     const article = resultCard(
-      { ...ITEM, favorite: { folder: "Read later", slot: 2 } },
+      { ...ITEM, favorite: { kind: "folder", folder: "Read later", slot: 2 } },
       new AbortController().signal,
     );
 
@@ -182,7 +191,7 @@ describe("resultCard", () => {
 
   test("a favorite without a known folder keeps the star gold and hides the cover label", () => {
     const article = resultCard(
-      { ...ITEM, favorite: { folder: "", slot: null } },
+      { ...ITEM, favorite: { kind: "star", slot: null } },
       new AbortController().signal,
     );
 

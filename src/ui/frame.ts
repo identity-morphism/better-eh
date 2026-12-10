@@ -24,3 +24,39 @@ export function cancelFrame(handle: FrameHandle): void {
     cancelAnimationFrame(handle);
   }
 }
+
+/** A coalesced animation-frame callback: many schedules become one run. */
+export interface Coalesced {
+  /** Queue one run on the next frame; a run already queued absorbs this call. */
+  schedule(): void;
+  /** Drop a queued run that has not fired yet. */
+  cancel(): void;
+}
+
+/** Coalesce bursts of events into at most one `callback` run per frame. */
+export function coalesce(callback: () => void): Coalesced {
+  let handle: FrameHandle = null;
+  let pending = false;
+  return {
+    schedule() {
+      if (pending) {
+        return;
+      }
+      pending = true;
+      handle = requestFrame(() => {
+        pending = false;
+        handle = null;
+        callback();
+      });
+      if (handle === null) {
+        // No rAF: the callback already ran synchronously inside requestFrame.
+        pending = false;
+      }
+    },
+    cancel() {
+      cancelFrame(handle);
+      handle = null;
+      pending = false;
+    },
+  };
+}

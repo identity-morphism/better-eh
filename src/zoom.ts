@@ -83,15 +83,23 @@ export class ZoomController {
     );
   }
 
+  private panLimitY(surface: HTMLElement): number {
+    return Math.max(0, (surface.clientHeight * this.zoomLevel - window.innerHeight) / 2);
+  }
+
+  private applyLevel(level: number, min: number): void {
+    this.zoomLevel = Math.max(min, Math.min(5.0, level));
+    this.updateTransform();
+    this.onZoom?.(this.zoomLevel);
+  }
+
   private updateTransform() {
     const surface = this.currentSurface();
     const imgWidth = surface.clientWidth;
-    const imgHeight = surface.clientHeight;
     const scaledWidth = imgWidth * this.zoomLevel;
-    const scaledHeight = imgHeight * this.zoomLevel;
 
     const limitX = Math.max(0, (scaledWidth - window.innerWidth) / 2);
-    const limitY = Math.max(0, (scaledHeight - window.innerHeight) / 2);
+    const limitY = this.panLimitY(surface);
 
     this.panX = Math.max(-limitX, Math.min(this.panX, limitX));
     this.panY = Math.max(-limitY, Math.min(this.panY, limitY));
@@ -121,9 +129,7 @@ export class ZoomController {
       showToast("Press F to switch to fit-height before zooming");
       return;
     } else {
-      this.zoomLevel = Math.max(0.7, Math.min(5.0, this.zoomLevel + delta));
-      this.updateTransform();
-      this.onZoom?.(this.zoomLevel);
+      this.applyLevel(this.zoomLevel + delta, 0.7);
       showToast(`Zoom ${Math.round(this.zoomLevel * 100)}%`);
     }
 
@@ -162,9 +168,7 @@ export class ZoomController {
       return;
     }
     clearTimeout(this.zoomSnapTimer);
-    this.zoomLevel = Math.max(1, Math.min(5, level));
-    this.updateTransform();
-    this.onZoom?.(this.zoomLevel);
+    this.applyLevel(level, 1);
   }
 
   private onMouseDown(e: MouseEvent) {
@@ -231,7 +235,7 @@ export class ZoomController {
       e.preventDefault();
     }
     const surface = this.currentSurface();
-    const limitY = Math.max(0, (surface.clientHeight * this.zoomLevel - window.innerHeight) / 2);
+    const limitY = this.panLimitY(surface);
     if ((panDelta < 0 && this.panY <= -limitY) || (panDelta > 0 && this.panY >= limitY)) {
       return true;
     }

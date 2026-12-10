@@ -1,6 +1,9 @@
-import type { ReaderMode, ReadingDirection } from "./types";
+import type { ReaderMode, ReadingDirection } from "./settings-schema";
 
-/** Document-wide classes that describe which view is mounted. */
+/**
+ * Body classes that describe which view is mounted. The body is a parameter (the shell passes its
+ * document's body) so this module holds no document global of its own.
+ */
 interface ViewMode {
   viewer: boolean;
   fitHeight: boolean;
@@ -16,14 +19,9 @@ interface ViewMode {
  * The classes are toggled in sequence rather than rebuilt so unrelated body classes keep their
  * positions, and so the e2e gate sees the same order it did before this module existed.
  */
-export function applyViewMode({
-  viewer,
-  fitHeight,
-  cursorHidden,
-  readerMode,
-  readingDirection,
-}: ViewMode): void {
-  const { classList } = document.body;
+export function applyViewMode(body: HTMLElement, mode: ViewMode): void {
+  const { viewer, fitHeight, cursorHidden, readerMode, readingDirection } = mode;
+  const { classList } = body;
   classList.toggle("eh-viewer", viewer);
   classList.toggle("fit-h", viewer && fitHeight);
   classList.toggle("fit-w", viewer && !fitHeight);
@@ -34,13 +32,13 @@ export function applyViewMode({
 }
 
 /** Show or hide the pointer without touching the layout classes. */
-export function setCursorHidden(hidden: boolean): void {
-  document.body.classList.toggle("no-cursor", hidden);
+export function setCursorHidden(body: HTMLElement, hidden: boolean): void {
+  body.classList.toggle("no-cursor", hidden);
 }
 
 /** Strip every view-mode class, leaving the body's base classes alone. */
-export function resetViewMode(): void {
-  document.body.classList.remove(
+export function resetViewMode(body: HTMLElement): void {
+  body.classList.remove(
     "eh-viewer",
     "fit-h",
     "fit-w",

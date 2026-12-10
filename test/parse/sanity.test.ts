@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { ParseMismatchError } from "../../src/fetch/errors";
+import { ParseMismatchError } from "../../src/parse/errors";
 import { parseFavorites } from "../../src/parse/favorites";
 import { parseGalleryPage } from "../../src/parse/gallery";
 import { parseListPage } from "../../src/parse/list";
@@ -18,9 +18,9 @@ import { parseToplist } from "../../src/parse/toplist";
 import { parseTorrents } from "../../src/parse/torrents";
 import { parseUconfig } from "../../src/parse/uconfig";
 import { parseViewer } from "../../src/parse/viewer";
-import type { RouteOf } from "../../src/routes";
 import { createRouteViews } from "../../src/routes";
-import { loadFixture, parseDocument } from "../dom";
+import type { RouteOf } from "../../src/routes/types";
+import { loadFixture, parseDocument } from "../parse-dom";
 
 const VIEWER_URL = "https://e-hentai.org/s/hash123/987654-2";
 const GALLERY_URL = "https://e-hentai.org/g/123456/abcdef1234/";
@@ -29,8 +29,8 @@ const TORRENTS_URL = "https://e-hentai.org/torrents.php";
 const FAVORITES_URL = "https://exhentai.org/favorites.php?favcat=1";
 const TOPLIST_URL = "https://e-hentai.org/toplist.php";
 
-/** Run a check that must reject the page with the route's own mismatch error. */
-function expectMismatch(route: string, run: () => void): void {
+/** Run a check that must reject the page with a mismatch error. */
+function expectMismatch(run: () => void): void {
   try {
     run();
   } catch (error) {
@@ -38,10 +38,9 @@ function expectMismatch(route: string, run: () => void): void {
       throw error;
     }
     expect(error.name).toBe("ParseMismatchError");
-    expect(error.route).toBe(route);
     return;
   }
-  throw new Error(`expected the ${route} check to reject the page`);
+  throw new Error("expected the check to reject the page");
 }
 
 describe("sanity checks on the site's pages", () => {
@@ -84,46 +83,41 @@ describe("sanity checks on broken pages", () => {
   test("rejects a viewer page without an image", () => {
     const doc = parseDocument("<html><body><h1>Broken</h1></body></html>");
 
-    expectMismatch("viewer", () => assertViewerPage(parseViewer(doc, VIEWER_URL)));
+    expectMismatch(() => assertViewerPage(parseViewer(doc, VIEWER_URL)));
   });
 
-  test("rejects a gallery page without thumbnails or a title", async () => {
-    expectMismatch("gallery", () =>
+  test("rejects a gallery page without thumbnails", () => {
+    expectMismatch(() =>
       parseGalleryPage(parseDocument("<html><body></body></html>"), GALLERY_URL),
     );
 
     const titleOnly = parseDocument('<html><body><div id="gn">Broken</div></body></html>');
-    expectMismatch("gallery", () => assertGalleryPage(parseGalleryPage(titleOnly, GALLERY_URL)));
-
-    const data = parseGalleryPage(await loadFixture("gallery.html"), GALLERY_URL);
-    expectMismatch("gallery", () =>
-      assertGalleryPage({ ...data, title: { ...data.title, primary: "" } }),
-    );
+    expectMismatch(() => assertGalleryPage(parseGalleryPage(titleOnly, GALLERY_URL)));
   });
 
   test("rejects a list document without listing markup", () => {
     const doc = parseDocument("<html><body><p>Nothing familiar</p></body></html>");
 
-    expectMismatch("list", () => assertListPage(parseListPage(doc, LIST_URL), doc));
+    expectMismatch(() => assertListPage(parseListPage(doc, LIST_URL), doc));
   });
 
   test("rejects a torrent index without the results table", () => {
     const doc = parseDocument("<html><body><p>Nothing familiar</p></body></html>");
 
-    expectMismatch("torrents", () => assertTorrentsPage(parseTorrents(doc, TORRENTS_URL), doc));
+    expectMismatch(() => assertTorrentsPage(parseTorrents(doc, TORRENTS_URL), doc));
   });
 
   test("rejects a favorites page without the folder tabs", () => {
     const doc = parseDocument("<html><body></body></html>");
 
-    expectMismatch("favorites", () => assertFavoritesPage(parseFavorites(doc, FAVORITES_URL)));
+    expectMismatch(() => assertFavoritesPage(parseFavorites(doc, FAVORITES_URL)));
   });
 
   test("rejects toplist pages without sections or ranked entries", () => {
-    expectMismatch("toplist", () =>
+    expectMismatch(() =>
       assertToplistPage(parseToplist(parseDocument("<html><body></body></html>"), TOPLIST_URL)),
     );
-    expectMismatch("toplist", () =>
+    expectMismatch(() =>
       assertToplistPage(
         parseToplist(
           parseDocument('<html><body><table class="itg"></table></body></html>'),
@@ -136,7 +130,7 @@ describe("sanity checks on broken pages", () => {
   test("rejects a settings page without a form", () => {
     const doc = parseDocument("<html><body></body></html>");
 
-    expectMismatch("settings", () => assertSettingsPage(parseUconfig(doc)));
+    expectMismatch(() => assertSettingsPage(parseUconfig(doc)));
   });
 });
 
@@ -179,7 +173,9 @@ describe("route adapters", () => {
     const views = createRouteViews({
       document: () => Promise.reject(new Error("unexpected document load")),
       viewerPage: () => Promise.reject(new Error("unexpected viewer load")),
+      retryWithNl: () => Promise.resolve(null),
       seedViewerPage: () => undefined,
+      invalidate: () => undefined,
     });
     const route = {
       kind: "list",

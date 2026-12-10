@@ -1,36 +1,37 @@
 /**
  * Generate the embedded core tag vocabulary.
  *
- * Reads the checked-in vocabulary and popularity assets, keeps the 200 most popular tags of each
- * namespace and writes them and their counts into `src/tags/core-vocabulary.ts`. The generated
- * payload lets suggestions rank by popularity before the full asset has ever been downloaded; the
- * runtime still upgrades to the complete index once that download lands.
+ * Reads the checked-in gzipped vocabulary and popularity assets, keeps the 200 most popular tags of
+ * each namespace and writes them and their counts into `src/tags/core-vocabulary.ts` in the same
+ * text formats. The generated payload lets suggestions rank by popularity before the full asset has
+ * ever been downloaded; the runtime still upgrades to the complete index once that download lands.
  *
- * Output depends only on the two assets. Per namespace, keys rank by popularity count descending
- * and then key ascending; the kept keys are sorted ascending again for the front-coded encoder.
+ * Output depends only on the two assets (their header `built=` stamps carry into the generated
+ * texts). Per namespace, keys rank by popularity count descending and then key ascending; the kept
+ * keys are sorted ascending again for the text encoder.
  *
  * Bun run update:core-vocabulary bun run update:core-vocabulary --check
  */
 
 import { createHash } from "node:crypto";
-import { mkdirSync } from "node:fs";
 import { join } from "node:path";
+import { gunzipSync } from "node:zlib";
 
-import { decodeTagVocabulary, encodeTagVocabulary } from "../src/tags/index-codec";
-import { fold, TAG_NAMESPACES } from "../src/tags/model";
+import { compareStrings } from "../src/guards";
+import { TAG_NAMESPACES, tagIdentity } from "../src/tags/model";
 import {
-  decodeTagCountsFromBytes,
-  encodeTagCountsBytes,
-  tagKeyIdFromFolded,
-} from "../src/tags/tag-counts-codec";
-import { readExistingAsset } from "./asset-file";
-
-const ROOT = join(import.meta.dir, "..");
-const INDEX_PATH = join(ROOT, "assets", "tag-index.bin");
-const COUNTS_PATH = join(ROOT, "assets", "tag-counts.bin");
+  decodeTagCountsText,
+  decodeTagVocabularyText,
+  encodeTagCountsText,
+  encodeTagVocabularyText,
+} from "../src/tags/text-codec";
+import { bodySha12, readExistingAsset, reportOutcome, writeAssetIfChanged } from "./asset-file";
+import { ROOT } from "./root";
+const INDEX_PATH = join(ROOT, "assets", "tag-index.txt.gz");
+const COUNTS_PATH = join(ROOT, "assets", "tag-counts.txt.gz");
 const OUTPUT_PATH = join(ROOT, "src", "tags", "core-vocabulary.ts");
 const TAGS_PER_NAMESPACE = 200;
-const BASE64_CHUNK = 100;
+const TEXT_CHUNK = 100;
 
 interface GeneratedSource {
   readonly source: string;
@@ -44,96 +45,92 @@ function sourceHash(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex").slice(0, 12);
 }
 
-/** Keep the most popular keys of every namespace, then restore the encoder's sorted order. */
+/**
+ * Keep the most popular keys of every namespace, then restore the encoder's sorted order. Returns
+ * the kept groups together with the kept keys' counts keyed by tag identity.
+ */
 function selectCoreGroups(
   vocabulary: ReadonlyMap<string, readonly string[]>,
-  counts: ReadonlyMap<number, number>,
-): Map<string, readonly string[]> {
+  counts: ReadonlyMap<string, number>,
+): { groups: Map<string, readonly string[]>; selected: ReadonlyMap<string, number> } {
   const groups = new Map<string, readonly string[]>();
+  const selected = new Map<string, number>();
   for (const namespace of TAG_NAMESPACES) {
     const keys = vocabulary.get(namespace.id) ?? [];
-    // The asset keys are already cleaned, so folding gives the identity the counts are keyed by.
-    // Hash each key once up front; doing it inside the comparator meant two full normalise-plus-
-    // hash passes per comparison over the whole 45k-key vocabulary.
     const ranked = keys.map((key) => ({
       key,
-      count: counts.get(tagKeyIdFromFolded(fold(key))) ?? 0,
+      count: counts.get(tagIdentity(namespace.id, key)) ?? 0,
     }));
-    ranked.sort(
-      (left, right) =>
-        right.count - left.count || (left.key < right.key ? -1 : left.key > right.key ? 1 : 0),
-    );
-    const kept = ranked
-      .slice(0, TAGS_PER_NAMESPACE)
-      .map((item) => item.key)
-      .sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
-    groups.set(namespace.id, kept);
-  }
-  return groups;
-}
-
-function chunksOf(base64: string): string[] {
-  const chunks: string[] = [];
-  for (let offset = 0; offset < base64.length; offset += BASE64_CHUNK) {
-    chunks.push(`  "${base64.slice(offset, offset + BASE64_CHUNK)}"`);
-  }
-  return chunks;
-}
-
-/** The selected tags' counts, quantized against the full snapshot maximum. */
-function selectCoreCounts(
-  groups: ReadonlyMap<string, readonly string[]>,
-  counts: ReadonlyMap<number, number>,
-  max: number,
-): Uint8Array | null {
-  const selected = new Map<string, number>();
-  for (const keys of groups.values()) {
-    for (const key of keys) {
-      const count = counts.get(tagKeyIdFromFolded(fold(key))) ?? 0;
-      if (count > 0) {
-        selected.set(key, count);
+    ranked.sort((left, right) => right.count - left.count || compareStrings(left.key, right.key));
+    const keptRanked = ranked.slice(0, TAGS_PER_NAMESPACE);
+    for (const item of keptRanked) {
+      if (item.count > 0) {
+        selected.set(tagIdentity(namespace.id, item.key), item.count);
       }
     }
+    const kept = keptRanked.map((item) => item.key).sort(compareStrings);
+    groups.set(namespace.id, kept);
   }
-  return selected.size === 0 ? null : encodeTagCountsBytes(selected, max);
+  return { groups, selected };
+}
+
+/** JSON string literals of at most ~100 chars, split at line boundaries so no escape is cut. */
+function chunksOfText(text: string): string[] {
+  const chunks: string[] = [];
+  let current = "";
+  const lines = text.split("\n");
+  const last = lines.length - 1;
+  for (let index = 0; index < lines.length; index++) {
+    const line = lines[index] ?? "";
+    const piece = index === last && line === "" ? "" : `${line}${index === last ? "" : "\n"}`;
+    if (piece !== "" && current !== "" && current.length + piece.length > TEXT_CHUNK) {
+      chunks.push(current);
+      current = piece;
+    } else {
+      current += piece;
+    }
+  }
+  if (current !== "") {
+    chunks.push(current);
+  }
+  return chunks.map((chunk) => `  ${JSON.stringify(chunk)}`);
 }
 
 function generateSource(
   indexBytes: Uint8Array,
   countsBytes: Uint8Array,
   groups: ReadonlyMap<string, readonly string[]>,
-  coreCountsBytes: Uint8Array | null,
+  vocabularyText: string,
+  countsText: string | null,
   snapshotMax: number,
 ): GeneratedSource {
-  const encoded = encodeTagVocabulary(groups);
-  const base64 = Buffer.from(encoded).toString("base64");
-  const countBase64 =
-    coreCountsBytes === null ? "" : Buffer.from(coreCountsBytes).toString("base64");
+  const countsPayload = countsText ?? "";
+  const encoder = new TextEncoder();
   const tagCount = [...groups.values()].reduce((sum, keys) => sum + keys.length, 0);
 
   const source = [
     "/**",
     " * Generated by `bun run update:core-vocabulary`; do not edit by hand.",
     " *",
-    ` * Sources (SHA-256, first 12 hex characters): assets/tag-index.bin ${sourceHash(indexBytes)}`,
-    ` * assets/tag-counts.bin ${sourceHash(countsBytes)}`,
+    ` * Sources (SHA-256, first 12 hex characters): assets/tag-index.txt.gz ${sourceHash(indexBytes)}`,
+    ` * assets/tag-counts.txt.gz ${sourceHash(countsBytes)}`,
     " *",
-    ` * ${tagCount} tags in ${groups.size} namespaces, ${encoded.length} encoded bytes.`,
-    ` * Popularity: ${coreCountsBytes?.length ?? 0} bytes, denominator ${snapshotMax}.`,
+    ` * ${tagCount} tags in ${groups.size} namespaces, ${encoder.encode(vocabularyText).length} text bytes.`,
+    ` * Popularity: ${encoder.encode(countsPayload).length} text bytes, snapshot maximum ${snapshotMax}.`,
     " */",
-    "export const CORE_VOCABULARY_BASE64 =",
-    `${chunksOf(base64).join(" +\n")};`,
+    "export const CORE_VOCABULARY_TEXT =",
+    `${chunksOfText(vocabularyText).join(" +\n")};`,
     "",
-    "export const CORE_COUNTS_BASE64 =",
-    countBase64 === "" ? '"";' : `${chunksOf(countBase64).join(" +\n")};`,
+    "export const CORE_COUNTS_TEXT =",
+    countsPayload === "" ? '"";' : `${chunksOfText(countsPayload).join(" +\n")};`,
     "",
   ].join("\n");
 
   return {
     source,
     tagCount,
-    byteLength: encoded.length,
-    countLength: coreCountsBytes?.length ?? 0,
+    byteLength: encoder.encode(vocabularyText).length,
+    countLength: encoder.encode(countsPayload).length,
   };
 }
 
@@ -142,45 +139,52 @@ async function main(): Promise<void> {
 
   const indexBytes = await readExistingAsset(INDEX_PATH);
   if (indexBytes === null) {
-    throw new Error("assets/tag-index.bin is missing; run `bun run update:tag-index` first");
+    throw new Error("assets/tag-index.txt.gz is missing; run `bun run update:tag-index` first");
   }
   const countsBytes = await readExistingAsset(COUNTS_PATH);
   if (countsBytes === null) {
-    throw new Error("assets/tag-counts.bin is missing; run `bun run update:tag-counts` first");
+    throw new Error("assets/tag-counts.txt.gz is missing; run `bun run update:tag-counts` first");
   }
 
-  const vocabulary = decodeTagVocabulary(indexBytes);
-  if (vocabulary === null) {
-    throw new Error("assets/tag-index.bin is not a valid tag vocabulary");
+  let vocabulary: ReturnType<typeof decodeTagVocabularyText>;
+  try {
+    vocabulary = decodeTagVocabularyText(gunzipSync(indexBytes).toString("utf8"));
+  } catch {
+    throw new Error("assets/tag-index.txt.gz is not a valid tag vocabulary");
   }
-  const counts = decodeTagCountsFromBytes(countsBytes);
-  if (counts === null) {
-    throw new Error("assets/tag-counts.bin is not a valid popularity snapshot");
-  }
-
-  const groups = selectCoreGroups(vocabulary, counts.counts);
-  const coreCountsBytes = selectCoreCounts(groups, counts.counts, counts.max);
-  const generated = generateSource(indexBytes, countsBytes, groups, coreCountsBytes, counts.max);
-  const output = Bun.file(OUTPUT_PATH);
-  const existing = (await output.exists()) ? await output.text() : null;
-  if (existing === generated.source) {
-    console.log(
-      `Core vocabulary unchanged: ${generated.tagCount} tags, ${generated.byteLength} bytes, ` +
-        `${generated.countLength} popularity bytes`,
-    );
-    return;
-  }
-  if (check) {
-    console.error("Core vocabulary is out of date; run `bun run update:core-vocabulary`.");
-    process.exit(1);
+  let counts: ReturnType<typeof decodeTagCountsText>;
+  try {
+    counts = decodeTagCountsText(gunzipSync(countsBytes).toString("utf8"));
+  } catch {
+    throw new Error("assets/tag-counts.txt.gz is not a valid popularity snapshot");
   }
 
-  mkdirSync(join(ROOT, "src", "tags"), { recursive: true });
-  await Bun.write(OUTPUT_PATH, generated.source);
-  console.log(
-    `Wrote src/tags/core-vocabulary.ts: ${generated.tagCount} tags, ${generated.byteLength} bytes, ` +
-      `${generated.countLength} popularity bytes`,
+  const { groups, selected } = selectCoreGroups(vocabulary.groups, counts.snapshot.counts);
+  const vocabularyText = encodeTagVocabularyText(groups, {
+    builtAt: vocabulary.header.builtAt,
+    sha12: bodySha12,
+  });
+  const countsText =
+    selected.size === 0
+      ? null
+      : encodeTagCountsText(selected, { builtAt: counts.header.builtAt, sha12: bodySha12 });
+  const generated = generateSource(
+    indexBytes,
+    countsBytes,
+    groups,
+    vocabularyText,
+    countsText,
+    counts.snapshot.max,
   );
+  const outcome = await writeAssetIfChanged(OUTPUT_PATH, generated.source, { check });
+  const stats =
+    `${generated.tagCount} tags, ${generated.byteLength} bytes, ` +
+    `${generated.countLength} popularity bytes`;
+  reportOutcome(outcome, {
+    label: "Core vocabulary",
+    command: "update:core-vocabulary",
+    detail: outcome === "written" ? `src/tags/core-vocabulary.ts: ${stats}` : stats,
+  });
 }
 
 if (import.meta.main) {

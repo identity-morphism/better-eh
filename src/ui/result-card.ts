@@ -6,7 +6,7 @@
  * caller.
  */
 
-import { folderColor } from "../data/favorites";
+import { favoriteColor } from "../data/favorites";
 import {
   libraryKey,
   liveLastPage,
@@ -17,10 +17,12 @@ import {
 import type { LibraryEntry, LibrarySnapshot } from "../data/library";
 import type { FavoriteMark, ListItem } from "../types";
 import { cardFactRows } from "./card-facts";
-import { el, icon } from "./dom";
+import { coverImg } from "./cover-image";
+import { el, icon, whenAborted } from "./dom";
 import { favoriteButton } from "./favmenu";
 import { createFavoriteState } from "./favorite-state";
 import type { FavoriteSnapshot } from "./favorite-state";
+import { displayTitlePrimary, titleSegments } from "./title";
 
 /**
  * Tallest card cover, as height divided by width.
@@ -39,11 +41,8 @@ function setFavoriteMark(node: HTMLElement, mark: FavoriteMark | null): void {
     node.removeAttribute("title");
     return;
   }
-  node.style.setProperty(
-    "--fav-color",
-    mark.slot === null ? "var(--color-accent)" : folderColor(mark.slot),
-  );
-  node.title = mark.folder === "" ? "In favorites" : `In favorites: ${mark.folder}`;
+  node.style.setProperty("--fav-color", favoriteColor(mark.slot));
+  node.title = mark.kind === "folder" ? `In favorites: ${mark.folder}` : "In favorites";
 }
 
 /**
@@ -57,25 +56,23 @@ function cardCover(item: ListItem): HTMLElement {
   const link = el("a", {
     class: "card-cover",
     href: item.href,
-    "aria-label": item.title.primary,
+    "aria-label": displayTitlePrimary(item.title),
     tabindex: "-1",
   });
   const missing = (): void => {
     // The visible placeholder is part of the link's text, so the name has to contain it. No
     // parentheses: name matching strips them, and "no cover" would stop counting.
-    link.setAttribute("aria-label", `${item.title.primary} - no cover`);
+    link.setAttribute("aria-label", `${displayTitlePrimary(item.title)} - no cover`);
     link.replaceChildren("No cover");
     link.classList.add("is-missing");
   };
 
   if (item.coverSrc) {
-    const image = el("img", {
+    const image = coverImg({
       src: item.coverSrc,
-      alt: "",
-      loading: "lazy",
-      decoding: "async",
-      width: item.coverSize?.width ?? null,
-      height: item.coverSize?.height ?? null,
+      width: item.coverSize?.width,
+      height: item.coverSize?.height,
+      onMissing: missing,
     });
     const width = item.coverSize?.width;
     const height = item.coverSize?.height;
@@ -87,7 +84,6 @@ function cardCover(item: ListItem): HTMLElement {
     ) {
       link.classList.add("is-tall-cover");
     }
-    image.addEventListener("error", missing, { once: true });
     link.append(image);
   } else {
     missing();
@@ -104,13 +100,15 @@ function cardCover(item: ListItem): HTMLElement {
  */
 function cardTitle(item: ListItem): HTMLElement {
   const title = el("a", { class: "card-title", href: item.href });
-  for (const meta of item.title.leading) {
-    title.append(el("span", { class: "card-artist", text: `${meta.text} ` }));
-  }
-  title.append(el("span", { class: "card-primary", text: item.title.primary }));
-  if (item.title.secondary) {
-    // The secondary title is its own stacked line (`.card-secondary`), never a pipe-separated run.
-    title.append(el("span", { class: "card-secondary", text: item.title.secondary }));
+  for (const segment of titleSegments(item.title)) {
+    if (segment.kind === "leadingMeta") {
+      title.append(el("span", { class: "card-artist", text: `${segment.meta.text} ` }));
+    } else if (segment.kind === "primary") {
+      title.append(el("span", { class: "card-primary", text: segment.text }));
+    } else if (segment.kind === "secondary") {
+      // The secondary title is its own stacked line (`.card-secondary`), never a pipe-separated run.
+      title.append(el("span", { class: "card-secondary", text: segment.text }));
+    }
   }
   return title;
 }
@@ -253,23 +251,17 @@ export function resultCard(
     const favorited = snapshot.favorited === true;
     article.classList.toggle("is-favorite", favorited);
     if (favorited) {
-      article.style.setProperty(
-        "--fav-color",
-        snapshot.slot === null ? "var(--color-star)" : folderColor(snapshot.slot),
-      );
+      article.style.setProperty("--fav-color", favoriteColor(snapshot.mark.slot));
     } else {
       article.style.removeProperty("--fav-color");
     }
     if (posted !== null) {
-      setFavoriteMark(
-        posted,
-        favorited ? { folder: snapshot.folder ?? "", slot: snapshot.slot } : null,
-      );
+      setFavoriteMark(posted, snapshot.favorited === true ? snapshot.mark : null);
     }
   };
   repaint(favorite.get());
   const unsubscribe = favorite.subscribe(repaint);
-  signal.addEventListener("abort", unsubscribe, { once: true });
+  whenAborted(signal, unsubscribe);
   const cover = el("div", { class: "card-cover-wrap" }, cardCover(item));
   if (options.favorite !== false) {
     cover.append(favoriteButton(favorite, signal));
@@ -286,14 +278,11 @@ export function resultCard(
   // a fresh snapshot decides, so a record captured at render time cannot outlive its clearing.
   const repaintResume = (): void => {
     const next = cardResume(item, { library: librarySnapshot() });
+    // The whole rebuilt subtree decides sameness: a library update that only learns the page
+    // total changes the progress bar (and its aria-valuemax) while the resume link stays put.
     const same =
       (next === null && resumeNode === null) ||
-      (next !== null &&
-        resumeNode !== null &&
-        next.querySelector(".card-resume")?.getAttribute("href") ===
-          resumeNode.querySelector(".card-resume")?.getAttribute("href") &&
-        next.querySelector(".card-resume")?.textContent ===
-          resumeNode.querySelector(".card-resume")?.textContent);
+      (next !== null && resumeNode !== null && next.outerHTML === resumeNode.outerHTML);
     if (same) {
       return;
     }
@@ -313,7 +302,7 @@ export function resultCard(
     resumeNode = next;
   };
   const unsubscribeResume = subscribeLibrary(repaintResume);
-  signal.addEventListener("abort", unsubscribeResume, { once: true });
+  whenAborted(signal, unsubscribeResume);
 
   const body = el(
     "div",

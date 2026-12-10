@@ -2,6 +2,7 @@ import type { HomePage, HomeSection } from "../parse/home";
 import { nativeUrl } from "../routes/identity";
 import { el, icon } from "../ui/dom";
 import { pageScaffold } from "../ui/page-scaffold";
+import { nativeEmptyPanel } from "../ui/state-panel";
 import type { ViewContext } from "./context";
 
 function navStrip(data: HomePage): HTMLElement | null {
@@ -89,7 +90,7 @@ function sectionCard(section: HomeSection, url: string): HTMLElement {
 /** Render the signed-in account overview. Actions that spend or reset state stay native. */
 export function renderHome(host: HTMLElement, data: HomePage, ctx: ViewContext): void {
   pageScaffold(host, {
-    title: "My Home",
+    title: ctx.heading ?? "My Home",
     summary: [el("span", { text: "Account overview" })],
     signal: ctx.signal,
   });
@@ -97,6 +98,11 @@ export function renderHome(host: HTMLElement, data: HomePage, ctx: ViewContext):
   const nav = navStrip(data);
   if (nav !== null) {
     host.append(nav);
+  }
+
+  if (data.sections.length === 0 && nav === null) {
+    host.append(nativeEmptyPanel("No account sections were found on this page."));
+    return;
   }
 
   host.append(

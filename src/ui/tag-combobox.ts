@@ -8,32 +8,27 @@
  */
 
 import { getSettings } from "../settings";
-import type { TagCompletion, TagCompletionInput, TagIndex, TagUsage } from "../tags/db";
-import {
-  getTagIndex,
-  loadTagIndex,
-  onTagIndexChange,
-  recordTagCompletion,
-  recordTagUse,
-  tagCompletions,
-  tagUsage,
-} from "../tags/db";
+import type { TagIndex } from "../tags/db";
+import { getTagIndex, loadTagIndex, onTagIndexChange } from "../tags/db";
 import type { SearchTerm, TagSign } from "../tags/model";
 import { removeTerm, replaceTerm } from "../tags/model";
 import { buildSuggestions, effectiveSign, suggestionInsertion } from "../tags/suggest";
 import type { Suggestion, SuggestResult } from "../tags/suggest";
-import { buttonEl, el } from "./dom";
+import type { TagCompletion, TagCompletionInput, TagUsage } from "../tags/usage";
+import { recordTagCompletion, recordTagUse, tagCompletions, tagUsage } from "../tags/usage";
+import { el, whenAborted } from "./dom";
 import type { FrameHandle } from "./frame";
 import { cancelFrame, requestFrame } from "./frame";
-import { openPopover } from "./popover";
 import type { Popover } from "./popover";
+import type { LoadState } from "./tag-combobox-loader";
+import { createComboboxLoader } from "./tag-combobox-loader";
+import { buildComboboxPanel } from "./tag-combobox-panel";
+import { buildSuggestionRow, countsRevision } from "./tag-combobox-render";
 import { countText } from "./text";
 
 const LIMIT = 64;
 
 let nextId = 0;
-
-type LoadState = "idle" | "loading" | "ready" | "error";
 
 interface TagComboboxDeps {
   getIndex: () => TagIndex | null;
@@ -46,7 +41,7 @@ interface TagComboboxDeps {
 
 export interface TagComboboxOptions {
   input: HTMLInputElement;
-  signal?: AbortSignal;
+  signal: AbortSignal;
   /** Called after a tag is inserted or removed, once the input holds a committed term. */
   onCommit?: () => void;
   deps?: Partial<TagComboboxDeps>;
@@ -76,42 +71,6 @@ function setSelection(input: HTMLInputElement, position: number): void {
   }
 }
 
-function highlight(text: string, start: number, length: number): (Node | string)[] {
-  if (start < 0 || length <= 0) {
-    return [text];
-  }
-  const end = start + length;
-  const nodes: (Node | string)[] = [
-    text.slice(0, start),
-    el("mark", { text: text.slice(start, end) }),
-  ];
-  if (end < text.length) {
-    nodes.push(text.slice(end));
-  }
-  return nodes;
-}
-
-function nsClass(ns: string): string {
-  return `ns-${ns.replace(/[^a-z0-9_-]/giu, "")}`;
-}
-
-type CountRecord = ReadonlyMap<string, { readonly count: number; readonly lastUsed: number }>;
-
-/**
- * A cheap revision for the ranking inputs. The maps are small (the storage limit is 200), and the
- * suggestion build that follows reads far more data than this hash.
- */
-function countsRevision(counts: CountRecord): number {
-  let revision = counts.size;
-  for (const [id, value] of counts) {
-    revision = (Math.imul(revision, 31) + value.count + value.lastUsed) | 0;
-    for (let index = 0; index < id.length; index += 1) {
-      revision = (Math.imul(revision, 31) + id.charCodeAt(index)) | 0;
-    }
-  }
-  return revision;
-}
-
 /**
  * Attach the combobox to an input. Returns the open/refresh controller; the `signal` option also
  * tears down every listener and the portal panel.
@@ -138,7 +97,6 @@ export function attachTagCombobox(options: TagComboboxOptions): TagCombobox {
   let optionEls: HTMLElement[] = [];
   let index: TagIndex | null = null;
   let state: LoadState = "idle";
-  let loading: Promise<void> | null = null;
   let result: SuggestResult | null = null;
   let active = -1;
   let excludeNext = false;
@@ -262,86 +220,15 @@ export function attachTagCombobox(options: TagComboboxOptions): TagCombobox {
   }
 
   function row(suggestion: Suggestion, slot: number, sign: TagSign): HTMLElement {
-    const id = `${panelId}-option-${slot}`;
-    const node = el("div", {
-      class: "tag-option",
-      id,
-      role: "option",
-      "aria-selected": "false",
+    return buildSuggestionRow({
+      suggestion,
+      slot,
+      sign,
+      panelId,
+      isActive: (candidate) => active === candidate,
+      onHover: (candidate) => setActive(candidate),
+      onActivate: (candidate) => applyAt(candidate),
     });
-    // The sign is only a visual glyph; the accessible name has to carry it too.
-    const signLabel = sign === "-" ? "Exclude " : sign === "~" ? "Optional " : "";
-
-    if (suggestion.kind === "namespace") {
-      node.classList.add("is-namespace");
-      node.append(
-        el("span", { class: `tag-option-badge ${nsClass(suggestion.ns.id)}`, text: "ns" }),
-        " ",
-        el("span", { class: "tag-option-key", text: suggestion.ns.label }),
-        " ",
-        el("span", {
-          class: "tag-option-meta",
-          text: suggestion.tail === "" ? "namespace" : "complete namespace",
-        }),
-      );
-      node.setAttribute(
-        "aria-label",
-        `${signLabel}ns ${suggestion.ns.label} ${
-          suggestion.tail === "" ? "namespace" : `complete namespace with ${suggestion.tail}`
-        }`,
-      );
-    } else {
-      const { entry } = suggestion;
-      if (sign !== "") {
-        node.classList.add(sign === "-" ? "is-excluded" : "is-or");
-        node.append(
-          el("span", {
-            class: "tag-option-sign",
-            "aria-hidden": "true",
-            text: sign === "-" ? "−" : "~",
-          }),
-        );
-      }
-      node.append(
-        el("span", { class: `tag-option-badge ${nsClass(entry.ns.id)}`, text: entry.ns.label }),
-        " ",
-      );
-
-      const key = el("span", { class: "tag-option-key" });
-      key.append(...highlight(entry.key, suggestion.matchStart, suggestion.matchLength));
-      node.append(key);
-
-      if (suggestion.applied) {
-        node.classList.add("is-applied");
-        node.append(" ", el("span", { class: "tag-option-meta", text: "applied" }));
-        node.setAttribute(
-          "aria-label",
-          `${entry.ns.label} ${entry.key} applied, already applied. Activate to remove.`,
-        );
-      } else if (suggestion.recent) {
-        node.append(" ", el("span", { class: "tag-option-meta", text: "recent" }));
-        node.setAttribute(
-          "aria-label",
-          `${signLabel}${entry.ns.label} ${entry.key} recent, recently used`,
-        );
-      } else {
-        node.setAttribute("aria-label", `${signLabel}${entry.ns.label} ${entry.key}`);
-      }
-    }
-
-    node.addEventListener("pointerdown", (event) => {
-      // Keep focus in the input; the click below performs the insertion.
-      event.preventDefault();
-    });
-    node.addEventListener("pointermove", () => {
-      if (active !== slot) {
-        setActive(slot);
-      }
-    });
-    node.addEventListener("click", () => {
-      applyAt(slot);
-    });
-    return node;
   }
 
   function renderMessage(title: string, detail: string, retry: boolean): void {
@@ -539,36 +426,18 @@ export function attachTagCombobox(options: TagComboboxOptions): TagCombobox {
 
   // ---------------------------------------------------------------- loading
 
-  function startLoad(): void {
-    if (loading || destroyed) {
-      return;
-    }
-    const cached = deps.getIndex();
-    if (cached) {
-      adoptIndex(cached);
-      state = "ready";
-      // Resolves immediately with the cached vocabulary, then refreshes the vocabulary in the
-      // background. A rejection leaves the cached index usable.
-      void deps.loadIndex().catch(() => {
-        // Keep the cached vocabulary; the next focus retries.
-      });
-      return;
-    }
+  const loader = createComboboxLoader(deps, {
+    adopt: (built) => adoptIndex(built),
+    setState: (next) => {
+      state = next;
+    },
+    onSettled: () => scheduleRender(),
+  });
 
-    state = "loading";
-    loading = deps
-      .loadIndex()
-      .then((built) => {
-        adoptIndex(built);
-        state = "ready";
-      })
-      .catch(() => {
-        state = "error";
-      })
-      .finally(() => {
-        loading = null;
-        scheduleRender();
-      });
+  function startLoad(): void {
+    if (!destroyed) {
+      loader.start();
+    }
   }
 
   // ---------------------------------------------------------------- panel
@@ -579,82 +448,34 @@ export function attachTagCombobox(options: TagComboboxOptions): TagCombobox {
     }
 
     lastRenderKey = null;
-    list = el("div", {
-      class: "tag-combobox-list",
-      id: listId,
-      role: "listbox",
-      "aria-label": "Tag suggestions",
-    });
-
-    countLabel = el("span", { class: "tag-combobox-count" });
-    const hints = el("span", {
-      class: "tag-combobox-hints",
-      "aria-hidden": "true",
-      text: "↑↓ move · Enter apply · Ctrl/Cmd exclude",
-    });
-
-    excludeButton = buttonEl({
-      class: "tag-combobox-exclude tag-combobox-exclude-toggle",
-      tabindex: "-1",
-      "aria-pressed": "false",
-      title: "Apply the next tag as an exclusion (hold Ctrl/Cmd)",
-      text: "Exclude",
-    });
-    excludeButton.addEventListener("pointerdown", (event) => {
-      event.preventDefault();
-    });
-    excludeButton.addEventListener("click", () => {
-      excludeNext = !excludeNext;
-      render();
-    });
-
-    retryButton = buttonEl({
-      class: "tag-combobox-exclude is-retry",
-      tabindex: "-1",
-      text: "Retry",
-      hidden: "hidden",
-    });
-    retryButton.addEventListener("pointerdown", (event) => {
-      event.preventDefault();
-    });
-    retryButton.addEventListener("click", () => {
-      state = "idle";
-      startLoad();
-      render();
-    });
-
-    const footer = el(
-      "div",
-      { class: "tag-combobox-foot" },
-      countLabel,
-      el("span", { class: "tag-combobox-actions" }, hints, retryButton, excludeButton),
-    );
-
-    const handle = openPopover({
-      content: list,
-      anchor: input,
-      label: "Tag suggestions",
-      className: "tag-combobox",
-      // The panel's old minimum; placement widens it to the input when the field is wider.
-      minWidth: 360,
-      autoFocus: false,
+    const panel = buildComboboxPanel({
+      input,
+      panelId,
+      listId,
       signal,
-      onClose: () => {
+      onExcludeToggle: () => {
+        excludeNext = !excludeNext;
+        render();
+      },
+      onRetry: () => {
+        state = "idle";
+        startLoad();
+        render();
+      },
+      onClose: (handle) => {
         if (handle !== popover) {
           return;
         }
         popover = null;
         clearPanel();
       },
+      onExpanded: (expanded) => setInputAttributes(expanded),
     });
-    popover = handle;
-    handle.element.id = panelId;
-    handle.element.append(footer);
-    // Keep presses inside the panel away from page-level handlers, as the manual panel did.
-    handle.element.addEventListener("pointerdown", (event) => {
-      event.stopPropagation();
-    });
-    setInputAttributes(true);
+    popover = panel.popover;
+    list = panel.list;
+    countLabel = panel.countLabel;
+    excludeButton = panel.excludeButton;
+    retryButton = panel.retryButton;
     startLoad();
   }
 
@@ -867,7 +688,7 @@ export function attachTagCombobox(options: TagComboboxOptions): TagCombobox {
     },
     { signal },
   );
-  signal?.addEventListener("abort", destroy, { once: true });
+  whenAborted(signal, destroy);
 
   setInputAttributes(false);
 

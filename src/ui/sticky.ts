@@ -1,5 +1,4 @@
-import type { FrameHandle } from "./frame";
-import { cancelFrame, requestFrame } from "./frame";
+import { coalesce } from "./frame";
 
 /** Breathing room between the pinned chrome and the first line of content. */
 const READING_GAP = 12;
@@ -26,10 +25,8 @@ const PINNED_SELECTOR = ".topbar, .settings-jump, .toplist-tabs";
 export function trackStickyChrome(root: HTMLElement): () => void {
   const header = root.querySelector<HTMLElement>(".topbar");
   const pinned = [...root.querySelectorAll<HTMLElement>(PINNED_SELECTOR)];
-  let frame: FrameHandle = null;
 
   const apply = (): void => {
-    frame = null;
     const headerHeight = header === null ? 0 : Math.round(header.getBoundingClientRect().height);
 
     let stack = 0;
@@ -43,9 +40,8 @@ export function trackStickyChrome(root: HTMLElement): () => void {
     style.setProperty("--sticky-reading-line", `${stack + READING_GAP}px`);
   };
 
-  const schedule = (): void => {
-    frame ??= requestFrame(apply);
-  };
+  const coalesced = coalesce(apply);
+  const schedule = (): void => coalesced.schedule();
 
   const observer = new ResizeObserver(schedule);
   const observed = new Set(pinned);
@@ -61,8 +57,7 @@ export function trackStickyChrome(root: HTMLElement): () => void {
   return () => {
     observer.disconnect();
     window.removeEventListener("resize", schedule);
-    cancelFrame(frame);
-    frame = null;
+    coalesced.cancel();
     const style = document.documentElement.style;
     style.removeProperty("--topbar-h");
     style.removeProperty("--sticky-reading-line");

@@ -1,0 +1,211 @@
+/* Gallery cards on list pages, and the thumbnail grid. */
+/* ------------------------------------------------------------------ cards */
+
+.card-grid {
+  /* Real columns rather than CSS multi-column: the browser rebalances a multi-column feed on every
+     infinite-scroll append, shifting cards the reader already passed. Each column here is a flex
+     track, and new cards go to the next track in order, so existing cards never move. */
+  display: flex;
+  align-items: flex-start;
+  gap: var(--gap, 12px);
+  padding: 18px 0 10px;
+}
+
+.card-column {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: var(--gap, 12px);
+  min-width: 0;
+}
+
+.card {
+  @apply flex flex-col overflow-hidden rounded-card bg-panel;
+  border: 1px solid var(--color-line);
+  transition:
+    border-color 0.15s,
+    transform 0.15s;
+  /* Offscreen cards skip layout and paint; the estimate is a 250px column's cover
+     (250 x 353) plus the body, and `auto` remembers each card's real box once measured. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 460px;
+}
+
+.card:hover {
+  @apply border-line-strong;
+  transform: translateY(-2px);
+}
+
+/* A favorited card wears its folder's colour as an outline, so favorites read at a glance in a
+   long listing; the posted-date bar keeps the same colour for the site's own mark. */
+.card.is-favorite {
+  border-color: var(--fav-color, var(--color-accent));
+  box-shadow: 0 0 0 1px var(--fav-color, var(--color-accent));
+}
+
+.card.is-favorite:hover {
+  border-color: var(--fav-color, var(--color-accent));
+}
+
+.card-cover-wrap {
+  @apply relative overflow-hidden;
+}
+
+.card-cover {
+  @apply block bg-canvas;
+}
+
+/* The site's list thumbnails already carry the gallery's own aspect; cropping them to 5:7
+   upscaled every landscape cover. */
+.card-cover img,
+.gallery-cover img {
+  @apply block h-auto w-full;
+}
+
+/* A long-strip thumbnail keeps its card at a sane height and shows its top edge; the alternative
+   is one enormous card stretching a whole masonry column and leaving its neighbours blank. */
+.card-cover.is-tall-cover {
+  aspect-ratio: 1 / 2.5;
+  overflow: hidden;
+}
+
+.card-cover.is-tall-cover img {
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+/* A card without a usable thumbnail still owns its cover box, so the favourite/select controls
+   cannot land on the title. */
+.card-cover.is-missing {
+  @apply grid aspect-[250/353] place-items-center bg-surface text-meta text-muted;
+}
+
+.card-cover-wrap .fav-btn {
+  @apply absolute rounded-none;
+  top: 8px;
+  right: 8px;
+  max-width: calc(100% - 16px);
+  padding: 6px;
+  background: var(--scrim-control);
+}
+
+.card-cover-wrap .fav-label {
+  @apply hidden;
+}
+
+/* On a card the star stands alone until the gallery sits in a named folder, which then reads
+   next to it in the folder's colour. */
+.card-cover-wrap .fav-btn.has-folder .fav-label {
+  display: inline;
+}
+
+/* Reading progress over the cover's lower edge: a thin bar plus the resume link, both on the
+   same scrim the favorite button sits on. */
+.card-resume-wrap {
+  @apply absolute right-2 bottom-2 left-2 flex items-center gap-2;
+}
+
+.card-progress {
+  @apply block h-1 min-w-0 flex-1 overflow-hidden rounded-chip;
+  background: var(--scrim-control);
+}
+
+.card-progress-fill,
+.continue-progress-fill {
+  @apply block h-full;
+  background: var(--color-accent);
+}
+
+.card-resume {
+  @apply shrink-0 rounded-chip px-2 py-1 text-meta font-semibold text-fg no-underline;
+  background: var(--scrim-control);
+}
+
+.card-resume:hover {
+  text-decoration: underline;
+}
+
+.card-body {
+  @apply flex flex-col;
+  gap: 4px;
+  padding: 10px 12px 12px;
+}
+
+.card-title {
+  @apply text-body leading-[1.35] text-fg no-underline;
+}
+
+.card-title:hover {
+  @apply text-link;
+}
+
+/* The translated title owns the two-line clamp; the original title sits under it as its own
+   truncated line instead of wrapping mid-separator. */
+.card-primary {
+  @apply line-clamp-2;
+  font-weight: 600;
+}
+
+.card-secondary {
+  @apply block truncate text-meta text-muted;
+}
+
+.card-uploader {
+  @apply truncate text-meta text-muted;
+}
+
+.card-torrent {
+  @apply inline-flex items-center;
+  color: var(--color-torrent);
+}
+
+.card-meta {
+  @apply flex flex-wrap items-center gap-x-2 gap-y-1 text-meta text-muted;
+}
+
+/* The site marks a favorited row by outlining its posted date in the folder's colour. A full
+   outline made the timestamp read as an input field, so the folder colour is a bar instead. */
+.card-posted.is-favorite {
+  padding-left: 6px;
+  box-shadow: inset 2px 0 0 var(--fav-color, var(--color-accent));
+  color: var(--color-fg);
+}
+
+/* ----------------------------------------------------------------- thumbs */
+
+.thumb-grid {
+  --scale: 1;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, var(--thumb-size, 200px));
+  justify-content: center;
+  gap: var(--gap, 12px);
+  padding: 14px 0 8px;
+}
+
+.thumb-cell {
+  @apply flex flex-col;
+  gap: 4px;
+}
+
+.thumb {
+  @apply relative block overflow-hidden bg-canvas bg-no-repeat shadow-[inset_0_0_0_1px_rgb(255_255_255/0.05)];
+  background-position-y: 0;
+}
+
+.thumb.is-loaded {
+  background-size: calc(var(--sprite-w) * var(--sprite-count) * var(--scale)) auto;
+  background-position-x: calc(var(--sprite-x) * var(--scale));
+}
+
+.thumb.is-missing {
+  background-color: var(--color-panel);
+}
+
+.thumb:hover {
+  box-shadow: inset 0 0 0 2px var(--color-accent);
+}
+
+.thumb-page {
+  @apply text-center text-micro leading-[1.3] text-muted;
+}

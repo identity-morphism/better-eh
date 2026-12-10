@@ -1,0 +1,51 @@
+/* The favourite-folder menu, shared by gallery and list cards. */
+/* ------------------------------------------------------------ favorite menu */
+
+.fav-menu {
+  @apply w-[280px] p-2;
+}
+
+.fav-head {
+  @apply mb-1.5 px-1;
+}
+
+.fav-note {
+  @apply mb-1.5 w-full resize-y;
+  min-height: 48px;
+}
+
+.fav-grid {
+  @apply grid grid-cols-2 gap-1;
+}
+
+.fav-item {
+  @apply gap-2 text-fg;
+}
+
+.fav-remove {
+  @apply mt-2 w-full text-danger-text;
+}
+
+.fav-dot {
+  @apply size-2 shrink-0 rounded-full;
+  /* Fallback for a dot built without an inline folder colour. */
+  background: var(--color-danger);
+}
+
+/* The folder the gallery already sits in: the picker says which choice is a no-op. */
+.fav-item.is-current {
+  @apply bg-panel-hover text-fg;
+  box-shadow: inset 2px 0 0 var(--color-accent);
+}
+
+.fav-check {
+  @apply ml-auto shrink-0 text-accent-text;
+}
+
+.fav-status {
+  @apply px-0.5 py-1.5 text-control leading-relaxed text-muted;
+}
+
+.fav-link {
+  @apply mt-2 block text-meta;
+}

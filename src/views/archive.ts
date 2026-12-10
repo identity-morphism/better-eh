@@ -1,5 +1,6 @@
 import type { StartArchiveDownload } from "../data/archive";
 import { startArchiveDownload } from "../data/archive";
+import { archiveOptionAvailable } from "../parse/archive";
 import type { ArchiveCost, ArchiveOption, ArchivePage } from "../parse/archive";
 import { nativeUrl } from "../routes/identity";
 import { appendChildren, buttonEl, el } from "../ui/dom";
@@ -11,7 +12,7 @@ import { nativePageAction, statePanel } from "../ui/state-panel";
 import type { ViewContext } from "./context";
 
 export interface ArchiveViewDeps {
-  /** Download POST; tests inject a fake, production posts through `src/net/http.ts`. */
+  /** Download POST; tests inject a fake, production posts through `src/transport/http.ts`. */
   startDownload?: StartArchiveDownload;
   /** Follow the prepared URL; tests record it instead of leaving the document. */
   openDownload?: (href: string) => void;
@@ -40,7 +41,7 @@ function costText(cost: ArchiveCost): string {
 
 /** Why an option cannot be submitted from the app, or null when it can. */
 function unavailableNote(option: ArchiveOption): string | null {
-  if (option.available) {
+  if (archiveOptionAvailable(option)) {
     return null;
   }
   switch (option.cost.kind) {
@@ -81,19 +82,20 @@ function optionCard(
   startDownload: StartArchiveDownload,
   openDownload: (href: string) => void,
 ): HTMLElement {
+  const available = archiveOptionAvailable(option);
   const note = unavailableNote(option);
   const status = el("p", { class: "archive-option-status", role: "status", "aria-live": "polite" });
   const button: HTMLButtonElement = buttonEl({
     class: "btn btn-primary archive-download",
-    disabled: option.available ? null : "disabled",
+    disabled: available ? null : "disabled",
     text: `Download ${option.kind === "original" ? "original" : "resampled"} archive`,
   });
-  controls.push({ button, available: option.available });
+  controls.push({ button, available });
 
   button.addEventListener(
     "click",
     () => {
-      if (!option.available) {
+      if (!available) {
         return;
       }
       void pending.run({
@@ -207,17 +209,19 @@ export function renderArchive(
     ),
   );
 
+  const native = nativePageAction(nativeUrl(data.url));
+
   const empty =
     options.length === 0
       ? statePanel({
           title: "No archive options",
           text: "The site did not offer an archive for this gallery.",
+          actions: [native],
         })
       : null;
 
-  const native = nativePageAction(nativeUrl(data.url));
   pageScaffold(host, {
-    title: data.title === "" ? "Archive Download" : data.title,
+    title: ctx.heading ?? (data.title === "" ? "Archive Download" : data.title),
     summary: [el("span", { class: "badge", text: "Archive Download" })],
     signal: ctx.signal,
   });

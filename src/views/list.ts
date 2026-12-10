@@ -3,17 +3,18 @@ import type { DateRange } from "../data/list-date";
 import { isDateRangeActive } from "../data/list-date";
 import { isListPanelOpen, saveListFilters, setListPanelOpen } from "../data/list-filters";
 import { seekHref } from "../data/list-seek";
-import type { SearchQuery } from "../parse/query";
+import type { BooleanFilterKey, SearchQuery } from "../parse/query";
 import {
   buildSearchUrl,
   CATEGORIES,
   emptyAdvancedFilters,
   emptySearchQuery,
+  setFilterField,
   singleCategoryName,
   tagTokenFromHref,
 } from "../parse/query";
-import type { ListScope } from "../router";
 import { ALL_CATEGORY_BITS } from "../routes/identity";
+import type { ListScope } from "../routes/types";
 import {
   getSearchDraft,
   isDocumentReload,
@@ -24,7 +25,7 @@ import {
 import { FRONT_PATH } from "../site";
 import type { ListItem, ListPageData } from "../types";
 import { createCardGrid } from "../ui/card-grid";
-import { buttonEl, el, icon } from "../ui/dom";
+import { buttonEl, el, icon, whenAborted } from "../ui/dom";
 import { createSelect } from "../ui/form-controls";
 import { listHeader } from "../ui/list-header";
 import type { PageSource } from "../ui/page-cursor";
@@ -137,6 +138,59 @@ interface ListFilter {
   relaxed?: boolean;
 }
 
+/**
+ * The boolean advanced filters: panel checkbox wording and collapsed-summary wording per key. The
+ * key set is the descriptor table's boolean slice (`BooleanFilterKey`), so a boolean filter cannot
+ * exist in the panel without existing in the query shape.
+ */
+interface BooleanFilterRow {
+  key: BooleanFilterKey;
+  checkbox: string;
+  summary: string;
+  relaxed?: boolean;
+}
+
+const BOOLEAN_FILTERS: readonly BooleanFilterRow[] = [
+  { key: "expunged", checkbox: "Include expunged", summary: "Expunged included" },
+  { key: "torrent", checkbox: "Require torrent", summary: "Torrent required" },
+  {
+    key: "disableLanguage",
+    checkbox: "Disable language filter",
+    summary: "Language filter off",
+    relaxed: true,
+  },
+  {
+    key: "disableUploader",
+    checkbox: "Disable uploader filter",
+    summary: "Uploader filter off",
+    relaxed: true,
+  },
+  {
+    key: "disableTags",
+    checkbox: "Disable tag filter",
+    summary: "Tag filter off",
+    relaxed: true,
+  },
+  { key: "searchName", checkbox: "Search gallery name", summary: "Gallery name search" },
+  { key: "searchTags", checkbox: "Search gallery tags", summary: "Gallery tag search" },
+  {
+    key: "searchDescription",
+    checkbox: "Search gallery description",
+    summary: "Description search",
+  },
+  {
+    key: "searchTorrentFilenames",
+    checkbox: "Search torrent filenames",
+    summary: "Torrent filename search",
+  },
+  { key: "searchLowPowerTags", checkbox: "Search low-power tags", summary: "Low-power tag search" },
+  {
+    key: "searchDownvotedTags",
+    checkbox: "Search downvoted tags",
+    summary: "Downvoted tag search",
+  },
+];
+
 /** The advanced filters, in the order the collapsed summary names them. */
 const LIST_FILTERS: readonly ListFilter[] = [
   {
@@ -167,17 +221,11 @@ const LIST_FILTERS: readonly ListFilter[] = [
           : `Posted until ${until}`;
     },
   },
-  { active: (query) => query.expunged, label: () => "Expunged included" },
-  { active: (query) => query.torrent, label: () => "Torrent required" },
-  { active: (query) => query.disableLanguage, label: () => "Language filter off", relaxed: true },
-  { active: (query) => query.disableUploader, label: () => "Uploader filter off", relaxed: true },
-  { active: (query) => query.disableTags, label: () => "Tag filter off", relaxed: true },
-  { active: (query) => query.searchName, label: () => "Gallery name search" },
-  { active: (query) => query.searchTags, label: () => "Gallery tag search" },
-  { active: (query) => query.searchDescription, label: () => "Description search" },
-  { active: (query) => query.searchTorrentFilenames, label: () => "Torrent filename search" },
-  { active: (query) => query.searchLowPowerTags, label: () => "Low-power tag search" },
-  { active: (query) => query.searchDownvotedTags, label: () => "Downvoted tag search" },
+  ...BOOLEAN_FILTERS.map((filter) => ({
+    active: (query: SearchQuery) => query[filter.key],
+    label: () => filter.summary,
+    relaxed: filter.relaxed,
+  })),
 ];
 
 /** The filters a query currently carries, with the labels the collapsed panel shows. */
@@ -254,38 +302,39 @@ function advancedPanel(query: SearchQuery, ctx: ViewContext): HTMLElement {
     };
   };
 
-  const expunged = checkbox("Include expunged", query.expunged);
-  const torrent = checkbox("Require torrent", query.torrent);
-  const disableLanguage = checkbox("Disable language filter", query.disableLanguage);
-  const disableUploader = checkbox("Disable uploader filter", query.disableUploader);
-  const disableTags = checkbox("Disable tag filter", query.disableTags);
-  const searchName = checkbox("Search gallery name", query.searchName);
-  const searchTags = checkbox("Search gallery tags", query.searchTags);
-  const searchDescription = checkbox("Search gallery description", query.searchDescription);
-  const searchTorrentFilenames = checkbox("Search torrent filenames", query.searchTorrentFilenames);
-  const searchLowPowerTags = checkbox("Search low-power tags", query.searchLowPowerTags);
-  const searchDownvotedTags = checkbox("Search downvoted tags", query.searchDownvotedTags);
+  const boolInputs = new Map<BooleanFilterKey, HTMLInputElement>();
+  const boolRows: HTMLElement[] = [];
+  {
+    const wrappers = BOOLEAN_FILTERS.map((filter) => {
+      const control = checkbox(filter.checkbox, query[filter.key]);
+      boolInputs.set(filter.key, control.input);
+      return control.wrapper;
+    });
+    // The panel lays the checks out in rows of 2, then 3, 3 and 3; any further filters
+    // continue in rows of 3 rather than falling off the panel.
+    let offset = 0;
+    for (const rowSize of [2, 3, 3, 3]) {
+      boolRows.push(el("div", { class: "check-row" }, ...wrappers.slice(offset, offset + rowSize)));
+      offset += rowSize;
+    }
+    while (offset < wrappers.length) {
+      boolRows.push(el("div", { class: "check-row" }, ...wrappers.slice(offset, offset + 3)));
+      offset += 3;
+    }
+  }
 
   const apply = (): void => {
-    const next = {
+    const next: SearchQuery = {
       ...query,
       rating: Number.parseInt(rating.read(), 10) || 0,
       pageFrom: pageFrom.value,
       pageTo: pageTo.value,
       since: sinceDate.value,
       until: untilDate.value,
-      expunged: expunged.input.checked,
-      torrent: torrent.input.checked,
-      disableLanguage: disableLanguage.input.checked,
-      disableUploader: disableUploader.input.checked,
-      disableTags: disableTags.input.checked,
-      searchName: searchName.input.checked,
-      searchTags: searchTags.input.checked,
-      searchDescription: searchDescription.input.checked,
-      searchTorrentFilenames: searchTorrentFilenames.input.checked,
-      searchLowPowerTags: searchLowPowerTags.input.checked,
-      searchDownvotedTags: searchDownvotedTags.input.checked,
     };
+    for (const filter of BOOLEAN_FILTERS) {
+      setFilterField(next, filter.key, boolInputs.get(filter.key)?.checked ?? false);
+    }
     saveListFilters(next);
     ctx.navigate(buildSearchUrl(next));
   };
@@ -319,28 +368,7 @@ function advancedPanel(query: SearchQuery, ctx: ViewContext): HTMLElement {
     ),
     el("label", { class: "field" }, el("span", { text: "Posted since" }), sinceDate),
     el("label", { class: "field" }, el("span", { text: "Posted until" }), untilDate),
-    el("div", { class: "check-row" }, expunged.wrapper, torrent.wrapper),
-    el(
-      "div",
-      { class: "check-row" },
-      disableLanguage.wrapper,
-      disableUploader.wrapper,
-      disableTags.wrapper,
-    ),
-    el(
-      "div",
-      { class: "check-row" },
-      searchName.wrapper,
-      searchTags.wrapper,
-      searchDescription.wrapper,
-    ),
-    el(
-      "div",
-      { class: "check-row" },
-      searchTorrentFilenames.wrapper,
-      searchLowPowerTags.wrapper,
-      searchDownvotedTags.wrapper,
-    ),
+    ...boolRows,
     el(
       "div",
       { class: "filters-actions" },
@@ -423,8 +451,6 @@ export function renderList(
   scope: ListScope = "search",
   deps: ListViewDeps = {},
 ): void {
-  host.replaceChildren();
-
   // A native `/tag/...` landing has no `f_search` text. Fold that tag into the query so the
   // field, the filter chips, and every rebuilt URL agree about what is being searched. The parsed
   // page's URL is the base: the view never re-reads the ambient browser address.
@@ -453,7 +479,7 @@ export function renderList(
     updateDraftNote(note, applied, state.text);
     quickTags?.refresh(state.text);
   });
-  ctx.signal.addEventListener("abort", unsubscribe, { once: true });
+  whenAborted(ctx.signal, unsubscribe);
 
   const active = activeFilters(urlQuery);
   const narrow = active.filter((filter) => !filter.relaxed).length;
@@ -582,8 +608,10 @@ export function renderList(
             })
           : null,
       load: (url, signal) => {
+        // The route table always supplies a feed for these kinds; an absent one ends the feed
+        // with no append instead of failing the sentinel.
         if (pageSource === undefined) {
-          return Promise.reject(new Error("No next-page source for this list route."));
+          return Promise.resolve({ items: [], next: null });
         }
         return pageSource(url, signal);
       },

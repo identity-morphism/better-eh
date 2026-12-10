@@ -13,60 +13,22 @@ export type TagSign = "" | "~" | "-";
 /** Signs in menu order: included first, then excluded, then optional. */
 export const TAG_SIGNS: readonly TagSign[] = Object.freeze(["", "-", "~"]);
 
-/**
- * How one sign reads on every search surface: the chip's glyph and class, the word in its
- * accessible name, and the action-menu label that switches a term to it.
- *
- * The chip row and the gallery tag menu present the same three choices, so the wording lives here
- * once instead of drifting between the two call sites.
- */
-export interface SignPresentation {
-  readonly glyph: string;
-  /** One-word accessible state ("included"). */
-  readonly state: string;
-  readonly chipClass: string;
-  readonly action: string;
-  /** Phrase that completes "… — …" in a tooltip and accessible name. */
-  readonly searchState: string;
-}
-
-export const SIGN_PRESENTATION: Readonly<Record<TagSign, SignPresentation>> = Object.freeze({
-  "": {
-    glyph: "+",
-    state: "included",
-    chipClass: "term-chip",
-    action: "Include in search",
-    searchState: "in the search",
-  },
-  "-": {
-    glyph: "−",
-    state: "excluded",
-    chipClass: "term-chip is-excluded",
-    action: "Exclude from search",
-    searchState: "excluded from the search",
-  },
-  "~": {
-    glyph: "~",
-    state: "optional",
-    chipClass: "term-chip is-or",
-    action: "Make optional (OR)",
-    searchState: "optional (OR) in the search",
-  },
-});
-
-/** The phrase that says how a term is applied, e.g. "in the search". */
-export function termState(term: SearchTerm): string {
-  return SIGN_PRESENTATION[term.sign].searchState;
-}
-
-/** The same phrase sentence-cased for the start of a tooltip. */
-export function termStateLabel(term: SearchTerm): string {
-  const state = termState(term);
-  return `${state.charAt(0).toUpperCase()}${state.slice(1)}`;
-}
+export type NamespaceId =
+  | "artist"
+  | "character"
+  | "cosplayer"
+  | "female"
+  | "group"
+  | "language"
+  | "location"
+  | "male"
+  | "mixed"
+  | "other"
+  | "parody"
+  | "reclass";
 
 export interface TagNamespace {
-  readonly id: string;
+  readonly id: NamespaceId;
   readonly label: string;
   /** Short namespace accepted by the site (`f:` for `female:`). */
   readonly alias: string;
@@ -104,6 +66,23 @@ export function tagNamespace(name: string): TagNamespace | null {
   return NAMESPACE_BY_NAME.get(name.trim().toLowerCase()) ?? null;
 }
 
+/** Canonical namespace id for any spelling: alias-resolved when known, else folded raw text. */
+export function canonicalNamespaceId(name: string): string {
+  return tagNamespace(name)?.id ?? name.trim().toLowerCase();
+}
+
+/**
+ * A namespace label as a sum: the known namespace it names, or the raw label when it names none.
+ * This is the `TagNamespaceRef` shape `types.ts` gives `TagGroup.ns`; the result type is written
+ * out here so the model stays free of a `types` import.
+ */
+export function tagNamespaceRef(
+  name: string,
+): { kind: "known"; id: NamespaceId } | { kind: "raw"; raw: string } {
+  const namespace = tagNamespace(name);
+  return namespace === null ? { kind: "raw", raw: name } : { kind: "known", id: namespace.id };
+}
+
 /** Anything outside printable ASCII needs NFKD plus mark stripping; ASCII folds by lowercasing. */
 const NON_ASCII = /[^\x20-\x7E]/u;
 
@@ -137,11 +116,30 @@ export function normaliseTagKey(key: string): string {
 
 /**
  * Identity of a tag across namespace aliases, quoting, case, underscores, whitespace and accents.
- * `tagId` in `db.ts` remains the raw-key storage key for saved usage and completions.
+ * `tagId` below remains the raw-key storage key for saved usage and completions.
  */
 export function tagIdentity(ns: string | TagNamespace, key: string): string {
-  const id = typeof ns === "string" ? (tagNamespace(ns)?.id ?? ns.trim().toLowerCase()) : ns.id;
+  const id = typeof ns === "string" ? canonicalNamespaceId(ns) : ns.id;
   return `${id}\u0000${normaliseTagKey(key)}`;
+}
+
+/**
+ * Storage identity for a tag: namespace and key canonicalised the same way `completionId` does
+ * (alias-resolved namespace id, cleaned key), so a record written through any spelling resolves
+ * against the index entry it names. Use `tagIdentity` for folded matching.
+ */
+export function tagId(ns: string, key: string): string {
+  const id = canonicalNamespaceId(ns);
+  return `${id}\u0000${cleanTagKey(key)}`;
+}
+
+/**
+ * Identity for a key already in folded form (`entry.folded`), skipping the re-normalisation
+ * `tagIdentity` would repeat on every keystroke.
+ */
+export function tagIdentityFromFolded(ns: string | TagNamespace, folded: string): string {
+  const id = typeof ns === "string" ? canonicalNamespaceId(ns) : ns.id;
+  return `${id}\u0000${folded}`;
 }
 
 export interface SearchTerm {
@@ -192,6 +190,75 @@ function blankTerm(position: number): SearchTerm {
     quoted: false,
     exact: false,
   };
+}
+
+/**
+ * Phrases that end at the caret, longest first. The active term is always last. Merging stops at a
+ * namespace or sign on any word other than the first; a quoted or namespace-qualified active term
+ * is self-contained.
+ */
+export function caretPhrases(
+  text: string,
+  terms: readonly SearchTerm[],
+  active: SearchTerm,
+): SearchTerm[] {
+  const result: SearchTerm[] = [];
+  const activeIndex = terms.findIndex(
+    (term) => term.start === active.start && term.end === active.end,
+  );
+  const mergeable =
+    activeIndex > 0 && active.value !== "" && active.ns === null && !active.quoted && !active.exact;
+
+  if (mergeable) {
+    for (let start = 0; start < activeIndex; start++) {
+      const first = terms[start];
+      if (!first || first.quoted || first.exact) {
+        continue;
+      }
+      if (first.ns === null && first.value === "") {
+        continue;
+      }
+
+      let valid = true;
+      for (let position = start + 1; position < activeIndex; position++) {
+        const part = terms[position];
+        if (!part) {
+          valid = false;
+          break;
+        }
+        if (part.ns !== null || part.sign !== "" || part.quoted || part.exact) {
+          valid = false;
+          break;
+        }
+      }
+      if (!valid) {
+        continue;
+      }
+
+      const value = terms
+        .slice(start, activeIndex + 1)
+        .map((part) => part.value)
+        .filter((part) => part !== "")
+        .join(" ");
+      if (value === "") {
+        continue;
+      }
+
+      const ns = first.ns;
+      result.push({
+        ...blankTerm(first.start),
+        end: active.end,
+        raw: text.slice(first.start, active.end),
+        sign: active.sign || first.sign,
+        nsRaw: ns === null ? null : ns.id,
+        ns,
+        value,
+      });
+    }
+  }
+
+  result.push(active);
+  return result;
 }
 
 function isSpace(char: string | undefined): boolean {
@@ -322,19 +389,16 @@ export function replaceTerm(
   keepOpen = false,
 ): TextEdit {
   const empty = term.start === term.end;
-  let insert = replacement;
+  const after = text.slice(term.end);
+  // One trailing-space rule for both shapes: a closed term at the end, or before a
+  // non-space character, earns the space that lets the next term be typed immediately.
+  const suffix = !keepOpen && (after === "" || !isSpace(after[0])) ? " " : "";
+  let insert = `${replacement}${suffix}`;
 
   if (empty) {
     const before = text.slice(0, term.start);
-    const after = text.slice(term.end);
     if (before !== "" && !isSpace(before[before.length - 1])) {
       insert = ` ${insert}`;
-    }
-    if (!keepOpen && after !== "" && !isSpace(after[0])) {
-      insert = `${insert} `;
-    }
-    if (!keepOpen && after === "") {
-      insert = `${insert} `;
     }
     const next = `${before}${insert}${after}`;
     return {
@@ -344,13 +408,6 @@ export function replaceTerm(
       to: term.end,
       insert,
     };
-  }
-
-  const after = text.slice(term.end);
-  if (!keepOpen && after === "") {
-    insert = `${insert} `;
-  } else if (!keepOpen && !isSpace(after[0])) {
-    insert = `${insert} `;
   }
 
   const next = `${text.slice(0, term.start)}${insert}${after}`;
@@ -442,16 +499,6 @@ function expressionTerms(expression: string): SearchTerm[] {
   return parseSearchTerms(expression).filter((term) => term.value !== "");
 }
 
-/** Whether every term of `expression` already appears in `text`. */
-export function containsExpression(text: string, expression: string): boolean {
-  const wanted = expressionTerms(expression);
-  if (wanted.length === 0) {
-    return false;
-  }
-  const present = new Set(parseSearchTerms(text).map(termIdentity));
-  return wanted.every((term) => present.has(termIdentity(term)));
-}
-
 /**
  * Add a whole quick-tag expression to a search, or remove it when all of its terms are present.
  *
@@ -464,7 +511,8 @@ export function toggleExpressionInSearch(text: string, expression: string): stri
   if (terms.length === 0) {
     return text;
   }
-  if (containsExpression(text, expression)) {
+  const presentAtEntry = new Set(parseSearchTerms(text).map(termIdentity));
+  if (terms.every((term) => presentAtEntry.has(termIdentity(term)))) {
     let next = text;
     for (const term of terms) {
       const key = termIdentity(term);
@@ -475,8 +523,7 @@ export function toggleExpressionInSearch(text: string, expression: string): stri
     }
     return next;
   }
-  const present = new Set(parseSearchTerms(text).map(termIdentity));
-  const missing = terms.filter((term) => !present.has(termIdentity(term)));
+  const missing = terms.filter((term) => !presentAtEntry.has(termIdentity(term)));
   const suffix = missing.map((term) => term.raw).join(" ");
   const trimmed = text.trim();
   return trimmed === "" ? suffix : `${trimmed} ${suffix}`;

@@ -14,7 +14,7 @@ const VIEW_CLASSES = [
 ] as const;
 
 type ViewClass = (typeof VIEW_CLASSES)[number];
-type ViewModeState = Parameters<typeof applyViewMode>[0];
+type ViewModeState = Parameters<typeof applyViewMode>[1];
 
 function viewMode(overrides: Partial<ViewModeState> = {}): ViewModeState {
   return {
@@ -52,24 +52,27 @@ describe("view mode", () => {
     ];
 
     for (const [mode, classes] of cases) {
-      applyViewMode(mode);
+      applyViewMode(document.body, mode);
       expectClasses(classes);
     }
 
-    applyViewMode(viewMode({ viewer: false, readerMode: "spread", readingDirection: "rtl" }));
+    applyViewMode(
+      document.body,
+      viewMode({ viewer: false, readerMode: "spread", readingDirection: "rtl" }),
+    );
     expectClasses([]);
   });
 
   test("keeps the cursor class independent of the layout switch, and reset spares body classes", () => {
     document.body.classList.add("is-loading");
-    applyViewMode(viewMode());
-    setCursorHidden(true);
+    applyViewMode(document.body, viewMode());
+    setCursorHidden(document.body, true);
     expectClasses(["eh-viewer", "fit-h", "no-cursor"]);
 
-    applyViewMode(viewMode({ fitHeight: false, cursorHidden: true }));
+    applyViewMode(document.body, viewMode({ fitHeight: false, cursorHidden: true }));
     expectClasses(["eh-viewer", "fit-w", "no-cursor"]);
 
-    resetViewMode();
+    resetViewMode(document.body);
     expectClasses([]);
     expect(document.body.classList.contains("is-loading")).toBe(true);
   });

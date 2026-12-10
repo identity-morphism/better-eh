@@ -3,30 +3,28 @@ import {
   copyKeymap,
   DEFAULT_KEYMAP,
   KEY_ACTIONS,
-  MAX_KEY_LENGTH,
   MAX_KEYS_PER_ACTION,
   MODIFIER_KEYS,
+  normalizeKey,
 } from "../keymap-schema";
-import type { KeyAction, KeyMap } from "../keymap-schema";
+import type { KeyAction } from "../keymap-schema";
 import { PROJECT_ISSUES_URL, PROJECT_URL } from "../project";
-import { DEFAULT_SETTINGS, getSettings, updateSettings } from "../settings";
+import { getSettings } from "../settings";
 import {
   applyScalar,
   BOOLEAN_FIELDS,
   clampNumber,
   NUMBER_FIELDS,
-  SCALAR_KEYS,
   SELECT_FIELDS,
-  validateScalar,
 } from "../settings-schema";
-import type { BooleanKey, NumberField, ScalarKey, SelectKey } from "../settings-schema";
 import type { UserSettings } from "../types";
+import { copyText } from "./clipboard";
 import { buttonEl, el } from "./dom";
 import { createCheckbox, createSelect } from "./form-controls";
-import type { CheckboxControl, SelectControl } from "./form-controls";
-import { createSettingsDraft } from "./settings-draft";
+import { announceInto } from "./live-region";
 import type { DraftBinding } from "./settings-draft";
 import { bindValue, labeledField, labeledRow } from "./settings-field";
+import { assignKey, cloneSettings, parseSettingsJson, serializeSettings } from "./settings-io";
 
 const KEY_LABELS: Record<string, string> = {
   " ": "Space",
@@ -58,49 +56,39 @@ interface SettingsPanelDeps {
   writeClipboard?: (text: string) => Promise<boolean>;
 }
 
+/**
+ * One panel control's binding, keyed by the settings field it edits: the key discriminant carries
+ * the field's value type, so reading and loading settings needs no cast at the use site (the draft
+ * engine itself stays untyped internally; runtime validation remains in `applyScalar`).
+ */
+type PanelBinding<K extends keyof UserSettings> = { readonly key: K } & DraftBinding<
+  UserSettings[K]
+>;
+type AnyPanelBinding = { [K in keyof UserSettings]: PanelBinding<K> }[keyof UserSettings];
+
+/**
+ * The panel, bound-only: it renders controls and reads or loads their values, while the settings
+ * view owns the one shared draft (dirty state, reset, rebase) and the store write.
+ */
 interface UserscriptSettingsPanel {
   element: HTMLElement;
   /** The panel's controls, composed by the view into the one shared settings draft. */
-  bindings: readonly DraftBinding[];
-  /** True when any control differs from the panel's own baseline. */
-  isDirty(): boolean;
-  /** Write the controls' values to the settings store. */
-  apply(): void;
-  /** Restore the values captured when the panel was rendered. */
-  reset(): void;
+  bindings: readonly AnyPanelBinding[];
+  /** The settings the controls currently describe, over the stored settings. */
+  readDraft(): UserSettings;
+  /** Write settings values into the controls; they become the number fields' sync point. */
+  loadDraft(settings: UserSettings): void;
 }
 
-type SettingsImportResult = { ok: true; settings: UserSettings } | { ok: false; error: string };
-
-function cloneSettings(settings: Readonly<UserSettings>): UserSettings {
-  return { ...settings, keymap: copyKeymap(settings.keymap) };
-}
-
-function assign<K extends keyof UserSettings>(
-  target: UserSettings,
-  key: K,
-  value: UserSettings[K],
-): void {
-  target[key] = value;
-}
-
-function keyLabel(key: string): string {
+export function keyLabel(key: string): string {
   return KEY_LABELS[key] ?? key;
 }
 
-function normalizeKey(value: string): string {
-  if (value === " ") {
-    return value;
-  }
-  return value.trim().toUpperCase();
-}
-
 function setStatus(node: HTMLElement, message: string, error = false): void {
-  node.textContent = message;
-  node.classList.remove("is-error");
-  if (error) {
-    node.classList.add("is-error");
-  }
+  announceInto(node, message, (value) => {
+    node.textContent = value;
+    node.classList.toggle("is-error", error && value !== "");
+  });
 }
 
 function downloadFile(filename: string, contents: string): void {
@@ -112,197 +100,16 @@ function downloadFile(filename: string, contents: string): void {
   URL.revokeObjectURL(url);
 }
 
-/** Async clipboard API first, then the selection fallback for managers without it. */
-async function writeToClipboard(text: string): Promise<boolean> {
-  if (typeof navigator !== "undefined" && "clipboard" in navigator) {
-    try {
-      await navigator.clipboard.writeText(text);
-      return true;
-    } catch {
-      // Fall through to the selection path.
-    }
-  }
-  if (typeof document.execCommand !== "function") {
-    return false;
-  }
-  const area = el("textarea", { class: VISUALLY_HIDDEN, readonly: "" });
-  area.value = text;
-  document.body.append(area);
-  area.select();
-  try {
-    return document.execCommand("copy");
-  } catch {
-    return false;
-  } finally {
-    area.remove();
-  }
-}
-
-/** Serialize values in the shape {@link parseSettingsJson} accepts. */
-export function serializeSettings(settings: Readonly<UserSettings>): string {
-  return JSON.stringify({ app: "better-eh", version: 1, values: settings }, null, 2);
-}
-
-type KeymapAssignment =
-  | { ok: true; keymap: KeyMap; movedFrom: KeyAction | null; duplicate: boolean }
-  | { ok: false; reason: "limit" | "conflict"; other: KeyAction | null };
-
-/**
- * Bind one key under the policy the capture and import paths share: a key belongs to at most one
- * action, and an action holds at most {@link MAX_KEYS_PER_ACTION} keys.
- *
- * Capture uses `"move"`, so a key bound elsewhere moves to the action being edited. Import uses
- * `"reject"`, so a conflicting file is reported instead of silently reshaping the keymap.
- */
-function assignKey(
-  keymap: KeyMap,
-  action: KeyAction,
-  key: string,
-  mode: "move" | "reject",
-): KeymapAssignment {
-  if (keymap[action].includes(key)) {
-    return { ok: true, keymap, movedFrom: null, duplicate: true };
-  }
-  const other = KEY_ACTIONS.find(
-    (candidate) => candidate.action !== action && keymap[candidate.action].includes(key),
-  )?.action;
-  if (mode === "reject" && other !== undefined) {
-    return { ok: false, reason: "conflict", other };
-  }
-  if (keymap[action].length >= MAX_KEYS_PER_ACTION) {
-    return { ok: false, reason: "limit", other: other ?? null };
-  }
-  const next = copyKeymap(keymap);
-  if (other !== undefined) {
-    next[other] = next[other].filter((value) => value !== key);
-  }
-  next[action] = [...next[action], key];
-  return { ok: true, keymap: next, movedFrom: other ?? null, duplicate: false };
-}
-
-function parseKeymap(value: Record<string, unknown>): KeyMap | string {
-  const modifierNames = new Set([...MODIFIER_KEYS].map((name) => name.toUpperCase()));
-  const seen = new Set<KeyAction>();
-  let imported = copyKeymap(DEFAULT_KEYMAP);
-  for (const { action } of KEY_ACTIONS) {
-    imported[action] = [];
-  }
-
-  for (const { action } of KEY_ACTIONS) {
-    const raw = value[action];
-    if (raw === undefined) {
-      continue;
-    }
-    if (!Array.isArray(raw)) {
-      return `The "${action}" bindings must be a list of keys.`;
-    }
-    seen.add(action);
-    for (const entry of raw as unknown[]) {
-      if (typeof entry !== "string") {
-        return `The "${action}" bindings must be a list of keys.`;
-      }
-      const key = normalizeKey(entry);
-      if (key === "" || key.length > MAX_KEY_LENGTH) {
-        return `The "${action}" bindings contain an invalid key.`;
-      }
-      // The runtime compares `KeyboardEvent.key` with Ctrl, Meta and Alt rejected; Shift is
-      // already part of that effective key. A combination would never match, so reject it.
-      if (key.includes("+") || modifierNames.has(key)) {
-        return `The "${action}" bindings contain a modifier combination; bind the effective key instead.`;
-      }
-      const result = assignKey(imported, action, key, "reject");
-      if (!result.ok) {
-        return result.reason === "limit"
-          ? `The "${action}" bindings allow at most ${MAX_KEYS_PER_ACTION} keys.`
-          : `The key "${key}" is bound to more than one action.`;
-      }
-      imported = result.keymap;
-    }
-  }
-
-  // An explicit assignment wins over the defaults (and cannot duplicate another explicit one).
-  const keymap = copyKeymap(DEFAULT_KEYMAP);
-  const explicitKeys = new Set<string>();
-  for (const action of seen) {
-    for (const key of imported[action]) {
-      explicitKeys.add(key);
-    }
-  }
-  for (const { action } of KEY_ACTIONS) {
-    keymap[action] = seen.has(action)
-      ? imported[action]
-      : keymap[action].filter((key) => !explicitKeys.has(key));
-  }
-  return keymap;
-}
-
-/**
- * Parse an exported settings file.
- *
- * Missing values fall back to the built-in defaults, so a file written by an older version still
- * imports. Invalid types are reported instead of being silently dropped.
- */
-export function parseSettingsJson(text: string): SettingsImportResult {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(text);
-  } catch {
-    return { ok: false, error: "That file is not valid JSON." };
-  }
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-    return { ok: false, error: "That file does not contain a settings object." };
-  }
-  const record = raw as Record<string, unknown>;
-  let values = record;
-  if ("values" in record) {
-    const nested = record.values;
-    if (typeof nested !== "object" || nested === null || Array.isArray(nested)) {
-      return { ok: false, error: `"values" must be a settings object.` };
-    }
-    values = nested as Record<string, unknown>;
-  }
-  const settings = cloneSettings(DEFAULT_SETTINGS);
-
-  for (const key of SCALAR_KEYS) {
-    const value = values[key];
-    if (value === undefined) {
-      continue;
-    }
-    const result = validateScalar(key, value);
-    if (!result.ok) {
-      return { ok: false, error: result.error };
-    }
-    assign(settings, key, result.value);
-  }
-
-  const keymapValue = values.keymap;
-  if (keymapValue !== undefined) {
-    if (typeof keymapValue !== "object" || keymapValue === null || Array.isArray(keymapValue)) {
-      return { ok: false, error: `"keymap" must be an object.` };
-    }
-    const keymap = parseKeymap(keymapValue as Record<string, unknown>);
-    if (typeof keymap === "string") {
-      return { ok: false, error: keymap };
-    }
-    settings.keymap = keymap;
-  }
-
-  return { ok: true, settings };
-}
-
 /**
  * Render the userscript's own settings.
  *
- * The panel returns its controls as draft bindings. The settings view composes them with the site
- * form's bindings into one draft, so Apply and Reset see both halves; the panel also keeps a draft
- * of its own so it can be used and tested in isolation. Controls only become persisted settings
- * when `apply` runs.
+ * The panel returns its controls as draft bindings plus read/load of the whole settings value. The
+ * settings view composes the bindings with the site form's into its one draft, so Apply and Reset
+ * see both halves, and performs the store write itself. Export reads the draft and import loads it;
+ * neither persists anything.
  */
 export function renderUserscriptSettings(deps: SettingsPanelDeps = {}): UserscriptSettingsPanel {
-  const bindings: DraftBinding[] = [];
-  const toggles = new Map<BooleanKey, CheckboxControl>();
-  const numbers = new Map<NumberField, HTMLInputElement>();
-  const selects = new Map<SelectKey, SelectControl>();
+  const bindings: AnyPanelBinding[] = [];
   let synced = cloneSettings(getSettings());
   let keymapDraft = copyKeymap(synced.keymap);
   let capturing: KeyAction | null = null;
@@ -321,7 +128,7 @@ export function renderUserscriptSettings(deps: SettingsPanelDeps = {}): Userscri
     "aria-live": "polite",
   });
 
-  const keymapBinding: DraftBinding<KeyMap> = {
+  const keymapBinding: PanelBinding<"keymap"> = {
     key: "keymap",
     read: () => copyKeymap(keymapDraft),
     write: (value) => {
@@ -340,11 +147,10 @@ export function renderUserscriptSettings(deps: SettingsPanelDeps = {}): Userscri
   function readDraft(): UserSettings {
     const draft = cloneSettings(getSettings());
     for (const binding of bindings) {
-      const value = binding.read();
       if (binding.key === "keymap") {
-        draft.keymap = copyKeymap(value as KeyMap);
+        draft.keymap = copyKeymap(binding.read());
       } else {
-        applyScalar(draft, binding.key as ScalarKey, value);
+        applyScalar(draft, binding.key, binding.read());
       }
     }
     return draft;
@@ -438,7 +244,10 @@ export function renderUserscriptSettings(deps: SettingsPanelDeps = {}): Userscri
       }
       event.preventDefault();
       event.stopPropagation();
-      addKey(action, normalizeKey(key));
+      const normalized = normalizeKey(key);
+      if (normalized !== null) {
+        addKey(action, normalized);
+      }
       stopCapture();
     });
     button.dataset.capture = action;
@@ -481,7 +290,6 @@ export function renderUserscriptSettings(deps: SettingsPanelDeps = {}): Userscri
     const items = BOOLEAN_FIELDS.map(({ key, label, hint }) => {
       const id = `settings-userscript-${key}`;
       const control = createCheckbox({ id, checked: synced[key] });
-      toggles.set(key, control);
       bindValue(bindings, key, control.readChecked, control.writeChecked);
       return labeledRow(label, control.element, hint);
     });
@@ -497,11 +305,10 @@ export function renderUserscriptSettings(deps: SettingsPanelDeps = {}): Userscri
         value: synced[field.key],
         options: field.options,
       });
-      selects.set(field.key, control);
       bindValue(bindings, field.key, control.read, control.write);
       return labeledField(field.label, control.element, field.hint);
     });
-    return el("div", { class: "settings-number-grid" }, ...items);
+    return el("div", { class: "settings-select-grid" }, ...items);
   }
 
   function renderNumberFields(): HTMLElement {
@@ -516,7 +323,6 @@ export function renderUserscriptSettings(deps: SettingsPanelDeps = {}): Userscri
         step: 1,
         inputmode: "numeric",
       });
-      numbers.set(field, input);
       bindValue(
         bindings,
         field.key,
@@ -540,17 +346,21 @@ export function renderUserscriptSettings(deps: SettingsPanelDeps = {}): Userscri
     return el("div", { class: "settings-number-grid" }, ...items);
   }
 
+  /** Write one settings field through its binding; the key carries the value type. */
+  function writeBinding<K extends keyof UserSettings>(
+    binding: PanelBinding<K>,
+    value: UserSettings[K],
+  ): void {
+    binding.write(value);
+  }
+
   function loadDraft(settings: UserSettings): void {
-    for (const [key, control] of toggles) {
-      control.writeChecked(settings[key]);
+    // The loaded values become the sync point number fields fall back to when emptied, so an
+    // import cannot resurrect pre-import values from a stale snapshot.
+    synced = cloneSettings(settings);
+    for (const binding of bindings) {
+      writeBinding(binding, settings[binding.key]);
     }
-    for (const [field, input] of numbers) {
-      input.value = String(settings[field.key]);
-    }
-    for (const [key, control] of selects) {
-      control.write(settings[key]);
-    }
-    keymapBinding.write(settings.keymap);
   }
 
   function exportSettings(): void {
@@ -573,7 +383,7 @@ export function renderUserscriptSettings(deps: SettingsPanelDeps = {}): Userscri
 
   async function copyDiagnostics(): Promise<void> {
     const report = diagnosticReport();
-    const copied = await (deps.writeClipboard ?? writeToClipboard)(report);
+    const copied = await (deps.writeClipboard ?? copyText)(report);
     if (copied) {
       setStatus(statusNode, "Diagnostics copied to the clipboard.");
       return;
@@ -718,21 +528,11 @@ export function renderUserscriptSettings(deps: SettingsPanelDeps = {}): Userscri
   );
 
   loadDraft(synced);
-  const engine = createSettingsDraft({ bindings, onChange: deps.onChange });
 
   return {
     element: section,
     bindings,
-    isDirty: () => engine.isDirty(),
-    apply: () => {
-      const draft = readDraft();
-      updateSettings(draft);
-      loadDraft(draft);
-      synced = cloneSettings(draft);
-      engine.rebase();
-    },
-    reset: () => {
-      engine.reset();
-    },
+    readDraft,
+    loadDraft,
   };
 }

@@ -9,7 +9,7 @@ jsdoc = true
 ignorePatterns = ["dist/", "src/tags/core-vocabulary.ts"]
 
 [lint]
-ignorePatterns = ["dist/"]
+ignorePatterns = ["dist/", "src/tags/core-vocabulary.ts"]
 maxWarnings = 0
 typeAware = true
 

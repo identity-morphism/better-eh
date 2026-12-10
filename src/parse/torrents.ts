@@ -1,6 +1,5 @@
-import { parsePageRange } from "./gallery";
-import { anchorHref, cleanText, parseNumber } from "./helpers";
-import { pagerData, pagerTable } from "./pager";
+import { anchorHref, parseNumber, tdCells, textOf } from "./helpers";
+import { pagerData, pagerTable, parsePageRange } from "./pager";
 import { galleryGid, safeUrl } from "./url";
 
 /** Status filter the site expresses through the `s` query parameter. */
@@ -13,13 +12,13 @@ export interface TorrentRow {
   /** Native torrent detail/download page the name links to. */
   torrentHref: string | null;
   galleryHref: string | null;
-  size: string;
-  seeds: number;
-  peers: number;
-  downloads: number;
+  size: string | null;
+  seeds: number | null;
+  peers: number | null;
+  downloads: number | null;
   uploader: string | null;
   uploaderHref: string | null;
-  added: string;
+  added: string | null;
 }
 
 /** Parsed torrent index page. */
@@ -30,13 +29,14 @@ export interface TorrentPage {
   status: TorrentStatus;
   /** Member id from the `u` filter, or null when the index is unfiltered by uploader. */
   uploaderFilter: string | null;
-  /** Keyword search from the `search` parameter. */
-  search: string;
+  /** Keyword search from the `search` parameter, or null when unfiltered. */
+  search: string | null;
   /** Column the index is sorted by (`o`), or null for the site's default newest-first order. */
   sort: string | null;
   summary: string | null;
   page: number;
-  pages: readonly number[];
+  /** Largest page the pager prints, or null when it prints none. */
+  total: number | null;
   nextHref: string | null;
   prevHref: string | null;
 }
@@ -60,7 +60,7 @@ function pageFromUrl(url: URL | null): number {
 
 function parseSummary(doc: Document): string | null {
   for (const node of doc.querySelectorAll("p.ip")) {
-    const text = cleanText(node.textContent);
+    const text = textOf(node);
     if (parsePageRange(text) === null) {
       continue;
     }
@@ -79,7 +79,7 @@ function parseRow(row: Element, base: string): TorrentRow | null {
   let downloadsCell: Element | undefined;
   let uploaderCell: Element | undefined;
   let index = 0;
-  for (const child of row.children) {
+  for (const child of tdCells(row)) {
     if (!child.classList.contains("itd")) {
       continue;
     }
@@ -130,7 +130,7 @@ function parseRow(row: Element, base: string): TorrentRow | null {
   }
 
   const nameAnchor = nameCell.querySelector("a");
-  const name = cleanText(nameAnchor?.textContent) || cleanText(nameCell.textContent);
+  const name = textOf(nameAnchor) || textOf(nameCell);
   if (!name) {
     return null;
   }
@@ -144,13 +144,13 @@ function parseRow(row: Element, base: string): TorrentRow | null {
     name,
     torrentHref: anchorHref(nameAnchor, base),
     galleryHref,
-    size: cleanText(sizeCell.textContent),
-    seeds: parseNumber(seedsCell.textContent) ?? 0,
-    peers: parseNumber(peersCell.textContent) ?? 0,
-    downloads: parseNumber(downloadsCell.textContent) ?? 0,
-    uploader: cleanText(uploaderLink?.textContent) || cleanText(uploaderCell.textContent) || null,
+    size: textOf(sizeCell) || null,
+    seeds: parseNumber(seedsCell.textContent),
+    peers: parseNumber(peersCell.textContent),
+    downloads: parseNumber(downloadsCell.textContent),
+    uploader: textOf(uploaderLink) || textOf(uploaderCell) || null,
     uploaderHref: anchorHref(uploaderLink, base),
-    added: cleanText(addedCell.textContent),
+    added: textOf(addedCell) || null,
   };
 }
 
@@ -183,11 +183,11 @@ export function parseTorrents(doc: Document, url: string): TorrentPage {
     rows,
     status: statusFromUrl(parsedUrl),
     uploaderFilter: uploader === "" ? null : uploader,
-    search: parsedUrl?.searchParams.get("search")?.trim() ?? "",
+    search: parsedUrl?.searchParams.get("search")?.trim() || null,
     sort: parsedUrl?.searchParams.get("o")?.trim() || null,
     summary,
     page: pageFromUrl(parsedUrl),
-    pages: paging.pages,
+    total: paging.total,
     prevHref: paging.prevHref,
     nextHref: paging.nextHref,
   };

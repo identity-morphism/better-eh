@@ -2,13 +2,9 @@ import { nativeUrl } from "../routes/identity";
 import { buttonEl, el, icon } from "./dom";
 import type { Child } from "./dom";
 
-interface StateAction {
-  label: string;
-  href?: string;
-  onClick?: () => void;
-  primary?: boolean;
-  native?: boolean;
-}
+export type StateAction =
+  | { label: string; href: string; primary?: boolean; native?: boolean }
+  | { label: string; onClick: () => void; primary?: boolean };
 
 interface StatePanelOptions {
   /** Heading; omitted for a one-line notice. */
@@ -24,7 +20,9 @@ interface StatePanelOptions {
 }
 
 /** The standard escape hatch appended to a dead-end panel. */
-export function nativePageAction(href: string = nativeUrl()): StateAction {
+export function nativePageAction(
+  href: string = nativeUrl(),
+): Extract<StateAction, { href: string }> {
   return { label: "Open native page", href, native: true };
 }
 
@@ -35,7 +33,7 @@ export function nativeEmptyPanel(text: string): HTMLElement {
 
 function actionNode(action: StateAction): HTMLElement {
   const classes = action.primary === true ? "btn btn-primary" : "btn";
-  if (action.href !== undefined) {
+  if ("href" in action) {
     return el(
       "a",
       {

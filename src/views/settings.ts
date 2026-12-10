@@ -1,21 +1,22 @@
-import { postForm } from "../net/http";
 import type { UconfigField, UconfigSection } from "../parse/uconfig";
 import { categorySwitchShown, categorySwitchValue, uconfigBody } from "../parse/uconfig";
 import { nativePath } from "../routes/identity";
+import { updateSettings } from "../settings";
 import { SITE_PATHS, siteUrl } from "../site";
+import { postForm } from "../transport/http";
 import type { Child } from "../ui/dom";
-import { buttonEl, el } from "../ui/dom";
-import { errorText } from "../ui/error-text";
+import { buttonEl, el, whenAborted } from "../ui/dom";
 import { createCheckbox, createChoice, createSelect } from "../ui/form-controls";
 import type { CheckedControl } from "../ui/form-controls";
-import { trackJumpRow } from "../ui/jump-row";
+import { trackSectionRow } from "../ui/jump-row";
 import { listHeader } from "../ui/list-header";
+import { createPendingAction } from "../ui/pending-action";
 import { createSettingsDraft } from "../ui/settings-draft";
 import type { DraftBinding } from "../ui/settings-draft";
 import { bindValue, labeledField, labeledRow } from "../ui/settings-field";
 import { renderUserscriptSettings, USERSCRIPT_SETTINGS_SECTION_ID } from "../ui/settings-panel";
+import { siteNav } from "../ui/site-nav";
 import { showToast } from "../ui/toast";
-import { siteNav } from "../ui/topbar";
 import type { ViewContext } from "./context";
 
 type Save = (body: URLSearchParams, signal?: AbortSignal) => Promise<void>;
@@ -23,7 +24,6 @@ type Save = (body: URLSearchParams, signal?: AbortSignal) => Promise<void>;
 /** The site's settings form: a form POST to `/uconfig.php` with the current session's cookie. */
 const saveSiteSettings: Save = async (body, signal) => {
   await postForm(siteUrl(SITE_PATHS.uconfig), body, {
-    tag: "uconfig-save",
     failure: "Saving settings failed",
     signal,
   });
@@ -61,13 +61,16 @@ function fieldId(sectionIndex: number, fieldIndex: number): string {
 }
 
 /** The label and hint the site's field metadata resolves to for one control. */
-function fieldText(field: UconfigField, sectionTitle: string): { label: string; hint: string } {
+function fieldText(
+  field: { name: string; prompt: string | null; label: string | null },
+  sectionTitle: string,
+): { label: string; hint: string } {
   const label = field.label ?? (sectionTitle !== "" ? sectionTitle : humanize(field.name));
-  return { label, hint: field.prompt !== "" && field.prompt !== label ? field.prompt : "" };
+  return { label, hint: field.prompt !== null && field.prompt !== label ? field.prompt : "" };
 }
 
 function radioGroup(
-  field: UconfigField,
+  field: Extract<UconfigField, { kind: "radio" }>,
   id: string,
   bindings: DraftBinding<string>[],
 ): HTMLElement {
@@ -105,13 +108,13 @@ function radioGroup(
   return el(
     "fieldset",
     { class: "settings-group" },
-    el("legend", { class: "settings-subhead", text: field.prompt || humanize(field.name) }),
+    el("legend", { class: "settings-subhead", text: field.prompt ?? humanize(field.name) }),
     el("div", { class: "settings-rows" }, ...options),
   );
 }
 
 function checkboxItem(
-  field: UconfigField,
+  field: Extract<UconfigField, { kind: "checkbox" }>,
   id: string,
   bindings: DraftBinding<string>[],
 ): HTMLElement {
@@ -127,15 +130,15 @@ function checkboxItem(
 }
 
 function checkboxGroup(
-  group: readonly { field: UconfigField; index: number }[],
+  group: readonly { field: Extract<UconfigField, { kind: "checkbox" }>; index: number }[],
   sectionIndex: number,
   bindings: DraftBinding<string>[],
 ): HTMLElement {
   const items = group.map(({ field, index }) =>
     checkboxItem(field, fieldId(sectionIndex, index), bindings),
   );
-  const prompt = group[0]?.field.prompt ?? "";
-  if (prompt === "") {
+  const prompt = group[0]?.field.prompt ?? null;
+  if (prompt === null) {
     return el("div", { class: "settings-rows" }, ...items);
   }
   return el(
@@ -147,7 +150,7 @@ function checkboxGroup(
 }
 
 function selectField(
-  field: UconfigField,
+  field: Extract<UconfigField, { kind: "select" }>,
   id: string,
   bindings: DraftBinding<string>[],
   sectionTitle: string,
@@ -170,7 +173,7 @@ function selectField(
 }
 
 function textField(
-  field: UconfigField,
+  field: Extract<UconfigField, { kind: "text" }>,
   id: string,
   bindings: DraftBinding<string>[],
   sectionTitle: string,
@@ -199,7 +202,7 @@ function textField(
 }
 
 function textareaField(
-  field: UconfigField,
+  field: Extract<UconfigField, { kind: "textarea" }>,
   id: string,
   bindings: DraftBinding<string>[],
   sectionTitle: string,
@@ -224,7 +227,10 @@ function textareaField(
   return labeledField(label, textarea, hint);
 }
 
-function hiddenField(field: UconfigField, bindings: DraftBinding<string>[]): HTMLInputElement {
+function hiddenField(
+  field: Extract<UconfigField, { kind: "hidden" }>,
+  bindings: DraftBinding<string>[],
+): HTMLInputElement {
   const input = el("input", { type: "hidden", name: field.name, value: field.value });
   bindValue(
     bindings,
@@ -270,7 +276,7 @@ function renderField(
  * binding, repaints the chip and lets the event notify the shared draft.
  */
 function categoryChips(
-  entries: readonly { field: UconfigField; index: number }[],
+  entries: readonly { field: Extract<UconfigField, { kind: "hidden" }>; index: number }[],
   sectionIndex: number,
   bindings: DraftBinding<string>[],
 ): HTMLElement {
@@ -289,7 +295,6 @@ function categoryChips(
     const paint = (): void => {
       const shown = categorySwitchShown(input.value);
       chip.setAttribute("aria-pressed", shown ? "true" : "false");
-      chip.classList.toggle("is-off", !shown);
     };
     const binding: DraftBinding<string> = {
       key: field.name,
@@ -324,9 +329,9 @@ function renderSection(
   bindings: DraftBinding<string>[],
 ): HTMLElement {
   const children: Child[] = [];
-  const categoryEntries = section.fields
-    .map((field, fieldIndex) => ({ field, index: fieldIndex }))
-    .filter(({ field }) => field.category !== null);
+  const categoryEntries = section.fields.flatMap((field, fieldIndex) =>
+    field.kind === "hidden" && field.category !== null ? [{ field, index: fieldIndex }] : [],
+  );
   const categoryIndexes = new Set(categoryEntries.map(({ index }) => index));
   if (categoryEntries.length > 0) {
     children.push(categoryChips(categoryEntries, sectionIndex, bindings));
@@ -349,7 +354,9 @@ function renderSection(
       continue;
     }
 
-    const group: { field: UconfigField; index: number }[] = [{ field, index }];
+    const group: { field: Extract<UconfigField, { kind: "checkbox" }>; index: number }[] = [
+      { field, index },
+    ];
     let next = index + 1;
     while (next < section.fields.length) {
       const candidate = section.fields[next];
@@ -360,7 +367,7 @@ function renderSection(
       next++;
     }
     children.push(
-      group.length === 1 && field.prompt === ""
+      group.length === 1 && field.prompt === null
         ? renderField(field, sectionIndex, index, bindings, section.title)
         : checkboxGroup(group, sectionIndex, bindings),
     );
@@ -389,8 +396,6 @@ export function renderSettings(
   ctx: ViewContext,
   deps?: SettingsDeps,
 ): void {
-  host.replaceChildren();
-
   const ids = sectionIds(sections);
   const uconfigBindings: DraftBinding<string>[] = [];
   const sectionNodes: HTMLElement[] = [];
@@ -450,7 +455,7 @@ export function renderSettings(
   host.append(
     siteNav(ctx.signal),
     listHeader({
-      title: "Settings",
+      title: ctx.heading ?? "Settings",
       summary: [
         el("a", {
           class: "settings-native",
@@ -464,7 +469,10 @@ export function renderSettings(
     el("div", { class: "settings-page" }, jump, ...sectionNodes, actions),
   );
 
-  markCurrent = trackJumpRow({ row: jump, links: jumpLinks, sections: sectionNodes }, ctx.signal);
+  markCurrent = trackSectionRow(
+    { row: jump, links: jumpLinks, sections: sectionNodes },
+    ctx.signal,
+  );
 
   const save: Save = deps?.save ?? saveSiteSettings;
   // One draft over both halves: the panel's bindings and the site's uconfig fields share a
@@ -474,7 +482,7 @@ export function renderSettings(
     onChange: () => syncDirty(),
   });
   const uconfigKeys = new Set(uconfigBindings.map((binding) => binding.key));
-  let saving = false;
+  const pending = createPendingAction();
   let dirty = false;
 
   const clearError = (): void => {
@@ -490,19 +498,15 @@ export function renderSettings(
   /** Reflect the shared draft in the sticky bar. */
   function syncDirty(): void {
     dirty = draft.isDirty();
-    apply.disabled = !dirty || saving;
-    reset.disabled = !dirty || saving;
+    apply.disabled = !dirty || pending.busy;
+    reset.disabled = !dirty || pending.busy;
     dirtyLabel.hidden = !dirty;
   }
 
   /** Site values this visit already saved; a later batch must not resend their page-load value. */
   const posted = new Map<string, string>();
 
-  const submit = async (): Promise<void> => {
-    if (saving) {
-      return;
-    }
-
+  const submitOnce = async (): Promise<void> => {
     // The diff decides whether there is anything to post; the button state is only a hint.
     const changed = draft.changed();
     const overrides = new Map<string, string>();
@@ -524,37 +528,42 @@ export function renderSettings(
       body.set(key, value);
     }
 
-    saving = true;
     clearError();
-    apply.disabled = true;
-    reset.disabled = true;
-    apply.textContent = "Saving…";
 
-    try {
-      if (overrides.size > 0) {
-        await save(uconfigBody(sections, body), ctx.signal);
-        if (ctx.signal.aborted) {
-          return;
-        }
-        for (const [key, value] of overrides) {
-          posted.set(key, value);
-        }
+    if (overrides.size > 0) {
+      await save(uconfigBody(sections, body), ctx.signal);
+      if (ctx.signal.aborted) {
+        return;
       }
-      if (settingsChanged) {
-        panel.apply();
+      for (const [key, value] of overrides) {
+        posted.set(key, value);
       }
       // Only what was posted becomes the baseline; anything typed during the request stays dirty.
-      draft.rebase(changed);
-      showToast("Settings saved");
-    } catch (cause) {
-      if (!ctx.signal.aborted) {
-        showError(errorText(cause, "Saving settings failed."));
-      }
-    } finally {
-      saving = false;
-      apply.textContent = "Apply";
-      syncDirty();
+      draft.rebase(new Map(overrides));
     }
+    if (settingsChanged) {
+      // The view owns the store write: persist the panel's draft, normalize its controls to the
+      // persisted values, then rebase the shared draft on what was actually saved.
+      const settings = panel.readDraft();
+      updateSettings(settings);
+      panel.loadDraft(settings);
+      draft.rebase(new Map(panel.bindings.map((binding) => [binding.key, binding.read()])));
+    }
+    showToast("Settings saved");
+  };
+
+  const submit = async (): Promise<void> => {
+    await pending.run({
+      run: submitOnce,
+      signal: ctx.signal,
+      setBusy: (busy) => {
+        apply.textContent = busy ? "Saving…" : "Apply";
+        syncDirty();
+      },
+      failure: "Saving settings failed.",
+      failed: (message) => showError(message),
+    });
+    syncDirty();
   };
 
   apply.addEventListener(
@@ -591,7 +600,7 @@ export function renderSettings(
     },
     { signal: ctx.signal },
   );
-  ctx.signal.addEventListener("abort", () => ctx.setLeaveGuard(null), { once: true });
+  whenAborted(ctx.signal, () => ctx.setLeaveGuard(null));
 
   syncDirty();
 }

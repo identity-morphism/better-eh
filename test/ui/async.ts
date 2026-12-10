@@ -44,3 +44,35 @@ export async function until(ready: () => boolean, turns = 500): Promise<void> {
   }
   throw new Error("the asynchronous flow never reached its observable state");
 }
+
+/** Dispatch a primary-button click the way the local helpers did: a plain Event with button props. */
+export function dispatchClick(
+  node: EventTarget,
+  init: { button?: number; altKey?: boolean; clientX?: number } = {},
+): void {
+  const event = new Event("click", { bubbles: true, cancelable: true });
+  Object.assign(event, {
+    button: 0,
+    metaKey: false,
+    ctrlKey: false,
+    shiftKey: false,
+    altKey: false,
+    ...init,
+  });
+  node.dispatchEvent(event);
+}
+
+/** Dispatch a keyboard event carrying `key` plus any modifier props. */
+export function dispatchKey(
+  node: EventTarget,
+  type: string,
+  key?: string,
+  init: { shiftKey?: boolean; ctrlKey?: boolean } = {},
+): void {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  if (key !== undefined) {
+    Object.defineProperty(event, "key", { value: key });
+  }
+  Object.assign(event, init);
+  node.dispatchEvent(event);
+}

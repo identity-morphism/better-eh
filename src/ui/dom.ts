@@ -2,7 +2,31 @@ export type Child = Node | string | number | null | undefined | false;
 
 type EventHandler = (event: Event) => void;
 
-type Props = Record<string, string | number | boolean | null | undefined | EventHandler>;
+interface Props {
+  onclick?(event: MouseEvent): void;
+  onpointerdown?(event: PointerEvent): void;
+  onpointerenter?(event: PointerEvent): void;
+  onpointermove?(event: PointerEvent): void;
+  onfocusin?(event: FocusEvent): void;
+  [key: string]:
+    | string
+    | number
+    | boolean
+    | null
+    | undefined
+    | EventHandler
+    | ((event: MouseEvent) => void)
+    | ((event: PointerEvent) => void)
+    | ((event: FocusEvent) => void);
+}
+
+const EXPLICIT_EVENT_NAMES: Readonly<Record<string, string>> = {
+  onclick: "click",
+  onpointerdown: "pointerdown",
+  onpointerenter: "pointerenter",
+  onpointermove: "pointermove",
+  onfocusin: "focusin",
+};
 
 /**
  * Create an element with attributes, events, and children.
@@ -28,8 +52,10 @@ export function el<K extends keyof HTMLElementTagNameMap>(
       node.textContent = String(value);
     } else if (key === "style") {
       node.style.cssText = String(value);
+    } else if (typeof value === "function" && key in EXPLICIT_EVENT_NAMES) {
+      node.addEventListener(EXPLICIT_EVENT_NAMES[key] as string, value as EventHandler);
     } else if (key.startsWith("on") && typeof value === "function") {
-      node.addEventListener(key.slice(2).toLowerCase(), value);
+      node.addEventListener(key.slice(2).toLowerCase(), value as EventHandler);
     } else {
       node.setAttribute(key, String(value));
     }
@@ -83,7 +109,7 @@ export function searchInput(props: Props = {}): HTMLInputElement {
  * The site's own tag composer (`new_tags`). The tag menu and the gallery tag pane both submit
  * through this field, so its name and hints must not drift.
  */
-export function tagInput(className: string): HTMLInputElement {
+function tagInput(className: string): HTMLInputElement {
   return textInput({
     class: className,
     name: "new_tags",
@@ -91,6 +117,45 @@ export function tagInput(className: string): HTMLInputElement {
     "aria-label": "New tags",
     maxlength: "200",
   });
+}
+
+/** Namespace badge class (`ns-<id>`), sanitised so an id can never break the class list. */
+export function nsClass(ns: string): string {
+  return `ns-${ns.replace(/[^a-z0-9_-]/giu, "")}`;
+}
+
+/** One tag composer form: the shared `new_tags` field, its submit button, and the submit wiring. */
+export interface TagComposer {
+  form: HTMLFormElement;
+  input: HTMLInputElement;
+  submit: HTMLButtonElement;
+}
+
+/**
+ * Build an add-tags form that calls `onSubmit` with the trimmed field value on submit. Empty
+ * submissions are ignored here, once, instead of at every composer.
+ */
+export function tagComposerForm(
+  inputClass: string,
+  formClass: string,
+  signal: AbortSignal,
+  onSubmit: (value: string, input: HTMLInputElement, submit: HTMLButtonElement) => void,
+): TagComposer {
+  const input = tagInput(inputClass);
+  const submit = buttonEl({ class: "btn btn-small", type: "submit", text: "Add tags" });
+  const form = el("form", { class: formClass }, input, submit);
+  form.addEventListener(
+    "submit",
+    (event) => {
+      event.preventDefault();
+      const value = input.value.trim();
+      if (value !== "") {
+        onSubmit(value, input, submit);
+      }
+    },
+    { signal },
+  );
+  return { form, input, submit };
 }
 
 const ICON_PATHS = {
@@ -134,6 +199,20 @@ export function icon(name: IconName, filled = false): SVGSVGElement {
   path.setAttribute("fill", filled ? "currentColor" : "none");
   svg.append(path);
   return svg;
+}
+
+/**
+ * Run `fn` when `signal` aborts — immediately, if it already has — exactly once.
+ *
+ * Registering a bare abort listener misses the already-aborted case, which teardown code then has
+ * to special-case at every site.
+ */
+export function whenAborted(signal: AbortSignal, fn: () => void): void {
+  if (signal.aborted) {
+    fn();
+    return;
+  }
+  signal.addEventListener("abort", fn, { once: true });
 }
 
 export function isEditableTarget(target: EventTarget | null): boolean {

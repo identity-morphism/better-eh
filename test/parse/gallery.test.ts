@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  formatPageRange,
   parseGalleryApiConfig,
   parseGalleryPage,
   parseGalleryThumbPage,
 } from "../../src/parse/gallery";
-import { loadFixture, parseDocument } from "../dom";
+import { formatPageRange } from "../../src/parse/pager";
+import { loadFixture, parseDocument } from "../parse-dom";
 
 const GALLERY_URL = "https://e-hentai.org/g/123456/abcdef1234/";
 
@@ -27,7 +27,7 @@ describe("parseGalleryPage thumbnails", () => {
 
     expect(page.thumbs).toHaveLength(1);
     expect(page.thumbs[0]?.sprite).toBe("https://img.example/sprite.webp");
-    expect(page.firstPageHref).toBe("https://e-hentai.org/s/abc/123456-1");
+    expect(page.thumbs[0]?.href).toBe("https://e-hentai.org/s/abc/123456-1");
   });
 });
 
@@ -59,7 +59,7 @@ describe("parseGalleryPage", () => {
     expect(data.parentHref).toBe("https://e-hentai.org/g/100/parentcafe/");
     expect(data.size).toBe("123 MB");
     expect(data.pageCount).toBe(60);
-    expect(data.category).toEqual({ name: "Manga", cls: "ct3" });
+    expect(data.category).toEqual({ bit: 4, name: "Manga", cls: "ct3", path: "/manga" });
   });
 
   test("parses uploader, rating and favorite count", () => {
@@ -67,8 +67,8 @@ describe("parseGalleryPage", () => {
       name: "alice",
       href: "https://e-hentai.org/uploader/alice",
     });
-    expect(data.rating).toBe(4.5);
-    expect(data.ratingCount).toBe(1234);
+    expect(data.ratingInfo.average).toBe(4.5);
+    expect(data.ratingInfo.votes).toBe(1234);
     expect(data.favCount).toBe(42);
   });
 
@@ -87,19 +87,21 @@ describe("parseGalleryPage", () => {
       label: 2,
       sprite: "/sprites/a.jpg",
       x: -200,
-      width: 200,
-      height: 150,
+      size: { width: 200, height: 150 },
       spriteCount: 2,
     });
     expect(data.thumbs[2]?.spriteCount).toBe(1);
-    expect(data.firstPageHref).toBe("https://e-hentai.org/s/spr0/123456-1");
+    expect(data.thumbs[0]?.href).toBe("https://e-hentai.org/s/spr0/123456-1");
   });
 
   test("parses the cover and paging summary", () => {
     expect(data.coverSrc).toBe("https://img.example/cover.jpg");
     expect(data.coverSize).toEqual({ width: 250, height: 176 });
-    expect(data.pageSummary).toBe("Showing 1 - 25 of 60");
+    expect(data.pageRange === null ? "" : formatPageRange(data.pageRange)).toBe(
+      "Showing 1 - 25 of 60",
+    );
     expect(data.pageRange).toEqual({ start: 1, end: 25, total: 60, suffix: "" });
+    expect(data.pageSummary).toBeNull();
     expect(data.prevHref).toBeNull();
     expect(data.nextHref).toBe("https://e-hentai.org/g/123456/abcdef1234/?p=1");
   });
@@ -144,7 +146,7 @@ describe("parseGalleryThumbPage", () => {
       const full = parseGalleryPage(fixture, GALLERY_URL);
 
       expect(parseGalleryThumbPage(fixture, GALLERY_URL)).toEqual({
-        items: full.thumbs,
+        items: [...full.thumbs],
         next: full.nextHref,
       });
     }
@@ -176,8 +178,7 @@ describe("parseGalleryThumbPage", () => {
         label: 1,
         sprite: "/sprites/a.jpg",
         x: 0,
-        width: 200,
-        height: 150,
+        size: { width: 200, height: 150 },
         spriteCount: 2,
       },
       {
@@ -185,8 +186,7 @@ describe("parseGalleryThumbPage", () => {
         label: 2,
         sprite: "/sprites/a.jpg",
         x: 150,
-        width: 200,
-        height: 150,
+        size: { width: 200, height: 150 },
         spriteCount: 2,
       },
     ]);
@@ -202,17 +202,34 @@ describe("inline script values", () => {
       <script>var apiuid = 42; var apikey = 'key';</script>
       <script>
         var gid = 123456;
-        var token = "tok";
+        var token = "abcdef1234";
       </script>
     `);
 
-    expect(parseGalleryApiConfig(parsed)).toEqual({
+    expect(parseGalleryApiConfig(parsed, GALLERY_URL)).toEqual({
       apiUrl: "https://api.example/api.php",
       apiUid: "42",
       apiKey: "key",
       gid: "123456",
-      token: "tok",
+      token: "abcdef1234",
     });
+  });
+
+  test("rejects credentials that name a different gallery than the page URL", () => {
+    const parsed = parseDocument(`
+      <script>
+        var api_url = "https://api.example/api.php";
+        var apiuid = 42;
+        var apikey = 'key';
+        var gid = 999999;
+        var token = "abcdef1234";
+      </script>
+      <h1 id="gn">A Gallery</h1>
+      <div id="gdt"><a href="/s/abc/123456-1"><div style="background-image:url(/sprites/a.jpg);width:200px;height:150px"></div></a></div>
+    `);
+
+    expect(parseGalleryApiConfig(parsed, GALLERY_URL)).toBeNull();
+    expect(parseGalleryPage(parsed, GALLERY_URL).apiConfig).toBeNull();
   });
 
   test("keeps the first occurrence of each value", () => {
@@ -221,8 +238,8 @@ describe("inline script values", () => {
         var api_url = "https://api.example/api.php";
         var apiuid = 1;
         var apikey = "first";
-        var gid = 111;
-        var token = "first-token";
+        var gid = 123456;
+        var token = "abcdef1234";
         var display_rating = 2.5;
       </script>
       <script>
@@ -244,9 +261,31 @@ describe("inline script values", () => {
       apiUrl: "https://api.example/api.php",
       apiUid: "1",
       apiKey: "first",
-      gid: "111",
-      token: "first-token",
+      gid: "123456",
+      token: "abcdef1234",
     });
     expect(page.ratingInfo.user).toBe(2.5);
+  });
+});
+
+describe("parseGalleryPage popup targets", () => {
+  test("keeps a popup target on the site and drops an off-site one", () => {
+    const page = (target: string) =>
+      parseGalleryPage(
+        parseDocument(`
+          <h1 id="gn">A Gallery</h1>
+          <a onclick="popUp('${target}')">Open</a>
+          <div id="gdt"><a href="/s/abc/123456-1"><div style="background-image:url(/sprites/a.jpg);width:200px;height:150px"></div></a></div>
+        `),
+        GALLERY_URL,
+      );
+
+    expect(page("https://evil.example/archiver.php?gid=1").actions.archiverHref).toBeNull();
+    expect(page("https://e-hentai.org/archiver.php?gid=1").actions.archiverHref).toBe(
+      "https://e-hentai.org/archiver.php?gid=1",
+    );
+    expect(page("/archiver.php?gid=1").actions.archiverHref).toBe(
+      "https://e-hentai.org/archiver.php?gid=1",
+    );
   });
 });

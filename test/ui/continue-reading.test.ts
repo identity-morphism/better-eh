@@ -74,7 +74,6 @@ function recordFocus(): { focused: Element[]; restore: () => void } {
 beforeEach(() => {
   installDom();
   GM_setValue("eh:library:v1", {});
-  GM_setValue("eh:resume:v1", {});
   host = mountHost();
   render();
 });

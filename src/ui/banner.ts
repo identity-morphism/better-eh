@@ -1,9 +1,11 @@
 import { appendChildren, buttonEl, el, icon } from "./dom";
+import { ensureLiveHost } from "./live-region";
 
 interface Message {
   text: string;
   count: number;
   node: HTMLElement | null;
+  countNode: HTMLElement | null;
 }
 
 const messages: Message[] = [];
@@ -24,23 +26,22 @@ function ensureHost(): HTMLElement {
     }
     return existing;
   }
-  host = el("div", {
-    id: "eh-banner-host",
-    class: "eh-banner-host",
-    role: "status",
-    "aria-live": "polite",
+  host = ensureLiveHost("eh-banner-host", "eh-banner-host", {
+    prepend: true,
+    atomic: "false",
   });
-  const root = document.getElementById("eh-root") ?? document.body;
-  root.prepend(host);
   return host;
 }
 
 function build(message: Message): HTMLElement {
   const banner = el("div", { class: "eh-banner" });
+  const countNode = el("span", { class: "eh-banner-count", text: `×${message.count}` });
+  countNode.hidden = message.count <= 1;
+  message.countNode = countNode;
   appendChildren(banner, [
     icon("warning"),
     el("span", { class: "eh-banner-text", text: message.text }),
-    message.count > 1 ? el("span", { class: "eh-banner-count", text: `×${message.count}` }) : null,
+    countNode,
     buttonEl(
       {
         class: "eh-banner-close",
@@ -65,6 +66,7 @@ function dismiss(message: Message, banner: HTMLElement): void {
   const next = messages[0]?.node;
   banner.remove();
   message.node = null;
+  message.countNode = null;
 
   if (next) {
     next.querySelector<HTMLElement>(".eh-banner-close")?.focus();
@@ -93,21 +95,14 @@ export function showBanner(text: string): void {
   const existing = messages.find((message) => message.text === trimmed);
   if (existing) {
     existing.count = Math.min(existing.count + 1, 99);
-    if (existing.node) {
-      const count = existing.node.querySelector(".eh-banner-count");
-      if (count) {
-        count.textContent = `×${existing.count}`;
-      } else {
-        existing.node.insertBefore(
-          el("span", { class: "eh-banner-count", text: `×${existing.count}` }),
-          existing.node.querySelector(".eh-banner-close"),
-        );
-      }
+    if (existing.countNode) {
+      existing.countNode.textContent = `×${existing.count}`;
+      existing.countNode.hidden = existing.count <= 1;
     }
     return;
   }
 
-  const message: Message = { text: trimmed, count: 1, node: null };
+  const message: Message = { text: trimmed, count: 1, node: null, countNode: null };
   const banner = build(message);
   message.node = banner;
   messages.push(message);

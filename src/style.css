@@ -308,7 +308,7 @@ body.hud-pinned #page-nav button {
 }
 
 /* Inline Go-to-page editor taking the counter's place in the HUD stack. */
-.page-jump-edit {
+#reader .page-jump-edit {
   display: inline-flex;
   flex-direction: column;
   align-items: center;
@@ -322,13 +322,13 @@ body.hud-pinned #page-nav button {
   pointer-events: auto;
 }
 
-.page-jump-row {
+#reader .page-jump-row {
   display: inline-flex;
   align-items: baseline;
   gap: 6px;
 }
 
-.page-jump-error {
+#reader .page-jump-error {
   margin: 0;
   font-size: var(--text-meta);
   color: var(--color-danger-text);
@@ -337,7 +337,7 @@ body.hud-pinned #page-nav button {
 
 /* The field wears the counter's own text style: no box, fill or underline at rest, so opening
    the jump reads as the counter becoming editable rather than a new control appearing. */
-.page-jump-input {
+#reader .page-jump-input {
   font-size: var(--text-section);
   color: var(--color-fg);
   font-weight: 500;
@@ -353,14 +353,14 @@ body.hud-pinned #page-nav button {
   caret-color: var(--color-accent);
 }
 
-.page-jump-input::selection {
+#reader .page-jump-input::selection {
   background: color-mix(in srgb, var(--color-accent) 40%, transparent);
 }
 
 /* No focus box at rest or focused: the caret and the selection are the focus cue here, and the
    forced-colors block still outlines the field for high-contrast users. */
 
-.page-jump-total {
+#reader .page-jump-total {
   font-size: var(--text-section);
   color: color-mix(in srgb, var(--color-fg) 60%, transparent);
   font-weight: 500;
@@ -368,7 +368,7 @@ body.hud-pinned #page-nav button {
   text-shadow: var(--text-scrim);
 }
 
-.page-jump-go {
+#reader .page-jump-go {
   font-size: var(--text-section);
   font-weight: 500;
   letter-spacing: 0.02em;
@@ -380,7 +380,7 @@ body.hud-pinned #page-nav button {
   cursor: pointer;
 }
 
-.page-jump-go:hover {
+#reader .page-jump-go:hover {
   color: var(--color-fg);
   text-decoration: underline;
 }
@@ -471,7 +471,7 @@ body.hud-pinned #prefetch-strip {
   opacity: 1;
   visibility: visible;
 }
-.prefetch-slot {
+#prefetch-strip .prefetch-slot {
   display: grid;
   place-items: center;
   min-width: 22px;
@@ -484,31 +484,31 @@ body.hud-pinned #prefetch-strip {
   font-weight: 600;
   line-height: 1;
 }
-.prefetch-slot[data-state="current"] {
+#prefetch-strip .prefetch-slot[data-state="current"] {
   border-color: var(--color-fg);
   color: var(--color-fg);
   box-shadow: inset 0 0 0 1px var(--color-fg);
 }
-.prefetch-slot[data-state="loading"] {
+#prefetch-strip .prefetch-slot[data-state="loading"] {
   border-color: var(--color-accent-text);
   color: var(--color-accent-text);
   animation: prefetch-pulse 1s ease-in-out infinite;
 }
-.prefetch-slot[data-state="ready"] {
+#prefetch-strip .prefetch-slot[data-state="ready"] {
   border-color: var(--color-torrent);
   color: var(--color-torrent);
 }
-.prefetch-slot[data-state="failed"] {
+#prefetch-strip .prefetch-slot[data-state="failed"] {
   border-color: var(--color-danger-line);
   color: var(--color-danger-text);
 }
 /* Planned by the window but not requested because its byte budget was spent. */
-.prefetch-slot[data-state="skipped"] {
+#prefetch-strip .prefetch-slot[data-state="skipped"] {
   border-style: dashed;
   opacity: 0.6;
 }
 /* A page before the first or after the last keeps its slot so the rail stays centred. */
-.prefetch-slot[data-state="empty"] {
+#prefetch-strip .prefetch-slot[data-state="empty"] {
   visibility: hidden;
 }
 @media (hover: none) {
@@ -552,12 +552,12 @@ body.hud-pinned #prefetch-strip {
   font-size: var(--text-meta);
   letter-spacing: 0.04em;
 }
-.img-loading-bar {
+#img-loading .img-loading-bar {
   height: 3px;
   overflow: hidden;
   background: color-mix(in srgb, var(--color-fg) 18%, transparent);
 }
-.img-loading-bar span {
+#img-loading .img-loading-bar span {
   display: block;
   width: 38%;
   height: 100%;
@@ -573,12 +573,12 @@ body.hud-pinned #prefetch-strip {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .img-loading-bar span,
-  .prefetch-slot[data-state="loading"],
+  #img-loading .img-loading-bar span,
+  #prefetch-strip .prefetch-slot[data-state="loading"],
   .reader-page.is-loading::after {
     animation: none;
   }
-  .img-loading-bar span {
+  #img-loading .img-loading-bar span {
     width: 100%;
   }
 }
@@ -865,7 +865,7 @@ body.fit-h.reader-continuous #reader {
     cursor: auto !important;
   }
 
-  :focus-visible {
+  #reader :focus-visible {
     outline: 2px solid CanvasText;
     outline-offset: 2px;
   }

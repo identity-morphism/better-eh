@@ -10,15 +10,21 @@
  */
 
 import type { FavoriteFolder } from "../data/favorites";
+import { createEmitter } from "../emitter";
 import type { FavoriteMark } from "../types";
+import { toFavoriteSlot } from "../types";
 
-export interface FavoriteSnapshot {
-  /** Null while unknown; false once the page or a completed mutation knows it is not favorited. */
-  favorited: boolean | null;
-  /** Folder name while favorited, or null. */
-  folder: string | null;
-  /** Folder slot while favorited, or null when the mark carries no known slot. */
-  slot: number | null;
+/**
+ * One gallery's favorite truth, as the states it can actually be in: unknown (signed out, or a page
+ * without the mark), known-unfavorited, or favorited, carrying the mark itself so a folder name is
+ * never encoded as an empty string beside a slot.
+ */
+export type FavoriteSnapshot =
+  { favorited: null } | { favorited: false } | { favorited: true; mark: FavoriteMark };
+
+/** A snapshot copy whose mark cannot be mutated through the shared state. */
+function copySnapshot(snapshot: FavoriteSnapshot): FavoriteSnapshot {
+  return snapshot.favorited === true ? { favorited: true, mark: { ...snapshot.mark } } : snapshot;
 }
 
 export interface FavoriteState {
@@ -27,7 +33,7 @@ export interface FavoriteState {
   /** The current truth; never a copy that a caller can mutate. */
   get(): FavoriteSnapshot;
   /** Record a completed change; `folder` is null when the gallery was removed. */
-  set(favorited: boolean, folder: FavoriteFolder | null): void;
+  set(folder: FavoriteFolder | null): void;
   /** Observe changes; returns the unsubscribe function. */
   subscribe(listener: (snapshot: FavoriteSnapshot) => void): () => void;
 }
@@ -38,7 +44,7 @@ const COMPLETED_LIMIT = 256;
 
 function remember(gid: string, snapshot: FavoriteSnapshot): void {
   completed.delete(gid);
-  completed.set(gid, { ...snapshot });
+  completed.set(gid, copySnapshot(snapshot));
   if (completed.size > COMPLETED_LIMIT) {
     const oldest = completed.keys().next().value;
     if (oldest !== undefined) {
@@ -67,34 +73,31 @@ export function createFavoriteState(
   const remembered = completed.get(gallery.gid);
   let snapshot: FavoriteSnapshot;
   if (remembered !== undefined) {
-    snapshot = remembered;
+    snapshot = copySnapshot(remembered);
   } else if (!known) {
-    snapshot = { favorited: null, folder: null, slot: null };
+    snapshot = { favorited: null };
   } else if (mark === null) {
-    snapshot = { favorited: false, folder: null, slot: null };
+    snapshot = { favorited: false };
   } else {
-    snapshot = { favorited: true, folder: mark.folder, slot: mark.slot };
+    snapshot = { favorited: true, mark: { ...mark } };
   }
-  const listeners = new Set<(snapshot: FavoriteSnapshot) => void>();
+  const changed = createEmitter<FavoriteSnapshot>();
 
   return {
     gid: gallery.gid,
     token: gallery.token,
-    get: () => snapshot,
-    set(favorited, folder) {
-      snapshot = favorited
-        ? { favorited: true, folder: folder?.name ?? "", slot: folder?.slot ?? null }
-        : { favorited: false, folder: null, slot: null };
+    get: () => copySnapshot(snapshot),
+    set(folder) {
+      snapshot =
+        folder === null
+          ? { favorited: false }
+          : {
+              favorited: true,
+              mark: { kind: "folder", folder: folder.name, slot: toFavoriteSlot(folder.slot) },
+            };
       remember(gallery.gid, snapshot);
-      for (const listener of listeners) {
-        listener(snapshot);
-      }
+      changed.emit(copySnapshot(snapshot));
     },
-    subscribe(listener) {
-      listeners.add(listener);
-      return () => {
-        listeners.delete(listener);
-      };
-    },
+    subscribe: (listener) => changed.subscribe(listener),
   };
 }

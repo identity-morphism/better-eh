@@ -1,9 +1,8 @@
 import { DOMParser } from "linkedom";
 
-const FOLDERS_HTML = `<!doctype html><html><body>${Array.from(
-  { length: 10 },
-  (_, slot) => `<input name="favorite_${slot}" value="${slot === 0 ? "Read later" : ""}">`,
-).join("")}</body></html>`;
+import { favoriteFolderInputs } from "./fixtures";
+
+const FOLDERS_HTML = `<!doctype html><html><body>${favoriteFolderInputs()}</body></html>`;
 
 /** The folder lookup and the favorite POST are the only network traffic the menu makes. */
 export function stubNetwork(): void {

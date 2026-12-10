@@ -1,18 +1,17 @@
 import { describe, expect, test } from "bun:test";
 
 import { saveListFilters } from "../../src/data/list-filters";
-import { ParseMismatchError } from "../../src/fetch/errors";
-import type { DocumentOptions, ViewerPageOptions } from "../../src/fetch/loader";
-import { priorityOf } from "../../src/net/priority";
+import { ParseMismatchError } from "../../src/parse/errors";
 import { parseGalleryPage } from "../../src/parse/gallery";
 import { emptySearchQuery, parseSearchQuery } from "../../src/parse/query";
 import { parseViewer } from "../../src/parse/viewer";
-import type { Route } from "../../src/router";
 import { parseRoute } from "../../src/router";
-import type { RouteOf, RouteViews } from "../../src/routes";
 import { createRouteViews } from "../../src/routes";
-import type { RouteViewDeps } from "../../src/routes/types";
-import { loadFixture } from "../dom";
+import type { RouteViews } from "../../src/routes";
+import type { Route, RouteOf, RouteViewDeps } from "../../src/routes/types";
+import type { DocumentOptions, ViewerPageOptions } from "../../src/transport/loader";
+import type { PriorityClass } from "../../src/transport/queue";
+import { loadFixture } from "../parse-dom";
 
 // Titles carry the host's own name, so pin the host these adapters are tested against.
 Object.assign(globalThis, { location: new URL("https://e-hentai.org/") });
@@ -88,12 +87,14 @@ interface Harness {
   docCalls: DocCall[];
   viewerCalls: ViewerCall[];
   seedCalls: SeedCall[];
+  invalidated: string[];
 }
 
 function harness(): Harness {
   const docCalls: DocCall[] = [];
   const viewerCalls: ViewerCall[] = [];
   const seedCalls: SeedCall[] = [];
+  const invalidated: string[] = [];
 
   const deps: RouteViewDeps = {
     document: (url, options) => {
@@ -104,29 +105,31 @@ function harness(): Harness {
       viewerCalls.push({ url, options: options ?? {} });
       return Promise.resolve(viewerData);
     },
+    invalidate: (url) => {
+      invalidated.push(url);
+    },
     seedViewerPage: (url, data) => {
       seedCalls.push({ url, data });
     },
+    retryWithNl: () => Promise.resolve(null),
   };
 
-  return { views: createRouteViews(deps), docCalls, viewerCalls, seedCalls };
+  return { views: createRouteViews(deps), docCalls, viewerCalls, seedCalls, invalidated };
 }
 
 interface DocumentLoadExpectation {
   url: string;
   signal: AbortSignal;
-  priority: Parameters<typeof priorityOf>[0];
-  tag: string;
+  priority: PriorityClass;
 }
 
 function expectDocumentLoad(call: DocCall | undefined, expected: DocumentLoadExpectation): void {
   if (call === undefined) {
-    throw new Error(`expected the ${expected.tag} document load`);
+    throw new Error("expected the document load");
   }
   expect(call.url).toBe(expected.url);
   expect(call.options.signal).toBe(expected.signal);
-  expect(call.options.priority).toBe(priorityOf(expected.priority));
-  expect(call.options.tag).toBe(expected.tag);
+  expect(call.options.priority).toBe(expected.priority);
 }
 
 interface PageSourceExpectation {
@@ -134,7 +137,6 @@ interface PageSourceExpectation {
   page: unknown;
   url: string;
   signal: AbortSignal;
-  tag: string;
   calls: DocCall[];
 }
 
@@ -143,7 +145,7 @@ async function expectPageSource(
   expected: PageSourceExpectation,
 ): Promise<void> {
   if (source === undefined) {
-    throw new Error(`expected a ${expected.tag} page source`);
+    throw new Error("expected a page source");
   }
   expect(await source(expected.url, expected.signal)).toEqual(expected.page);
   expect(expected.calls).toHaveLength(1);
@@ -151,7 +153,6 @@ async function expectPageSource(
     url: expected.url,
     signal: expected.signal,
     priority: "append",
-    tag: expected.tag,
   });
 }
 
@@ -181,7 +182,6 @@ describe("home route", () => {
       url: HOME_URL,
       signal,
       priority: "navigation",
-      tag: "home",
     });
     expect(views.routeView(homeRoute).title(data)).toBe("My Home - E-Hentai");
   });
@@ -192,7 +192,7 @@ describe("route data cache", () => {
     const { views, docCalls } = harness();
     const view = views.routeView(homeRoute);
     const seeded = view.parse(homeDoc, homeRoute);
-    view.seed?.(homeRoute, seeded);
+    view.seed(homeRoute, seeded);
 
     const signal = new AbortController().signal;
     expect(await view.load(homeRoute, signal)).toBe(seeded);
@@ -218,19 +218,22 @@ describe("route data cache", () => {
   });
 
   test("refetches an invalidated page once, then caches it again", async () => {
-    const { views, docCalls } = harness();
+    const { views, docCalls, invalidated } = harness();
     const view = views.routeView(homeRoute);
     const signal = new AbortController().signal;
     await view.load(homeRoute, signal);
 
     const seeded = view.parse(homeDoc, homeRoute);
-    view.seed?.(homeRoute, seeded);
-    view.invalidate?.(homeRoute);
+    view.seed(homeRoute, seeded);
+    view.invalidate(homeRoute);
+    expect(invalidated).toEqual([HOME_URL]);
 
+    // The loader's invalidate already dropped its copy, so the refetch needs no fresh flag:
+    // the route cache miss alone sends it back to the loader.
     const refetched = await view.load(homeRoute, signal);
     expect(refetched).not.toBe(seeded);
     expect(docCalls).toHaveLength(2);
-    expect(docCalls[1]?.options.fresh).toBe(true);
+    expect(docCalls[1]?.options.fresh).toBeUndefined();
 
     await view.load(homeRoute, signal);
     expect(docCalls).toHaveLength(2);
@@ -246,7 +249,7 @@ describe("route data cache", () => {
     const signal = new AbortController().signal;
 
     await view.load(route, signal);
-    view.invalidate?.(route);
+    view.invalidate(route);
     await view.load(route, signal);
 
     expect(docCalls).toHaveLength(2);
@@ -282,14 +285,31 @@ describe("viewer route", () => {
     expect(viewerCalls).toHaveLength(1);
     expect(viewerCalls[0]?.url).toBe(VIEWER_URL);
     expect(viewerCalls[0]?.options.signal).toBe(signal);
-    expect(viewerCalls[0]?.options.priority).toBe(priorityOf("navigation"));
+    expect(viewerCalls[0]?.options.priority).toBe("navigation");
+  });
+
+  test("an invalidated viewer page reloads through the loader invalidate", async () => {
+    const { views, viewerCalls, invalidated } = harness();
+    const signal = new AbortController().signal;
+    const view = views.routeView(viewerRoute);
+
+    view.invalidate(viewerRoute);
+    expect(invalidated).toEqual([VIEWER_URL]);
+    await view.load(viewerRoute, signal);
+    await view.load(viewerRoute, signal);
+
+    // No stale mark to clear: the loader invalidate is what makes the next load fresh, so the
+    // route passes no fresh flag for it.
+    expect(viewerCalls.map((call) => call.options.fresh === true)).toEqual([false, false]);
   });
 
   test("rejects a loaded page whose image the parser could not resolve", async () => {
     const views = createRouteViews({
       document: () => Promise.reject(new Error("unexpected document load")),
-      viewerPage: () => Promise.resolve({ ...viewerData, imgSrc: "" }),
+      viewerPage: () => Promise.resolve({ ...viewerData, imgSrc: null }),
       seedViewerPage: () => undefined,
+      invalidate: () => undefined,
+      retryWithNl: () => Promise.resolve(null),
     });
 
     await expect(
@@ -325,7 +345,6 @@ describe("gallery route", () => {
       url: GALLERY_URL,
       signal,
       priority: "navigation",
-      tag: "gallery",
     });
   });
 
@@ -335,6 +354,8 @@ describe("gallery route", () => {
       document: () => Promise.resolve({ doc: galleryDoc, url: finalUrl }),
       viewerPage: () => Promise.reject(new Error("unexpected viewer load")),
       seedViewerPage: () => undefined,
+      invalidate: () => undefined,
+      retryWithNl: () => Promise.resolve(null),
     });
 
     const data = await views
@@ -357,7 +378,6 @@ describe("gallery route", () => {
       page: { items: parsed.thumbs, next: parsed.nextHref },
       url: GALLERY_URL,
       signal,
-      tag: "gallery",
       calls: docCalls,
     });
   });
@@ -407,6 +427,8 @@ describe("route address policy", () => {
       },
       viewerPage: () => Promise.reject(new Error("unexpected viewer load")),
       seedViewerPage: () => undefined,
+      invalidate: () => undefined,
+      retryWithNl: () => Promise.resolve(null),
     });
 
     const prepared = views.routeView(route).prepare(route, {
@@ -474,7 +496,6 @@ describe("list route", () => {
       url: LIST_URL,
       signal,
       priority: "navigation",
-      tag: "list",
     });
   });
 
@@ -520,7 +541,6 @@ describe("torrents route", () => {
       url: TORRENTS_URL,
       signal,
       priority: "navigation",
-      tag: "torrents",
     });
     expect(views.routeView(torrentsRoute).title(data)).toBe("Torrents - E-Hentai");
   });
@@ -540,7 +560,6 @@ describe("gallery torrents route", () => {
       url: GALLERY_TORRENTS_URL,
       signal,
       priority: "navigation",
-      tag: "gallery-torrents",
     });
     expect(views.routeView(galleryTorrentsRoute).title(data)).toBe(
       "Torrents for Test Gallery - E-Hentai",
@@ -563,7 +582,6 @@ describe("archive route", () => {
       url: ARCHIVE_URL,
       signal,
       priority: "navigation",
-      tag: "archive",
     });
     expect(docCalls[0]?.options.fresh).toBe(true);
     expect(views.routeView(archiveRoute).title(data)).toBe("Archive Download - E-Hentai");

@@ -5,7 +5,7 @@ import { updateSettings } from "../../src/settings";
 import type { GalleryData } from "../../src/types";
 import type { ViewContext } from "../../src/views/context";
 import type { GalleryViewDeps } from "../../src/views/gallery";
-import { loadFixture } from "../dom";
+import { loadFixture } from "../parse-dom";
 import { deferred, until } from "./async";
 import { viewContext } from "./dom";
 import { GALLERY_URL, mountGallery, renderGalleryAt } from "./gallery-harness";
@@ -399,14 +399,14 @@ describe("gallery parity actions", () => {
       "https://e-hentai.org/gallerypopups.php?gid=123456&t=abcdef1234&act=rename",
       "https://e-hentai.org/g/123456/abcdef1234/?eh_native=1",
     ]);
-    // The archive chooser and the gallery torrent list are owned now; the other site actions still
-    // leave the shell.
+    // The archive chooser and the gallery torrent list are owned now, and the rename petition
+    // opens in a popup; the other site actions still leave the shell.
     expect(links.map((link) => link.hasAttribute("data-native"))).toEqual([
       false,
       false,
       true,
       true,
-      true,
+      false,
       true,
     ]);
     expect(host.querySelector(".gallery-rail")?.getAttribute("aria-label")).toBe("Site actions");

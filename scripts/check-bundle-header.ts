@@ -9,72 +9,22 @@
 
 import { join } from "node:path";
 
-const ROOT = join(import.meta.dir, "..");
-const BUNDLE = join(ROOT, "dist", "better-eh.user.js");
-const REPO = "identity-morphism/better-eh";
-const REPO_URL = `https://github.com/${REPO}`;
-const SUPPORT_URL = `${REPO_URL}/issues/new/choose`;
-const USERSCRIPT_URL = `https://github.com/${REPO}/releases/latest/download/better-eh.user.js`;
-const HEADER_START = "// ==UserScript==";
-const HEADER_END = "// ==/UserScript==";
-const META_LINE = /^\/\/\s*@([A-Za-z-]+(?::[A-Za-z0-9-]+)?)(?:\s+(.*?))?\s*$/u;
+import {
+  HEADER_GRANTS,
+  HEADER_MATCHES,
+  HEADER_REQUIRED_VALUES,
+  parseHeader,
+  USERSCRIPT_FILE,
+} from "./bundle-header";
+import type { HeaderMeta } from "./bundle-header";
+import { readPackageJson, ROOT } from "./root";
 
-interface PackageJson {
-  version: string;
-  localizedDescriptions?: Readonly<Record<string, string>>;
-  localizedNames?: Readonly<Record<string, string>>;
-}
-
-type Meta = ReadonlyMap<string, readonly string[]>;
-
-/** Metadata whose value must appear at least once. */
-const REQUIRED_VALUES: readonly (readonly [string, string])[] = [
-  ["name", "Better EH"],
-  ["namespace", REPO_URL],
-  ["homepageURL", REPO_URL],
-  ["supportURL", SUPPORT_URL],
-  ["updateURL", USERSCRIPT_URL],
-  ["downloadURL", USERSCRIPT_URL],
-  ["run-at", "document-start"],
-  ["license", "MIT"],
-];
-
-const REQUIRED_MATCHES = ["https://e-hentai.org/*", "https://exhentai.org/*"] as const;
-
-const REQUIRED_GRANTS = [
-  "GM_addStyle",
-  "GM_getValue",
-  "GM_setValue",
-  "GM_registerMenuCommand",
-] as const;
-
-/** Split the userscript block into its metadata values; null when the block is missing. */
-function parseHeader(source: string): Meta | null {
-  if (!source.startsWith(`${HEADER_START}\n`)) {
-    return null;
-  }
-  const end = source.indexOf(HEADER_END);
-  if (end === -1) {
-    return null;
-  }
-  const meta = new Map<string, string[]>();
-  for (const line of source.slice(0, end).split("\n")) {
-    const match = META_LINE.exec(line);
-    const key = match?.[1];
-    if (key === undefined) {
-      continue;
-    }
-    const value = match?.[2] ?? "";
-    meta.set(key, [...(meta.get(key) ?? []), value]);
-  }
-  return meta;
-}
-
-function hasValue(meta: Meta, key: string, value: string): boolean {
+const BUNDLE = join(ROOT, "dist", USERSCRIPT_FILE);
+function hasValue(meta: HeaderMeta, key: string, value: string): boolean {
   return meta.get(key)?.includes(value) === true;
 }
 
-const pkg = (await Bun.file(join(ROOT, "package.json")).json()) as PackageJson;
+const pkg = await readPackageJson();
 const header = parseHeader(await Bun.file(BUNDLE).text());
 if (header === null) {
   console.error(`bundle-header: ${BUNDLE} has no userscript metadata block`);
@@ -82,10 +32,13 @@ if (header === null) {
 }
 
 const failures: string[] = [];
+if (!hasValue(header, "description", pkg.description)) {
+  failures.push(`@description must be ${pkg.description}`);
+}
 if (!hasValue(header, "version", pkg.version)) {
   failures.push(`@version must be ${pkg.version}`);
 }
-for (const [key, value] of REQUIRED_VALUES) {
+for (const [key, value] of HEADER_REQUIRED_VALUES) {
   if (!hasValue(header, key, value)) {
     failures.push(`@${key} must be ${value}`);
   }
@@ -100,12 +53,12 @@ for (const [locale, description] of Object.entries(pkg.localizedDescriptions ?? 
     failures.push(`@description:${locale} must be ${description}`);
   }
 }
-for (const pattern of REQUIRED_MATCHES) {
+for (const pattern of HEADER_MATCHES) {
   if (!hasValue(header, "match", pattern)) {
     failures.push(`@match must include ${pattern}`);
   }
 }
-for (const grant of REQUIRED_GRANTS) {
+for (const grant of HEADER_GRANTS) {
   if (!hasValue(header, "grant", grant)) {
     failures.push(`@grant must include ${grant}`);
   }
@@ -121,6 +74,6 @@ if (failures.length > 0) {
   process.exit(1);
 }
 console.log(
-  `bundle-header: v${pkg.version}, ${REQUIRED_MATCHES.length} matches, ` +
-    `${REQUIRED_GRANTS.length} grants, update URLs ok`,
+  `bundle-header: v${pkg.version}, ${HEADER_MATCHES.length} matches, ` +
+    `${HEADER_GRANTS.length} grants, update URLs ok`,
 );

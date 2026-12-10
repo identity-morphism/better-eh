@@ -36,11 +36,14 @@ describe("quick tags", () => {
     expect(quickTags()).toHaveLength(QUICK_TAG_LIMIT);
   });
 
-  test("reads old records that still carry mode and pinned", () => {
-    GM_setValue(KEY, [
-      { name: "Old run", query: "f:artbook$", mode: "run", pinned: false, savedAt: 2 },
-      { name: "Old tag", query: "f:keyword$", mode: "toggle", pinned: true, savedAt: 1 },
-    ]);
+  test("normalizes stored records that still carry mode and pinned", () => {
+    GM_setValue(KEY, {
+      version: 1,
+      values: [
+        { name: "Old run", query: "f:artbook$", mode: "run", pinned: false, savedAt: 2 },
+        { name: "Old tag", query: "f:keyword$", mode: "toggle", pinned: true, savedAt: 1 },
+      ],
+    });
 
     expect(quickTags()).toEqual([
       { name: "Old run", query: "f:artbook$", savedAt: 2 },

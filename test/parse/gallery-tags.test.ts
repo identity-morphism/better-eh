@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
-import { ParseMismatchError } from "../../src/fetch/errors";
+import { ParseMismatchError } from "../../src/parse/errors";
 import { parseGalleryPage } from "../../src/parse/gallery";
-import { parseDocument } from "../dom";
+import { parseDocument } from "../parse-dom";
 
 const GALLERY_URL = "https://e-hentai.org/g/123456/abcdef1234/";
 
@@ -28,7 +28,7 @@ describe("parseGalleryPage tag notes", () => {
     const [group] = parseGalleryPage(parseDocument(NOTE_PAGE), GALLERY_URL).tags;
 
     expect(group).toEqual({
-      ns: "language",
+      ns: { kind: "known", id: "language" },
       tags: [
         {
           name: "japanese",
@@ -38,6 +38,21 @@ describe("parseGalleryPage tag notes", () => {
         { name: "english", href: "https://e-hentai.org/tag/language:english", note: null },
       ],
     });
+  });
+});
+
+describe("parseGalleryPage tag namespaces", () => {
+  test("keeps an unknown namespace label raw instead of inventing an id", () => {
+    const html = `
+      <h1 id="gn">A Gallery</h1>
+      <div id="taglist"><table><tbody>
+        <tr><td class="tc">misc:</td><td><a href="/tag/misc:other">other</a></td></tr>
+        <tr><td class="tc">f:</td><td><a href="/tag/female:test">test</a></td></tr>
+      </tbody></table></div>`;
+    const [raw, alias] = parseGalleryPage(parseDocument(html), GALLERY_URL).tags;
+
+    expect(raw?.ns).toEqual({ kind: "raw", raw: "misc" });
+    expect(alias?.ns).toEqual({ kind: "known", id: "female" });
   });
 });
 
@@ -60,7 +75,7 @@ describe("parseGalleryPage degenerate documents", () => {
     `;
     const data = parseGalleryPage(parseDocument(html), GALLERY_URL);
 
-    expect(data.title.primary).toBe("Untitled");
+    expect(data.title.primary).toBe("");
     expect(data.thumbs).toHaveLength(1);
   });
 });

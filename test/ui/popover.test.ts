@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
 import { bindPopover, closePopovers, openPopover } from "../../src/ui/popover";
+import { dispatchKey } from "./async";
 import { installDom } from "./dom";
 
 function content(document: Document): HTMLElement {
@@ -16,21 +17,6 @@ function anchorWith(document: Document, haspopup: boolean): HTMLElement {
   }
   document.body.append(anchor);
   return anchor;
-}
-
-function press(
-  node: EventTarget,
-  type: string,
-  key?: string,
-  init: { shiftKey?: boolean } = {},
-): void {
-  // `installDom` installs linkedom's constructors as globals, so this builds a linkedom event.
-  const event = new Event(type, { bubbles: true, cancelable: true });
-  if (key !== undefined) {
-    Object.defineProperty(event, "key", { value: key });
-  }
-  Object.assign(event, init);
-  node.dispatchEvent(event);
 }
 
 function focusableContent(doc: Document, labels: readonly string[]): HTMLElement {
@@ -91,11 +77,11 @@ describe("openPopover", () => {
     const first = openPopover({ content: content(document), anchor: null });
     const second = openPopover({ content: content(document), anchor: null });
 
-    press(document, "keydown", "Escape");
+    dispatchKey(document, "keydown", "Escape");
     expect(second.isOpen()).toBe(false);
     expect(first.isOpen()).toBe(true);
 
-    press(document, "keydown", "Escape");
+    dispatchKey(document, "keydown", "Escape");
     expect(first.isOpen()).toBe(false);
   });
 
@@ -104,11 +90,11 @@ describe("openPopover", () => {
     const body = content(document);
     const popover = openPopover({ content: body, anchor });
 
-    press(body, "pointerdown");
-    press(anchor, "pointerdown");
+    dispatchKey(body, "pointerdown");
+    dispatchKey(anchor, "pointerdown");
     expect(popover.isOpen()).toBe(true);
 
-    press(document.body, "pointerdown");
+    dispatchKey(document.body, "pointerdown");
     expect(popover.isOpen()).toBe(false);
   });
 
@@ -198,18 +184,18 @@ describe("openPopover", () => {
       throw new Error("expected three focusable items");
     }
 
-    press(popover.element, "keydown", "ArrowDown");
+    dispatchKey(popover.element, "keydown", "ArrowDown");
     expect(document.activeElement).toBe(first);
-    press(popover.element, "keydown", "ArrowDown");
+    dispatchKey(popover.element, "keydown", "ArrowDown");
     expect(document.activeElement).toBe(second);
-    press(popover.element, "keydown", "ArrowUp");
+    dispatchKey(popover.element, "keydown", "ArrowUp");
     expect(document.activeElement).toBe(first);
-    press(popover.element, "keydown", "End");
+    dispatchKey(popover.element, "keydown", "End");
     expect(document.activeElement).toBe(third);
-    press(popover.element, "keydown", "Home");
+    dispatchKey(popover.element, "keydown", "Home");
     expect(document.activeElement).toBe(first);
 
-    press(popover.element, "keydown", "Tab");
+    dispatchKey(popover.element, "keydown", "Tab");
     expect(popover.isOpen()).toBe(false);
   });
 
@@ -226,10 +212,10 @@ describe("openPopover", () => {
     expect(document.activeElement).toBe(first);
 
     last.focus();
-    press(popover.element, "keydown", "Tab");
+    dispatchKey(popover.element, "keydown", "Tab");
     expect(document.activeElement).toBe(first);
 
-    press(popover.element, "keydown", "Tab", { shiftKey: true });
+    dispatchKey(popover.element, "keydown", "Tab", { shiftKey: true });
     expect(document.activeElement).toBe(last);
   });
 
@@ -260,6 +246,19 @@ describe("openPopover", () => {
 
     controller.abort();
     expect(popover.isOpen()).toBe(false);
+  });
+
+  test("a signal aborted before open closes the panel immediately", () => {
+    const controller = new AbortController();
+    controller.abort();
+    const popover = openPopover({
+      content: content(document),
+      anchor: null,
+      signal: controller.signal,
+    });
+
+    expect(popover.isOpen()).toBe(false);
+    expect(popover.element.isConnected).toBe(false);
   });
 });
 
@@ -322,5 +321,33 @@ describe("bindPopover", () => {
     expect(popover.isOpen()).toBe(false);
     expect(disposed).toBe(1);
     expect(anchor.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  test("a signal aborted before open disposes the build without opening", () => {
+    const controller = new AbortController();
+    controller.abort();
+    const anchor = anchorWith(document, true);
+    let builds = 0;
+    let disposed = 0;
+    const popover = bindPopover(
+      anchor,
+      () => {
+        builds += 1;
+        return {
+          content: content(document),
+          dispose: () => {
+            disposed += 1;
+          },
+        };
+      },
+      {},
+      controller.signal,
+    );
+
+    popover.open();
+
+    expect(popover.isOpen()).toBe(false);
+    expect(builds).toBe(1);
+    expect(disposed).toBe(1);
   });
 });

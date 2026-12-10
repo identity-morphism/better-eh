@@ -4,7 +4,7 @@ import { resetUserTagCache } from "../../src/data/my-tags";
 import type { MyTagsPage, TagsetState, UserTagState } from "../../src/parse/my-tags";
 import type { MyTagsViewDeps, SaveTagset } from "../../src/views/my-tags";
 import { renderMyTags } from "../../src/views/my-tags";
-import { parseDocument } from "../dom";
+import { parseDocument } from "../parse-dom";
 import { deferred, flushMicrotasks, until } from "./async";
 import { installDom, mountHost, requireNode, viewContext } from "./dom";
 
@@ -474,6 +474,7 @@ describe("my-tags tag change", () => {
     expect(renames).toEqual([]);
 
     gate.resolve();
+    await flushMicrotasks(40);
     await until(() => saveButton.disabled === false);
     form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await until(() => renames.length === 1);

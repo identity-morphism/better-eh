@@ -10,9 +10,8 @@
  */
 
 import { placePanel as placeAnchoredPanel } from "./anchor";
-import { el } from "./dom";
-import type { FrameHandle } from "./frame";
-import { cancelFrame, requestFrame } from "./frame";
+import { el, whenAborted } from "./dom";
+import { coalesce } from "./frame";
 
 type PopoverRole = "dialog" | "menu" | "listbox";
 
@@ -119,6 +118,10 @@ function bind(document: Document): void {
   if (boundDocument === document) {
     return;
   }
+  if (boundDocument !== null) {
+    boundDocument.removeEventListener("pointerdown", onPointerDown, true);
+    boundDocument.removeEventListener("keydown", onKeyDown, true);
+  }
   boundDocument = document;
   document.addEventListener("pointerdown", onPointerDown, true);
   document.addEventListener("keydown", onKeyDown, true);
@@ -141,14 +144,12 @@ export function openPopover(request: PopoverRequest): Popover {
   panel.append(content);
 
   let open = true;
-  let frame: FrameHandle = null;
   const controller = new AbortController();
   const { signal } = controller;
 
-  const cancelPosition = (): void => {
-    cancelFrame(frame);
-    frame = null;
-  };
+  const coalesced = coalesce(() => place());
+
+  const cancelPosition = (): void => coalesced.cancel();
 
   const close = (restoreFocus = true): void => {
     if (!open) {
@@ -186,14 +187,22 @@ export function openPopover(request: PopoverRequest): Popover {
    * reads the geometry that matters, so the next event has nothing new to apply.
    */
   const reposition = (): void => {
-    if (!open || frame !== null) {
-      return;
+    if (open) {
+      coalesced.schedule();
     }
-    frame = requestFrame(() => {
-      frame = null;
-      place();
-    });
   };
+
+  // A signal aborted before open means the view is already gone: hand back a closed popover
+  // without entering the stack or the top layer (and without running `onClose`, whose owner
+  // has not finished receiving this popover yet).
+  if (request.signal?.aborted === true) {
+    return {
+      element: panel,
+      close: () => undefined,
+      reposition: () => undefined,
+      isOpen: () => false,
+    };
+  }
 
   stack.push({ panel, anchor, close: () => close() });
   bind(document);
@@ -201,45 +210,37 @@ export function openPopover(request: PopoverRequest): Popover {
   document.body.append(panel);
   panel.showPopover();
 
-  if (role === "menu") {
+  if (role === "menu" || request.autoFocus === true) {
     panel.addEventListener(
       "keydown",
       (event) => {
-        const items = focusables(panel);
-        if (items.length === 0) {
+        if (role === "menu") {
+          const items = focusables(panel);
+          if (items.length === 0) {
+            return;
+          }
+          const first = items[0];
+          const last = items[items.length - 1];
+          const activeElement = panel.ownerDocument.activeElement;
+          const current =
+            activeElement === null ? -1 : items.findIndex((item) => item === activeElement);
+
+          if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+            event.preventDefault();
+            const step = event.key === "ArrowDown" ? 1 : -1;
+            const next = current === -1 ? (step === 1 ? first : last) : items[current + step];
+            (next ?? (step === 1 ? first : last))?.focus();
+          } else if (event.key === "Home" || event.key === "End") {
+            event.preventDefault();
+            (event.key === "Home" ? first : last)?.focus();
+          } else if (event.key === "Tab") {
+            // Close first so focus does not walk into the page behind the panel.
+            close();
+          }
           return;
         }
-        const first = items[0];
-        const last = items[items.length - 1];
-        const current = items.indexOf(document.activeElement as HTMLElement);
 
-        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-          event.preventDefault();
-          const step = event.key === "ArrowDown" ? 1 : -1;
-          const next = current === -1 ? (step === 1 ? first : last) : items[current + step];
-          (next ?? (step === 1 ? first : last))?.focus();
-        } else if (event.key === "Home" || event.key === "End") {
-          event.preventDefault();
-          (event.key === "Home" ? first : last)?.focus();
-        } else if (event.key === "Tab") {
-          // Close first so focus does not walk into the page behind the panel.
-          close();
-        }
-      },
-      { signal },
-    );
-  }
-
-  if (request.autoFocus === true) {
-    const focusable = panel.querySelector<HTMLElement>(
-      "input, select, textarea, button, [href], [tabindex]:not([tabindex='-1'])",
-    );
-    (focusable ?? panel).focus();
-
-    // A focused dialog keeps Tab inside until it closes.
-    panel.addEventListener(
-      "keydown",
-      (event) => {
+        // A focused dialog keeps Tab inside until it closes.
         if (event.key !== "Tab") {
           return;
         }
@@ -251,7 +252,9 @@ export function openPopover(request: PopoverRequest): Popover {
         }
         const first = items[0];
         const last = items[items.length - 1];
-        const current = items.indexOf(document.activeElement as HTMLElement);
+        const activeElement = panel.ownerDocument.activeElement;
+        const current =
+          activeElement === null ? -1 : items.findIndex((item) => item === activeElement);
         if (event.shiftKey && (current <= 0 || current === -1)) {
           event.preventDefault();
           last?.focus();
@@ -262,6 +265,10 @@ export function openPopover(request: PopoverRequest): Popover {
       },
       { signal },
     );
+  }
+
+  if (request.autoFocus === true) {
+    (focusables(panel)[0] ?? panel).focus();
   }
 
   // Tabbing or clicking out of a panel closes it, leaving focus where the user put it.
@@ -301,10 +308,10 @@ export function openPopover(request: PopoverRequest): Popover {
   });
   if (typeof window !== "undefined" && window.visualViewport) {
     window.visualViewport.addEventListener("resize", reposition, { signal });
-    window.visualViewport.addEventListener("scroll", repositionOnScroll, { signal });
+    window.visualViewport.addEventListener("scroll", repositionOnScroll, { passive: true, signal });
   }
   if (request.signal !== undefined) {
-    request.signal.addEventListener("abort", () => close(false), { once: true, signal });
+    whenAborted(request.signal, () => close(false));
   }
 
   // The initial placement must precede the first paint; later content changes go through the
@@ -361,6 +368,13 @@ export function bindPopover(
       },
     });
     instance = panel;
+    if (!panel.isOpen()) {
+      // A pre-aborted signal never opens (and never fires onClose): dispose here so the build
+      // does not leak, and leave `current` empty for the next open.
+      dispose?.();
+      dispose = undefined;
+      return;
+    }
     current = panel;
   };
 
@@ -380,6 +394,58 @@ export function bindPopover(
       current?.reposition();
     },
     isOpen: () => current?.isOpen() === true,
+  };
+}
+
+/**
+ * One menu that a module opens from many anchors (favorite stars, tag chips): exactly one is open
+ * at a time, opening another closes the previous, and a panel that closes itself (Escape, outside
+ * click, view teardown) forgets itself through `dispose`. The tracker owns that bookkeeping once;
+ * each menu module keeps one instance.
+ */
+export interface TrackedMenu {
+  anchor: HTMLElement;
+  close(): void;
+  isOpen(): boolean;
+}
+
+export interface MenuTracker {
+  /** The menu currently tracked as open, if any. */
+  current(): TrackedMenu | null;
+  /** Whether the tracked menu is open on `anchor` (the toggle check menus run on click). */
+  isOpenFor(anchor: HTMLElement): boolean;
+  /** Close the tracked menu, if any, and forget it. */
+  close(): void;
+  /** Track `menu` as the open one, closing the previously tracked menu first. */
+  track(menu: TrackedMenu): TrackedMenu;
+  /** Forget `menu` when it is still the tracked one; called from the panel's `dispose`. */
+  forget(menu: TrackedMenu | null): void;
+}
+
+export function createMenuTracker(): MenuTracker {
+  let current: TrackedMenu | null = null;
+  return {
+    current: () => current,
+    isOpenFor: (anchor) => current?.anchor === anchor && current.isOpen(),
+    close: () => {
+      const menu = current;
+      current = null;
+      menu?.close();
+    },
+    track: (menu) => {
+      if (current !== null && current !== menu) {
+        const previous = current;
+        current = null;
+        previous.close();
+      }
+      current = menu;
+      return menu;
+    },
+    forget: (menu) => {
+      if (current === menu) {
+        current = null;
+      }
+    },
   };
 }
 

@@ -2,19 +2,18 @@ import { describe, expect, test } from "bun:test";
 
 import { startArchiveDownload } from "../../src/data/archive";
 import type { ArchiveOption } from "../../src/parse/archive";
-import { parseDocument } from "../dom";
+import { parseDocument } from "../parse-dom";
 import { failure } from "../ui/async";
 
 const ACTION = "https://e-hentai.org/archiver.php?gid=123456&token=abcdef1234&or=fake-or-key";
 
 const OPTION: ArchiveOption = {
   kind: "original",
-  dltype: "org",
   label: "Download Original Archive",
   action: ACTION,
   cost: { kind: "gp", amount: 8800 },
   size: "18.46 MiB",
-  available: true,
+  disabled: false,
 };
 
 const CONFIRMATION = `<!doctype html><html><body><div id="db">
@@ -31,7 +30,13 @@ describe("startArchiveDownload", () => {
       post: (url, body) => {
         urls.push(url);
         bodies.push(body);
-        return Promise.resolve(new Response(CONFIRMATION));
+        const response = new Response(CONFIRMATION);
+        return Promise.resolve({
+          status: response.status,
+          headers: response.headers,
+          text: CONFIRMATION,
+          url: response.url,
+        });
       },
       parseHtml: (html) => parseDocument(html),
     });
@@ -44,7 +49,16 @@ describe("startArchiveDownload", () => {
   test("fails when the confirmation carries no download link", async () => {
     const error = await failure(() =>
       startArchiveDownload(OPTION, new AbortController().signal, {
-        post: () => Promise.resolve(new Response("<html><body><div id='db'></div></body></html>")),
+        post: () => {
+          const html = "<html><body><div id='db'></div></body></html>";
+          const response = new Response(html);
+          return Promise.resolve({
+            status: response.status,
+            headers: response.headers,
+            text: html,
+            url: response.url,
+          });
+        },
         parseHtml: (html) => parseDocument(html),
       }),
     );

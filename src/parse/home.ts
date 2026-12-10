@@ -1,4 +1,4 @@
-import { anchorHref, cleanText } from "./helpers";
+import { anchorHref, cleanText, tdCells, textOf } from "./helpers";
 
 export interface HomeLink {
   label: string;
@@ -39,8 +39,8 @@ const VALUE = /^[=+-]?\s*[\d,.]+\s*(?:[A-Za-z%/]+)?$/u;
  * moderation rows put the label first, so the cell shapes decide which way round it is.
  */
 function fact(left: Element, right: Element): HomeFact | null {
-  const first = cleanText(left.textContent);
-  const second = cleanText(right.textContent);
+  const first = textOf(left);
+  const second = textOf(right);
   if (first === "" || second === "") {
     return null;
   }
@@ -55,17 +55,17 @@ function factsOf(homebox: Element): HomeFact[] {
 
   // A div stack rather than a table row: the moderation total and its value.
   for (const label of homebox.querySelectorAll("div")) {
-    if (cleanText(label.textContent) !== "Current Moderation Power") {
+    if (textOf(label) !== "Current Moderation Power") {
       continue;
     }
-    const value = cleanText(label.nextElementSibling?.textContent);
+    const value = textOf(label.nextElementSibling);
     if (value !== "") {
       facts.push({ label: "Current", value });
     }
   }
 
   for (const row of homebox.querySelectorAll("tr")) {
-    const cells = [...row.children].filter((cell) => cell.tagName === "TD");
+    const cells = tdCells(row);
     if (cells.length === 2) {
       const [left, right] = cells;
       const parsed = left !== undefined && right !== undefined ? fact(left, right) : null;
@@ -94,7 +94,7 @@ function paragraphsOf(homebox: Element): string[] {
   const seen = new Set<string>();
   const paragraphs: string[] = [];
   for (const node of homebox.querySelectorAll("p")) {
-    const text = cleanText(node.textContent);
+    const text = textOf(node);
     if (text !== "" && !seen.has(text)) {
       seen.add(text);
       paragraphs.push(text);
@@ -111,7 +111,7 @@ function linksOf(homebox: Element, url: string): HomeLink[] {
       continue;
     }
     const href = anchorHref(anchor, url);
-    const label = cleanText(anchor.textContent);
+    const label = textOf(anchor);
     if (href !== null && label !== "") {
       links.push({ label, href });
     }
@@ -125,7 +125,7 @@ function actionOf(homebox: Element): string | null {
   if (label !== "") {
     return label;
   }
-  const button = cleanText(homebox.querySelector("button")?.textContent);
+  const button = textOf(homebox.querySelector("button"));
   return button === "" ? null : button;
 }
 
@@ -135,7 +135,7 @@ function sectionOf(title: string, homebox: Element, url: string): HomeSection {
   const links = linksOf(homebox, url);
   if (paragraphs.length === 0 && facts.length === 0 && links.length === 0) {
     // The toplist box is one sentence in a table cell, with no row shape to pair.
-    const text = cleanText(homebox.textContent);
+    const text = textOf(homebox);
     if (text !== "") {
       paragraphs.push(text);
     }
@@ -147,7 +147,7 @@ function navOf(doc: Document, url: string): HomeNavLink[] {
   const current = new URL(url);
   const links: HomeNavLink[] = [];
   for (const anchor of doc.querySelectorAll("#lb a[href]")) {
-    const label = cleanText(anchor.textContent);
+    const label = textOf(anchor);
     const href = anchorHref(anchor, url);
     if (href === null || label === "") {
       continue;
@@ -172,7 +172,7 @@ export function parseHome(doc: Document, url: string): HomePage {
       if (!homebox?.classList.contains("homebox")) {
         continue;
       }
-      const title = cleanText(heading.textContent);
+      const title = textOf(heading);
       if (title !== "") {
         sections.push(sectionOf(title, homebox, url));
       }

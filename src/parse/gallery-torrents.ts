@@ -1,4 +1,4 @@
-import { anchorHref, cleanText, parseNumber } from "./helpers";
+import { anchorHref, colonFieldMap, pairedFieldMap, parseNumber, textOf } from "./helpers";
 import { galleryHref, queryGalleryIdentity } from "./url";
 
 /** One torrent form from `/gallerytorrents.php`. */
@@ -7,12 +7,12 @@ export interface GalleryTorrent {
   gtid: string;
   /** File name printed on the tracker download link. */
   name: string;
-  posted: string;
-  size: string;
-  seeds: number;
-  peers: number;
-  downloads: number;
-  uploader: string;
+  posted: string | null;
+  size: string | null;
+  seeds: number | null;
+  peers: number | null;
+  downloads: number | null;
+  uploader: string | null;
   /** Absolute tracker download URL, or null when the form has no link. */
   downloadHref: string | null;
 }
@@ -37,25 +37,6 @@ function galleryHrefFrom(url: string): string | null {
   return identity === null ? null : galleryHref(identity);
 }
 
-/**
- * Every labelled value in a form, keyed by its label with the value cleaned once.
- *
- * The live page puts the label and value in one table cell (separate spans), so splitting each
- * cell's text on its first colon avoids rescanning the form for every field.
- */
-function fieldMap(form: Element): Map<string, string> {
-  const fields = new Map<string, string>();
-  for (const cell of form.querySelectorAll("td")) {
-    const text = cleanText(cell.textContent);
-    const colon = text.indexOf(":");
-    if (colon <= 0 || fields.has(text.slice(0, colon))) {
-      continue;
-    }
-    fields.set(text.slice(0, colon), cleanText(text.slice(colon + 1)));
-  }
-  return fields;
-}
-
 function parseTorrent(form: Element, base: string): GalleryTorrent | null {
   const gtid = (form.querySelector<HTMLInputElement>("input[name='gtid']")?.value ?? "").trim();
   if (gtid === "") {
@@ -63,16 +44,16 @@ function parseTorrent(form: Element, base: string): GalleryTorrent | null {
   }
 
   const link = form.querySelector(DOWNLOAD_LINK);
-  const fields = fieldMap(form);
+  const fields = colonFieldMap(form);
   return {
     gtid,
-    name: cleanText(link?.textContent),
-    posted: fields.get("Posted") ?? "",
-    size: fields.get("Size") ?? "",
-    seeds: parseNumber(fields.get("Seeds")) ?? 0,
-    peers: parseNumber(fields.get("Peers")) ?? 0,
-    downloads: parseNumber(fields.get("Downloads")) ?? 0,
-    uploader: fields.get("Uploader") ?? "",
+    name: textOf(link),
+    posted: fields.get("Posted") || null,
+    size: fields.get("Size") || null,
+    seeds: parseNumber(fields.get("Seeds")),
+    peers: parseNumber(fields.get("Peers")),
+    downloads: parseNumber(fields.get("Downloads")),
+    uploader: fields.get("Uploader") ?? null,
     downloadHref: anchorHref(link, base),
   };
 }
@@ -100,8 +81,69 @@ export function parseGalleryTorrents(doc: Document, url: string): GalleryTorrent
 
   return {
     url,
-    title: cleanText(container?.querySelector("h1")?.textContent),
+    title: textOf(container?.querySelector("h1")),
     galleryHref: galleryHrefFrom(url),
     torrents,
+  };
+}
+
+/** The details view the site answers a torrent-info POST with. */
+export interface TorrentInfo {
+  name: string;
+  posted: string | null;
+  size: string | null;
+  seeds: number | null;
+  /** Leechers currently connected; the site labels this row `DLers`. */
+  peers: number | null;
+  /** Finished downloads, labelled `Completes` on the page. */
+  completes: number | null;
+  uploader: string | null;
+  /** Tracker link that records the reader's stats; null when the page does not offer one. */
+  personalizedHref: string | null;
+  /** Tracker link safe to hand to other people. */
+  redistributableHref: string | null;
+  /** The torrent's own comment block, collapsed to one line; empty when there is none. */
+  comments: string;
+}
+
+/** The first anchor under `root` whose text matches `label`. */
+function labeledHref(root: Element, label: RegExp, base: string): string | null {
+  for (const anchor of root.querySelectorAll<HTMLAnchorElement>("a[href]")) {
+    if (label.test(textOf(anchor))) {
+      const href = anchorHref(anchor, base);
+      if (href !== null) {
+        return href;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * Parse the details page a torrent-info POST returns.
+ *
+ * Null means the response carried no info block at all (the site answers an unknown torrent with
+ * the index or a notice); a block missing an individual field still yields a row with empty fields,
+ * because partial data beats hiding the whole torrent.
+ */
+export function parseTorrentInfo(doc: Document, base: string): TorrentInfo | null {
+  const container = doc.getElementById("torrentinfo");
+  const table = container?.querySelector("#ett") ?? null;
+  if (container === null || table === null) {
+    return null;
+  }
+
+  const fields = pairedFieldMap(table);
+  return {
+    name: textOf(container.querySelector("h1")),
+    posted: fields.get("posted") || null,
+    size: fields.get("size") || null,
+    seeds: parseNumber(fields.get("seeds")),
+    peers: parseNumber(fields.get("dlers")),
+    completes: parseNumber(fields.get("completes")),
+    uploader: fields.get("uploader") ?? null,
+    personalizedHref: labeledHref(container, /personalized/iu, base),
+    redistributableHref: labeledHref(container, /redistributable/iu, base),
+    comments: textOf(container.querySelector("#etd")),
   };
 }

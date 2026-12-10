@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { parseViewer } from "../../src/parse/viewer";
-import { loadFixture } from "../dom";
+import { loadFixture } from "../parse-dom";
 
 const VIEWER_URL = "https://e-hentai.org/s/hash123/987654-2";
 
@@ -15,7 +15,7 @@ describe("parseViewer", () => {
     expect(data.originalHref).toBe("https://e-hentai.org/fullimg/987654/2/abc123/02.png");
     expect(data.counterText).toBe("2 / 3");
     expect(data.nlToken).toBe("777-abc");
-    expect(data.fileInfo).toBe("1,234 KB :: 800 x 1200");
+    expect(data.fileInfo.label).toBe("1,234 KB :: 800 x 1200");
     expect(data.galleryHref).toBe("https://e-hentai.org/g/987654/abcdef1234/");
     expect(data.forumHref).toBe("https://e-hentai.org/forumtoken/987654-2/abc123/02.png");
     expect(data.searchHref).toBe("https://e-hentai.org/?f_shash=abc123&fs_from=02.png");
@@ -59,9 +59,9 @@ describe("parseViewer", () => {
     expect(second.prevHref).toBe("https://e-hentai.org/s/hash123/987654-1");
     expect(second.nextHref).toBeNull();
     expect(second.counterText).toBe("2 / ?");
-    expect(second.imgSrc).toBe("");
-    expect(second.fileInfo).toBe("");
-    expect(second.galleryHref).toBe("#");
+    expect(second.imgSrc).toBeNull();
+    expect(second.fileInfo.label).toBe("");
+    expect(second.galleryHref).toBeNull();
     expect(second.galleryTitle.primary).toBe("Fallback Page");
   });
 

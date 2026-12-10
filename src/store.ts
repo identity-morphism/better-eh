@@ -2,13 +2,12 @@
  * One persistence seam for every small userscript store.
  *
  * A store owns the mechanics that used to be copied into each module: reading an unknown payload,
- * rejecting a record written by another version, validating the shape, and swallowing storage
+ * rejecting a record written by another version, decoding the payload, and swallowing storage
  * failures. Each module still owns its key, its domain shape, and the policy that decides what a
  * fresh value is.
  *
- * Records are written as `{ version, values }`. Payloads written by the previous code (a raw array,
- * a raw string, or a module-specific envelope) are accepted by the payload guard, so the first
- * write silently migrates them to the shared envelope.
+ * Records are written as `{ version, values }`. Only that envelope is read: a missing or outdated
+ * record yields the store's fresh value, so the version check cannot be bypassed by a raw payload.
  */
 
 import { createEmitter } from "./emitter";
@@ -25,15 +24,20 @@ export interface StoreOptions<T> {
   version: number;
   /** Fresh value for a missing, outdated or corrupt record. */
   empty: () => T;
-  /** Shape guard for the payload. */
-  guard: (value: unknown) => value is T;
+  /**
+   * Reduce the stored payload to `T`. Must never throw: junk reduces to the empty-equivalent (the
+   * module's existing normalizer already does this), so one bad field cannot discard the valid
+   * neighbours a field-by-field salvage would have kept.
+   */
+  decode: (raw: unknown) => T;
 }
 
 export interface Store<T> {
   read(): T;
-  write(value: T): void;
-  /** Drop the stored record; the next read starts from `empty()`. */
-  remove(): void;
+  /** Persist one value; false when the adapter refused the write (reported once to listeners). */
+  write(value: T): boolean;
+  /** Drop the stored record; the next read starts from `empty()`. False when the drop was refused. */
+  remove(): boolean;
 }
 
 /** One channel for a manager refusing a write, so the shell can tell the reader once. */
@@ -60,40 +64,66 @@ function isEnvelope(value: unknown): value is Envelope {
   return typeof value.version === "number" && "values" in value;
 }
 
+/** Unwrap one stored record: decode the values only when the envelope version matches. */
+function unwrapEnvelope<T>(
+  raw: unknown,
+  version: number,
+  decode: (raw: unknown) => T,
+  empty: () => T,
+): T {
+  if (!isEnvelope(raw) || raw.version !== version) {
+    return empty();
+  }
+  try {
+    return decode(raw.values);
+  } catch {
+    return empty();
+  }
+}
+
 export function createStore<T>(options: StoreOptions<T>, adapter: StorageAdapter): Store<T> {
-  const { key, version, empty, guard } = options;
+  const { key, version, empty, decode } = options;
 
   return {
     read(): T {
       try {
-        const stored = adapter.read(key);
-        if (isEnvelope(stored)) {
-          return stored.version === version && guard(stored.values) ? stored.values : empty();
-        }
-        return guard(stored) ? stored : empty();
+        return unwrapEnvelope(adapter.read(key), version, decode, empty);
       } catch {
         return empty();
       }
     },
 
-    write(value: T): void {
+    write(value: T): boolean {
       try {
         adapter.write(key, { version, values: value });
+        return true;
       } catch {
         // Persistence is a convenience; the in-memory view keeps working without it.
         reportStorageFailure();
+        return false;
       }
     },
 
-    remove(): void {
+    remove(): boolean {
       try {
         adapter.remove(key);
+        return true;
       } catch {
-        // Best effort: a failed delete leaves a value the guard will reject.
+        // Best effort: a failed delete leaves a stale value behind.
         reportStorageFailure();
+        return false;
       }
     },
   };
+}
+
+/** A capped-list store: `decode` reduces the raw payload to the module's entry list. */
+export function createListStore<T>(
+  key: string,
+  version: number,
+  decode: (raw: unknown) => T[],
+): Store<T[]> {
+  return createStore<T[]>({ key, version, empty: () => [], decode }, gmStorage());
 }
 
 interface GreasemonkeyGlobals {
@@ -102,11 +132,16 @@ interface GreasemonkeyGlobals {
   GM_deleteValue?: (key: string) => void;
 }
 
+let sharedGmAdapter: StorageAdapter | null = null;
+
 /** Userscript value storage, resolved lazily so tests and sandboxed frames may replace it. */
 export function gmStorage(): StorageAdapter {
+  if (sharedGmAdapter) {
+    return sharedGmAdapter;
+  }
   const globals = globalThis as unknown as GreasemonkeyGlobals;
 
-  return {
+  sharedGmAdapter = {
     read(key) {
       try {
         return globals.GM_getValue?.(key, undefined);
@@ -116,27 +151,18 @@ export function gmStorage(): StorageAdapter {
     },
 
     write(key, value) {
-      try {
-        globals.GM_setValue?.(key, value);
-      } catch {
-        // Nothing useful to do when the storage manager refuses a write, but the shell can warn.
-        reportStorageFailure();
-      }
+      globals.GM_setValue?.(key, value);
     },
 
     remove(key) {
-      try {
-        if (globals.GM_deleteValue) {
-          globals.GM_deleteValue(key);
-          return;
-        }
-        globals.GM_setValue?.(key, null);
-      } catch {
-        // Best effort: a missing deletion only leaves a value the guard will reject.
-        reportStorageFailure();
+      if (globals.GM_deleteValue) {
+        globals.GM_deleteValue(key);
+        return;
       }
+      globals.GM_setValue?.(key, null);
     },
   };
+  return sharedGmAdapter;
 }
 
 function decodeWebStorage(raw: string): unknown {
@@ -170,19 +196,11 @@ export function sessionStorageAdapter(): StorageAdapter {
     },
 
     write(key, value) {
-      try {
-        storage()?.setItem(key, JSON.stringify(value));
-      } catch {
-        // The in-memory copy keeps working without persistence.
-      }
+      storage()?.setItem(key, JSON.stringify(value));
     },
 
     remove(key) {
-      try {
-        storage()?.removeItem(key);
-      } catch {
-        // The tab simply keeps its in-memory copy.
-      }
+      storage()?.removeItem(key);
     },
   };
 }

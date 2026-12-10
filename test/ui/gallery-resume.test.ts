@@ -1,12 +1,18 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
-import { clearResume, getResume, RESUME_TTL_MS, saveResume } from "../../src/data/resume";
+import {
+  clearResume,
+  getLibraryEntry,
+  liveLastPage,
+  recordProgress,
+  RESUME_TTL_MS,
+} from "../../src/data/library";
 import type { GalleryData } from "../../src/types";
 import { viewContext } from "./dom";
 import { GALLERY_URL, mountGallery, renderGalleryAt } from "./gallery-harness";
 
 function save(pageNum: number, now = Date.now()): void {
-  saveResume(
+  recordProgress(
     GALLERY_URL,
     {
       pageUrl: `https://e-hentai.org/s/hash/${pageNum}-7`,
@@ -24,7 +30,6 @@ describe("gallery resume control", () => {
   beforeEach(async () => {
     ({ host, data } = await mountGallery({
       prepare: () => {
-        GM_setValue("eh:resume:v1", {});
         GM_setValue("eh:library:v1", {});
       },
     }));
@@ -74,7 +79,7 @@ describe("gallery resume control", () => {
     const primary = host.querySelector<HTMLAnchorElement>(".gallery-actions .btn-primary");
     expect(primary?.classList.contains("gallery-resume")).toBe(false);
     expect(primary?.textContent).toContain("Read");
-    expect(primary?.getAttribute("href")).toBe(data.firstPageHref);
+    expect(primary?.getAttribute("href")).toBe(data.thumbs[0]?.href);
     expect(host.querySelector(".gallery-resume-clear")).toBeNull();
   });
 
@@ -91,7 +96,7 @@ describe("gallery resume control", () => {
     const primary = host.querySelector<HTMLAnchorElement>(".gallery-actions .btn-primary");
     expect(primary?.classList.contains("gallery-resume")).toBe(false);
     expect(primary?.textContent).toContain("Read");
-    expect(primary?.getAttribute("href")).toBe(data.firstPageHref);
+    expect(primary?.getAttribute("href")).toBe(data.thumbs[0]?.href);
     expect(host.querySelector(".gallery-resume-clear")).toBeNull();
   });
 
@@ -103,7 +108,7 @@ describe("gallery resume control", () => {
     host.querySelector<HTMLButtonElement>(".gallery-resume-clear")?.click();
 
     expect(host.querySelector(".gallery-resume")).toBeNull();
-    expect(getResume(GALLERY_URL)).toBeNull();
+    expect(liveLastPage(getLibraryEntry(GALLERY_URL))).toBeNull();
     expect(navigations).toEqual([]);
   });
 });

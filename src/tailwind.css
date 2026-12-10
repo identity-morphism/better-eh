@@ -1,7 +1,14 @@
+/* Import order below is cascade precedence within layer(components). */
 @layer theme, base, components, utilities;
 
 @import "tailwindcss" source(none);
 @import "./app.css" layer(components);
+@import "./search.css" layer(components);
+@import "./list.css" layer(components);
+@import "./gallery.css" layer(components);
+@import "./pager.css" layer(components);
+@import "./favmenu.css" layer(components);
+@import "./chrome.css" layer(components);
 @import "./nav.css" layer(components);
 @import "./settings.css" layer(components);
 @import "./toplist.css" layer(components);
@@ -63,6 +70,9 @@
   --text-heading: 20px;
   --text-display: 25px;
 
+  /* The one phone breakpoint; `sm:` utilities elsewhere must mean the same width. */
+  --breakpoint-sm: 720px;
+
   /* Square by design: every component corner is zero; only semantic dots stay circular. */
   --radius-card: 0px;
   --radius-control: 0px;
@@ -114,4 +124,9 @@
     transparent
   );
   --scroll-fade-left: linear-gradient(90deg, transparent, #000 18px);
+}
+
+/* The shared panel surface: every card section in the feature sheets starts from it. */
+@utility panel-surface {
+  @apply rounded-card bg-panel;
 }

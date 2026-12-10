@@ -8,8 +8,8 @@
 
 import type { Unsubscribe } from "../emitter";
 import { createEmitter } from "../emitter";
-import { isUnknownArray } from "../guards";
-import { createStore, gmStorage } from "../store";
+import { STORAGE_KEYS } from "../storage-keys";
+import { createListStore } from "../store";
 import { collapseWhitespace } from "../strings";
 
 export interface QuickTag {
@@ -18,7 +18,6 @@ export interface QuickTag {
   savedAt: number;
 }
 
-const KEY = "eh:saved-expressions:v1";
 const VERSION = 1;
 export const QUICK_TAG_LIMIT = 32;
 
@@ -35,10 +34,15 @@ function isQuickTag(value: unknown): value is QuickTag {
   );
 }
 
-const store = createStore<unknown[]>(
-  { key: KEY, version: VERSION, empty: () => [], guard: isUnknownArray },
-  gmStorage(),
-);
+/** The stored list reduced to valid quick tags; anything else is an empty list. */
+function decodeQuickTags(raw: unknown): QuickTag[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+  return raw.filter(isQuickTag);
+}
+
+const store = createListStore<QuickTag>(STORAGE_KEYS.quickTags, VERSION, decodeQuickTags);
 
 const quickTagsChanged = createEmitter<void>();
 
@@ -64,7 +68,7 @@ function cleanTags(values: readonly QuickTag[]): QuickTag[] {
 
 /** Every quick tag, newest first. */
 export function quickTags(): QuickTag[] {
-  return cleanTags(store.read().filter(isQuickTag))
+  return cleanTags(store.read())
     .sort((a, b) => b.savedAt - a.savedAt)
     .slice(0, QUICK_TAG_LIMIT);
 }

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import type { TorrentPage } from "../../src/parse/torrents";
 import { parseTorrents } from "../../src/parse/torrents";
 import { renderTorrents } from "../../src/views/torrents";
-import { loadFixture } from "../dom";
+import { loadFixture } from "../parse-dom";
 import { installDom, mountHost, requireNode, viewContext } from "./dom";
 
 const BASE_URL = "https://e-hentai.org/torrents.php?search=elf&o=sd";

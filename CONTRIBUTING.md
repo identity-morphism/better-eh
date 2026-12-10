@@ -34,11 +34,12 @@ CI runs these on every pull request. `test:browser` and `check:header` read `dis
 ## Pull requests
 
 - One concern per pull request; parser fixes, styling and new pages review at different speeds.
-- Parser changes come with a test. Fixtures live in `test/fixtures/`, `test/dom.ts` gives them a
+- Parser changes come with a test. Fixtures live in `test/fixtures/`, `test/ui/dom.ts` gives them a
   linkedom document, and `test/parse/` shows the shape.
-- Leave `dist/` to the release script: feature PRs do not rebuild it, and CI rejects a `dist/`
-  diff. `bun run release <patch|minor|major>` builds and commits the bundle with the version bump
-  and tag. CI builds the bundle for `check:header`, `check:size` and the browser smoke gate; the
+- Leave `dist/` to the release workflow: it is never committed. `bun run release
+<patch|minor|major>` bumps `package.json`, builds locally to verify the bundle header, then
+  commits only `package.json` and tags; the Release workflow rebuilds from the tag and attaches
+  the bundle. CI builds the bundle for `check:header`, `check:size` and the browser smoke gate; the
   Release workflow attaches the same build to the GitHub release.
   `version` in `package.json` belongs to releases: `bun run release <patch|minor|major>` bumps,
   builds, commits and tags, CI fails a pull request that moves it, and on `master`

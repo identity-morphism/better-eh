@@ -3,6 +3,8 @@ import { describe, expect, test } from "bun:test";
 import type { SearchQuery } from "../../src/parse/query";
 import {
   buildSearchUrl,
+  emptySearchFilters,
+  FILTER_DESCRIPTORS,
   parseSearchQuery,
   tagTokenFromHref,
   uploaderTokenFromHref,
@@ -152,5 +154,21 @@ describe("uploader links", () => {
     expect(uploaderTokenFromHref("/uploader/a/b", BASE)).toBeNull();
     expect(uploaderTokenFromHref("/tag/artist:foo", BASE)).toBeNull();
     expect(uploaderTokenFromHref("/uploader/%", BASE)).toBeNull();
+  });
+});
+
+describe("filter descriptor table", () => {
+  test("covers every SearchFilters field exactly once", () => {
+    const keys: string[] = FILTER_DESCRIPTORS.map((descriptor) => descriptor.key).sort();
+    expect(keys).toEqual(Object.keys(emptySearchFilters()).sort());
+    const params = FILTER_DESCRIPTORS.map((descriptor) => descriptor.param);
+    expect(new Set(params).size).toBe(params.length);
+  });
+
+  test("malformed number parameters mean no filter, not a prefix parse", () => {
+    const parsed = parseSearchQuery(new URL("/?f_cats=4junk&f_srdd=3.5", BASE));
+    expect(parsed.cats).toBe(0);
+    expect(parsed.rating).toBe(0);
+    expect(parseSearchQuery(new URL("/?f_cats=%204%20", BASE)).cats).toBe(4);
   });
 });

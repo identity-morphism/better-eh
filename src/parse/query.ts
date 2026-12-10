@@ -1,10 +1,14 @@
 import { formatTagToken } from "../tags/model";
 import { safeUrl } from "./url";
 
+/** The site's category class tokens: exactly the ten `CATEGORIES` carries. */
+export type CategoryClass =
+  "ct1" | "ct2" | "ct3" | "ct4" | "ct5" | "ct6" | "ct7" | "ct8" | "ct9" | "cta";
+
 export interface Category {
   bit: number;
   name: string;
-  cls: string;
+  cls: CategoryClass;
   /** Listing path that selects this category. */
   path: string;
 }
@@ -91,108 +95,155 @@ export function emptySearchQuery(): SearchQuery {
   return { text: "", ...emptySearchFilters() };
 }
 
+/**
+ * The one inventory of filter fields: each `SearchFilters` key, the site parameter that carries it,
+ * how its text parses, and whether it counts as an advanced filter. Parsing, writing,
+ * `FILTER_PARAMS`, `hasAdvancedFilters` and the stored-filter validation all read this table, so
+ * adding a filter is one row here plus its label in the panel — never three lists to re-sync.
+ */
+export type NumberFilterKey = "cats" | "rating";
+export type StringFilterKey = "pageFrom" | "pageTo" | "since" | "until";
+export type BooleanFilterKey =
+  | "expunged"
+  | "torrent"
+  | "disableLanguage"
+  | "disableUploader"
+  | "disableTags"
+  | "searchName"
+  | "searchTags"
+  | "searchDescription"
+  | "searchTorrentFilenames"
+  | "searchLowPowerTags"
+  | "searchDownvotedTags";
+
+export type FilterDescriptor =
+  | { key: NumberFilterKey; param: string; kind: "number"; advanced: boolean }
+  | { key: StringFilterKey; param: string; kind: "string"; advanced: boolean }
+  | { key: BooleanFilterKey; param: string; kind: "boolean"; advanced: boolean };
+
+export const FILTER_DESCRIPTORS: readonly FilterDescriptor[] = [
+  { key: "cats", param: "f_cats", kind: "number", advanced: false },
+  { key: "rating", param: "f_srdd", kind: "number", advanced: true },
+  { key: "expunged", param: "f_sh", kind: "boolean", advanced: true },
+  { key: "torrent", param: "f_sto", kind: "boolean", advanced: true },
+  { key: "pageFrom", param: "f_spf", kind: "string", advanced: true },
+  { key: "pageTo", param: "f_spt", kind: "string", advanced: true },
+  { key: "since", param: "eh_since", kind: "string", advanced: true },
+  { key: "until", param: "eh_until", kind: "string", advanced: true },
+  { key: "disableLanguage", param: "f_sfl", kind: "boolean", advanced: true },
+  { key: "disableUploader", param: "f_sfu", kind: "boolean", advanced: true },
+  { key: "disableTags", param: "f_sft", kind: "boolean", advanced: true },
+  { key: "searchName", param: "f_sname", kind: "boolean", advanced: true },
+  { key: "searchTags", param: "f_stags", kind: "boolean", advanced: true },
+  { key: "searchDescription", param: "f_sdesc", kind: "boolean", advanced: true },
+  { key: "searchTorrentFilenames", param: "f_storr", kind: "boolean", advanced: true },
+  { key: "searchLowPowerTags", param: "f_sdt1", kind: "boolean", advanced: true },
+  { key: "searchDownvotedTags", param: "f_sdt2", kind: "boolean", advanced: true },
+];
+
+/** Write one filter field under its key; the descriptor switch narrows the value type. */
+export function setFilterField<K extends keyof SearchFilters>(
+  target: Partial<SearchFilters>,
+  key: K,
+  value: SearchFilters[K],
+): void {
+  target[key] = value;
+}
+
+/** Strict whole-string integer; anything else (absent, junk, trailing text) means no filter. */
+function parseFilterInt(raw: string | null): number {
+  if (raw === null) {
+    return 0;
+  }
+  const trimmed = raw.trim();
+  return /^-?\d+$/.test(trimmed) ? Number.parseInt(trimmed, 10) : 0;
+}
+
+/** One posted-date bound, kept only when it is a real `YYYY-MM-DD` day. */
+function dateBound(value: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return "";
+  }
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return Number.isNaN(parsed.getTime()) || parsed.toISOString().slice(0, 10) !== value ? "" : value;
+}
+
 export function parseSearchQuery(url: URL): SearchQuery {
   const params = url.searchParams;
-  return {
-    text: params.get("f_search") ?? "",
-    cats: Number.parseInt(params.get("f_cats") ?? "0", 10) || 0,
-    rating: Number.parseInt(params.get("f_srdd") ?? "0", 10) || 0,
-    expunged: params.has("f_sh"),
-    torrent: params.has("f_sto"),
-    pageFrom: params.get("f_spf") ?? "",
-    pageTo: params.get("f_spt") ?? "",
-    since: params.get("eh_since") ?? "",
-    until: params.get("eh_until") ?? "",
-    disableLanguage: params.has("f_sfl"),
-    disableUploader: params.has("f_sfu"),
-    disableTags: params.has("f_sft"),
-    searchName: params.has("f_sname"),
-    searchTags: params.has("f_stags"),
-    searchDescription: params.has("f_sdesc"),
-    searchTorrentFilenames: params.has("f_storr"),
-    searchLowPowerTags: params.has("f_sdt1"),
-    searchDownvotedTags: params.has("f_sdt2"),
-  };
+  const query: SearchQuery = { text: params.get("f_search") ?? "", ...emptySearchFilters() };
+  for (const descriptor of FILTER_DESCRIPTORS) {
+    switch (descriptor.kind) {
+      case "number":
+        setFilterField(query, descriptor.key, parseFilterInt(params.get(descriptor.param)));
+        break;
+      case "string":
+        setFilterField(query, descriptor.key, params.get(descriptor.param) ?? "");
+        break;
+      case "boolean":
+        setFilterField(query, descriptor.key, params.has(descriptor.param));
+        break;
+    }
+  }
+  // The numeric filters are closed domains: category bits the table knows, and the site's
+  // 0–5 rating floor. Anything outside is dropped here, not carried through the address.
+  const knownCats = CATEGORIES.reduce((mask, category) => mask | category.bit, 0);
+  query.cats &= knownCats;
+  query.rating = Math.min(5, Math.max(0, query.rating));
+  query.since = dateBound(query.since);
+  query.until = dateBound(query.until);
+  return query;
+}
+
+/** URL parameters that mean the address already chose its own filters. */
+export const FILTER_PARAMS: readonly string[] = FILTER_DESCRIPTORS.map(
+  (descriptor) => descriptor.param,
+);
+
+/** Whether one advanced descriptor's field is active in `query`. */
+function isAdvancedActive(descriptor: FilterDescriptor, query: SearchFilters): boolean {
+  switch (descriptor.kind) {
+    case "number":
+      return query[descriptor.key] > 0;
+    case "string":
+      return query[descriptor.key].trim() !== "";
+    case "boolean":
+      return query[descriptor.key];
+  }
 }
 
 /** Whether any filter beyond the free-text query and category bits is active. */
-function hasAdvancedFilters(query: SearchFilters): boolean {
-  return (
-    query.rating > 0 ||
-    query.expunged ||
-    query.torrent ||
-    query.pageFrom.trim() !== "" ||
-    query.pageTo.trim() !== "" ||
-    query.since.trim() !== "" ||
-    query.until.trim() !== "" ||
-    query.disableLanguage ||
-    query.disableUploader ||
-    query.disableTags ||
-    query.searchName ||
-    query.searchTags ||
-    query.searchDescription ||
-    query.searchTorrentFilenames ||
-    query.searchLowPowerTags ||
-    query.searchDownvotedTags
+export function hasAdvancedFilters(query: SearchFilters): boolean {
+  return FILTER_DESCRIPTORS.some(
+    (descriptor) => descriptor.advanced && isAdvancedActive(descriptor, query),
   );
 }
 
 /** Write the filter part of a query using the site's own parameter names. */
 export function writeSearchFilters(params: URLSearchParams, query: SearchFilters): void {
-  if (query.cats !== 0) {
-    params.set("f_cats", String(query.cats));
-  }
-  if (query.rating > 0) {
-    params.set("f_srdd", String(query.rating));
-  }
-  if (query.expunged) {
-    params.set("f_sh", "on");
-  }
-  if (query.torrent) {
-    params.set("f_sto", "on");
-  }
-  const pageFrom = query.pageFrom.trim();
-  if (pageFrom) {
-    params.set("f_spf", pageFrom);
-  }
-  const pageTo = query.pageTo.trim();
-  if (pageTo) {
-    params.set("f_spt", pageTo);
-  }
-  const since = query.since.trim();
-  if (since) {
-    params.set("eh_since", since);
-  }
-  const until = query.until.trim();
-  if (until) {
-    params.set("eh_until", until);
-  }
-  if (query.disableLanguage) {
-    params.set("f_sfl", "on");
-  }
-  if (query.disableUploader) {
-    params.set("f_sfu", "on");
-  }
-  if (query.disableTags) {
-    params.set("f_sft", "on");
-  }
-  if (query.searchName) {
-    params.set("f_sname", "on");
-  }
-  if (query.searchTags) {
-    params.set("f_stags", "on");
-  }
-  if (query.searchDescription) {
-    params.set("f_sdesc", "on");
-  }
-  if (query.searchTorrentFilenames) {
-    params.set("f_storr", "on");
-  }
-  if (query.searchLowPowerTags) {
-    params.set("f_sdt1", "on");
-  }
-  if (query.searchDownvotedTags) {
-    params.set("f_sdt2", "on");
+  for (const descriptor of FILTER_DESCRIPTORS) {
+    switch (descriptor.kind) {
+      case "number": {
+        const value = query[descriptor.key];
+        // Category bits write whenever any are set; an advanced number (the rating floor) writes
+        // only once it actually restricts results.
+        if (descriptor.advanced ? value > 0 : value !== 0) {
+          params.set(descriptor.param, String(value));
+        }
+        break;
+      }
+      case "string": {
+        const value = query[descriptor.key].trim();
+        if (value !== "") {
+          params.set(descriptor.param, value);
+        }
+        break;
+      }
+      case "boolean":
+        if (query[descriptor.key]) {
+          params.set(descriptor.param, "on");
+        }
+        break;
+    }
   }
   if (hasAdvancedFilters(query)) {
     params.set("advsearch", "1");

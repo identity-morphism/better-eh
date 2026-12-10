@@ -1,0 +1,120 @@
+/**
+ * Reader keyboard control: page turns, zoom keys, help, gallery exit, and page jump.
+ *
+ * Holding a key may scroll or pan; it may not fire a request per repeat. Space scrolls most of a
+ * screen and never turns the page.
+ */
+
+import { isKey } from "../keymap";
+import type { ReaderDirection } from "../reader-mode";
+import type { ReaderEnd } from "../reader-navigation";
+import { getSettings, updateSetting } from "../settings";
+import { isEditableTarget } from "../ui/dom";
+import type { ZoomController } from "../zoom";
+
+/** Everything the key handler needs from the mount. */
+export interface ViewerKeyDeps {
+  signal: AbortSignal;
+  zoom: ZoomController;
+  /** Whether the vertical stack owns the layout right now. */
+  continuous: () => boolean;
+  showCursor: () => void;
+  helpOpen: () => boolean;
+  setHelp: (open: boolean) => void;
+  returnToGallery: () => void;
+  togglePageJump: () => void;
+  reloadImage: () => void;
+  go: (direction: ReaderDirection) => void;
+  goEnd: (end: ReaderEnd) => void;
+}
+
+/** Register the reader keydown handler; it dies with the mount signal. */
+export function installViewerKeys(deps: ViewerKeyDeps): void {
+  const { zoom } = deps;
+  document.addEventListener(
+    "keydown",
+    (event) => {
+      if (isEditableTarget(event.target)) {
+        return;
+      }
+
+      if (event.ctrlKey || event.metaKey) {
+        const key = event.key.toUpperCase();
+        if (key === "=" || key === "+") {
+          event.preventDefault();
+          zoom.updateZoom(0.1, getSettings().fitHeight);
+          return;
+        }
+        if (key === "-" || key === "_") {
+          event.preventDefault();
+          zoom.updateZoom(-0.1, getSettings().fitHeight);
+          return;
+        }
+        if (key === "0") {
+          event.preventDefault();
+          zoom.updateZoom(null, getSettings().fitHeight);
+          return;
+        }
+      }
+
+      // Holding a key may scroll or pan; it may not fire a request per repeat.
+      const scrollKey = isKey(event, "up") || isKey(event, "down") || event.key === " ";
+      if (event.repeat && !scrollKey) {
+        return;
+      }
+
+      deps.showCursor();
+
+      if (zoom.handleKey(event, getSettings().fitHeight)) {
+        return;
+      }
+
+      if (isKey(event, "fit")) {
+        updateSetting("fitHeight", !getSettings().fitHeight);
+      } else if (isKey(event, "help")) {
+        deps.setHelp(!deps.helpOpen());
+      } else if (isKey(event, "gallery")) {
+        // Escape dismisses the shortcut panel first; a second press leaves the reader.
+        if (deps.helpOpen()) {
+          deps.setHelp(false);
+          return;
+        }
+        deps.returnToGallery();
+      } else if (isKey(event, "first")) {
+        event.preventDefault();
+        deps.goEnd("first");
+      } else if (isKey(event, "last")) {
+        event.preventDefault();
+        deps.goEnd("last");
+      } else if (event.key === " ") {
+        // Native Space/Shift+Space: scroll most of a screen. The document edge clamps;
+        // Space never turns the page.
+        event.preventDefault();
+        const step = Math.round(window.innerHeight * 0.75);
+        window.scrollBy(0, event.shiftKey ? -step : step);
+      } else if (isKey(event, "reload")) {
+        deps.reloadImage();
+      } else if (isKey(event, "up")) {
+        if (!getSettings().fitHeight || deps.continuous()) {
+          event.preventDefault();
+          window.scrollBy(0, -getSettings().scrollStep);
+        }
+      } else if (isKey(event, "down")) {
+        if (!getSettings().fitHeight || deps.continuous()) {
+          event.preventDefault();
+          window.scrollBy(0, getSettings().scrollStep);
+        }
+      } else if (isKey(event, "jump")) {
+        event.preventDefault();
+        deps.togglePageJump();
+      } else if (isKey(event, "next")) {
+        event.preventDefault();
+        deps.go("next");
+      } else if (isKey(event, "prev")) {
+        event.preventDefault();
+        deps.go("prev");
+      }
+    },
+    { signal: deps.signal },
+  );
+}

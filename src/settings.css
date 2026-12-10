@@ -141,7 +141,8 @@
   border-top: 1px solid var(--color-line);
 }
 
-.settings-number-grid {
+.settings-number-grid,
+.settings-select-grid {
   @apply grid grid-cols-1 gap-3 sm:grid-cols-2;
 }
 
