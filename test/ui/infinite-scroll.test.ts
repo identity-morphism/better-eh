@@ -224,7 +224,7 @@ describe("list infinite scroll", () => {
     ],
     prevHref: null,
     nextHref: "https://e-hentai.org/?f_search=test&p=1",
-    resultText: "Found 2 results.",
+    resultText: "Found 2 results",
   };
 
   test("keeps the pager when off and appends the next page's cards when on", async () => {

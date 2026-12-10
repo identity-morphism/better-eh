@@ -498,7 +498,7 @@ export function renderList(
     // Live so infinite-scroll appends announce the new total.
     "aria-live": "polite",
     text: rangeActive
-      ? `${shownItems.length} shown`
+      ? `${shownItems.length.toLocaleString("en-US")} shown`
       : (data.resultText ?? countText(data.items.length, "item")),
   });
   const header = listHeader({
@@ -515,7 +515,7 @@ export function renderList(
       relaxed > 0
         ? el("span", {
             class: "badge",
-            text: `${relaxed} relaxed ${plural(relaxed, "filter")}`,
+            text: `${relaxed.toLocaleString("en-US")} relaxed ${plural(relaxed, "filter")}`,
           })
         : null,
     ],
@@ -546,7 +546,9 @@ export function renderList(
       return;
     }
     const cards = grid.size();
-    countNode.textContent = rangeActive ? `${cards} shown` : countText(cards, "item");
+    countNode.textContent = rangeActive
+      ? `${cards.toLocaleString("en-US")} shown`
+      : countText(cards, "item");
   };
 
   const footer = el("div");

@@ -82,7 +82,7 @@
   height: 2px;
   opacity: 0;
   pointer-events: none;
-  background: linear-gradient(90deg, transparent, var(--color-accent), transparent);
+  background: var(--color-accent);
   background-size: 40% 100%;
   background-repeat: no-repeat;
 }

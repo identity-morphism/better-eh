@@ -19,7 +19,7 @@ const EMPTY: ListPageData = {
   items: [],
   prevHref: null,
   nextHref: null,
-  resultText: "Found 0 results.",
+  resultText: "Found 0 results",
 };
 
 const ONE: ListPageData = {

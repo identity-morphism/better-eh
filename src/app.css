@@ -139,7 +139,7 @@ a {
 .btn {
   @apply whitespace-nowrap text-body no-underline;
   height: var(--control-h);
-  padding-inline: 14px;
+  padding-inline: 16px;
   font-weight: 600;
 }
 
@@ -337,17 +337,16 @@ a {
   @apply flex items-center gap-2 border-accent bg-surface text-accent-text;
 }
 
-/* Uppercase section label: one size, one tracking, everywhere. */
+/* Section label: one size, one tracking, everywhere. */
 .eyebrow,
 .rail-label,
 .fav-head,
 .search-history-heading,
 .toplist-tab-group-title,
 .favorites-move-head {
-  @apply uppercase;
   font-size: var(--text-micro);
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.01em;
   color: var(--color-muted);
 }
 
@@ -481,12 +480,11 @@ input[type="radio"] {
   align-items: stretch;
   gap: 6px;
   margin: 0 -28px;
-  padding: 14px 28px 10px;
-  /* A solid, blurred bar: covers scrolling under it instead of letting rows ghost through a
+  padding: 16px 28px 8px;
+  /* A solid bar: covers scrolling under it instead of letting rows ghost through a
      gradient, with one hairline to say where the chrome ends. */
   border-bottom: 1px solid color-mix(in srgb, var(--color-line) 55%, transparent);
-  background: color-mix(in srgb, var(--color-canvas) 88%, transparent);
-  backdrop-filter: blur(12px);
+  background: var(--color-canvas);
 }
 
 .topbar-main {
@@ -508,7 +506,7 @@ input[type="radio"] {
 }
 
 .brand {
-  @apply inline-flex shrink-0 items-center rounded-control bg-parchment text-control font-extrabold tracking-[0.08em] text-burgundy no-underline;
+  @apply inline-flex shrink-0 items-center rounded-control bg-parchment text-control font-semibold text-burgundy no-underline;
   height: var(--control-h);
   padding-inline: 12px;
   box-shadow: var(--shadow-card);
@@ -570,8 +568,8 @@ input[type="radio"] {
 }
 
 .fact-label {
-  @apply text-meta text-muted uppercase;
-  letter-spacing: 0.06em;
+  @apply text-meta text-muted;
+  letter-spacing: 0.01em;
 }
 
 .fact-value {
@@ -584,7 +582,7 @@ input[type="radio"] {
 }
 
 .topbar-search-submit {
-  @apply cursor-pointer rounded-control border-0 text-meta;
+  @apply cursor-pointer rounded-inline border-0 text-meta;
   margin-right: 4px;
   height: 24px;
   padding-inline: 10px;
@@ -616,7 +614,7 @@ input[type="radio"] {
 }
 
 .list-heading h1 {
-  @apply m-0 text-heading tracking-[-0.01em];
+  @apply m-0 text-heading;
   font-weight: 600;
 }
 

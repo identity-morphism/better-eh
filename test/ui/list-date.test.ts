@@ -298,7 +298,7 @@ describe("posted-date range policy", () => {
     render(plain.data.page, plainUrl);
 
     expect(host.querySelectorAll(".card")).toHaveLength(3);
-    expect(host.querySelector(".list-summary")?.textContent).toBe("Found 1,234 results.");
+    expect(host.querySelector(".list-summary")?.textContent).toBe("Found 1,234 results");
     expect(host.querySelector(".date-filter-note")).toBeNull();
     expect(pagerNext()?.getAttribute("href")).toBe(NEXT_URL);
   });

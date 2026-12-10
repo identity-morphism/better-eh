@@ -64,7 +64,7 @@
 }
 
 .term-ns {
-  @apply shrink-0 text-micro tracking-[0.05em] uppercase;
+  @apply shrink-0 text-micro;
   color: var(--ns-color, var(--color-muted));
 }
 
@@ -111,10 +111,9 @@
 }
 
 .tag-option-badge {
-  @apply shrink-0 rounded-chip text-micro uppercase;
+  @apply shrink-0 rounded-chip text-micro;
   padding: 1px 4px;
   border: 1px solid;
-  letter-spacing: 0.04em;
   /* The namespace hue stays in the border and tint; small text keeps the high-contrast foreground. */
   color: var(--color-fg);
   border-color: color-mix(in srgb, var(--ns-color, var(--color-muted)) 45%, transparent);
@@ -189,43 +188,26 @@
 .cat-chip {
   padding-inline: 12px;
   border: 1px solid color-mix(in oklab, var(--cat, var(--color-accent)) 70%, transparent);
-  background: linear-gradient(
-    oklch(var(--cat-l-hi) var(--cat-c, 0.1) var(--cat-h, 20)),
-    oklch(var(--cat-l-lo) var(--cat-c, 0.1) var(--cat-h, 20))
-  );
+  background: oklch(var(--cat-l-hi) var(--cat-c, 0.1) var(--cat-h, 20));
   color: var(--color-fg);
 }
 
-/* A deselected category is still an interactive label, so only its gradient dims toward the
+/* A deselected category is still an interactive label, so only its fill dims toward the
    canvas; the label never fades with element opacity, which would drop it under 4.5:1. The
-   dimming is deep enough that the row reads by its pressed chips, not by ten loud gradients. */
+   dimming is deep enough that the row reads by its pressed chips, not by ten loud fills. */
 .cat-chip[aria-pressed="false"] {
-  background: linear-gradient(
-    color-mix(
-      in oklab,
-      oklch(var(--cat-l-hi) var(--cat-c, 0.1) var(--cat-h, 20)) 30%,
-      var(--color-canvas)
-    ),
-    color-mix(
-      in oklab,
-      oklch(var(--cat-l-lo) var(--cat-c, 0.1) var(--cat-h, 20)) 30%,
-      var(--color-canvas)
-    )
+  background: color-mix(
+    in oklab,
+    oklch(var(--cat-l-hi) var(--cat-c, 0.1) var(--cat-h, 20)) 30%,
+    var(--color-canvas)
   );
 }
 
 .cat-chip[aria-pressed="false"]:hover {
-  background: linear-gradient(
-    color-mix(
-      in oklab,
-      oklch(var(--cat-l-hi) var(--cat-c, 0.1) var(--cat-h, 20)) 45%,
-      var(--color-canvas)
-    ),
-    color-mix(
-      in oklab,
-      oklch(var(--cat-l-lo) var(--cat-c, 0.1) var(--cat-h, 20)) 45%,
-      var(--color-canvas)
-    )
+  background: color-mix(
+    in oklab,
+    oklch(var(--cat-l-hi) var(--cat-c, 0.1) var(--cat-h, 20)) 45%,
+    var(--color-canvas)
   );
 }
 

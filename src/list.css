@@ -8,7 +8,7 @@
   display: flex;
   align-items: flex-start;
   gap: var(--gap, 12px);
-  padding: 18px 0 10px;
+  padding: 16px 0 8px;
 }
 
 .card-column {
@@ -25,8 +25,7 @@
   box-shadow: var(--shadow-card);
   transition:
     border-color var(--motion-fast) var(--ease-out),
-    box-shadow var(--motion-fast) var(--ease-out),
-    transform var(--motion-fast) var(--ease-out);
+    box-shadow var(--motion-fast) var(--ease-out);
   /* Offscreen cards skip layout and paint; the estimate is a 250px column's cover
      (250 x 353) plus the body, and `auto` remembers each card's real box once measured. */
   content-visibility: auto;
@@ -36,12 +35,6 @@
 .card:hover {
   @apply border-line-strong;
   box-shadow: var(--shadow-card-hover);
-  transform: translateY(-2px);
-}
-
-/* The cover breathes a step under the pointer; the wrap clips it, so the card never grows. */
-.card:hover .card-cover img {
-  transform: scale(1.03);
 }
 
 /* A favorited card wears its folder's colour as an outline, so favorites read at a glance in a
@@ -70,10 +63,6 @@
   @apply block h-auto w-full;
 }
 
-.card-cover img {
-  transition: transform 0.35s var(--ease-out);
-}
-
 /* A long-strip thumbnail keeps its card at a sane height and shows its top edge; the alternative
    is one enormous card stretching a whole masonry column and leaving its neighbours blank. */
 .card-cover.is-tall-cover {
@@ -91,11 +80,7 @@
    cannot land on the title. */
 .card-cover.is-missing {
   @apply grid aspect-[250/353] place-items-center text-meta text-muted;
-  background: radial-gradient(
-    circle at 50% 38%,
-    var(--color-panel-hover),
-    var(--color-surface) 75%
-  );
+  background: var(--color-surface);
   box-shadow: inset 0 0 0 1px var(--thumb-ring);
 }
 

@@ -21,7 +21,7 @@
 }
 
 .gallery-cover {
-  @apply w-[250px] overflow-hidden rounded-control bg-surface;
+  @apply w-[250px] overflow-hidden rounded-inline bg-surface;
   border: 1px solid var(--color-line-strong);
   box-shadow: var(--shadow-card-hover);
 }
@@ -40,11 +40,7 @@
 /* Same missing-cover ratio as the card placeholder (list.css), so the box cannot jump. */
 .gallery-cover.is-missing {
   @apply grid aspect-[250/353] place-items-center text-meta text-muted;
-  background: radial-gradient(
-    circle at 50% 38%,
-    var(--color-panel-hover),
-    var(--color-surface) 75%
-  );
+  background: var(--color-surface);
 }
 
 /* The title fragment is phrasing content (the viewer puts it inside its <h1>), so its blocks are
@@ -91,7 +87,7 @@
 }
 
 .gallery-title .title-primary {
-  @apply block text-display leading-[1.22] tracking-[-0.01em] text-fg;
+  @apply block text-display leading-[1.22] text-fg;
   font-weight: 600;
   /* An unbroken title token wraps instead of widening the header column. */
   overflow-wrap: anywhere;

@@ -38,7 +38,7 @@ export function renderTopbar(options: TopbarOptions): HTMLElement {
   const input = searchInput({
     name: "f_search",
     value: initial.text,
-    placeholder: "Search tags or titles",
+    placeholder: "Search",
     "aria-label": "Search tags or titles",
     "aria-keyshortcuts": "Control+K Meta+K",
   });

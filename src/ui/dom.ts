@@ -224,7 +224,7 @@ export function plural(count: number, singular: string, pluralForm = `${singular
 
 /** `count` followed by its matching noun, e.g. `3 votes` or `1 gallery`. */
 export function countText(count: number, singular: string, pluralForm?: string): string {
-  return `${count} ${plural(count, singular, pluralForm)}`;
+  return `${count.toLocaleString("en-US")} ${plural(count, singular, pluralForm)}`;
 }
 
 /**

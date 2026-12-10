@@ -143,7 +143,7 @@ export function ratingControl(options: RatingControlOptions): HTMLElement {
         }
       },
       success: (result) => {
-        label.textContent = "Thanks for rating!";
+        label.textContent = "Thanks for rating";
         if (result.votes !== null) {
           count.textContent = countText(result.votes, "vote");
         }
