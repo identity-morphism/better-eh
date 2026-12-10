@@ -319,7 +319,6 @@ body.hud-pinned #page-nav button {
   bottom: 12px;
   transform: translateX(-50%);
   z-index: 30;
-  padding: 6px 8px;
   pointer-events: auto;
 }
 
@@ -336,24 +335,30 @@ body.hud-pinned #page-nav button {
   text-shadow: var(--text-scrim);
 }
 
+/* The field wears the counter's own text style: no box, fill or underline at rest, so opening
+   the jump reads as the counter becoming editable rather than a new control appearing. */
 .page-jump-input {
   font-size: var(--text-section);
   color: var(--color-fg);
   font-weight: 500;
   letter-spacing: 0.02em;
-  text-align: right;
-  background: var(--scrim-control);
+  text-shadow: var(--text-scrim);
+  text-align: center;
+  font-family: inherit;
+  background: none;
   border: 0;
-  border-bottom: 1px solid var(--color-accent);
   border-radius: 0;
-  padding: 0 4px;
+  padding: 0;
   outline: none;
+  caret-color: var(--color-accent);
 }
 
-.page-jump-input:focus-visible {
-  outline: 2px solid var(--color-accent);
-  outline-offset: 2px;
+.page-jump-input::selection {
+  background: color-mix(in srgb, var(--color-accent) 40%, transparent);
 }
+
+/* No focus box at rest or focused: the caret and the selection are the focus cue here, and the
+   forced-colors block still outlines the field for high-contrast users. */
 
 .page-jump-total {
   font-size: var(--text-section);
@@ -364,8 +369,10 @@ body.hud-pinned #page-nav button {
 }
 
 .page-jump-go {
-  font-size: var(--text-meta);
-  color: color-mix(in srgb, var(--color-fg) 70%, transparent);
+  font-size: var(--text-section);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: color-mix(in srgb, var(--color-fg) 60%, transparent);
   text-shadow: var(--text-scrim);
   background: none;
   border: 0;
