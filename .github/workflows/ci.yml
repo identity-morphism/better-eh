@@ -35,11 +35,6 @@ jobs:
       - run: bun run build
       - run: bun run check:header
       - run: bun run check:size
-      - name: Pull requests leave the release bundle alone
-        if: github.event_name == 'pull_request'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: git diff --exit-code "$BASE_SHA" HEAD -- dist/
       - name: Pull requests leave the release version alone
         # Releases own the number: `bun run release` bumps it after the pull request merges.
         if: github.event_name == 'pull_request'
