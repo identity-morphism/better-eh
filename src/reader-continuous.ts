@@ -164,6 +164,8 @@ export function createContinuousAdapter(deps: ReaderAdapterDeps): ModeAdapter {
   let nearbyScan: NearbyScan | null = null;
   /** Bumped whenever a page joins, loads, fails or the window resizes. */
   let layoutRevision = 0;
+  /** The first give-up announces itself; a stack of failures must not toast once per page. */
+  let announcedFailure = false;
   let hudState: ReaderHudState | null = null;
 
   const invalidateGeometry = (): void => {
@@ -197,7 +199,6 @@ export function createContinuousAdapter(deps: ReaderAdapterDeps): ModeAdapter {
     const retry = buttonEl({
       class: "btn btn-small reader-page-retry",
       text: "Retry",
-      style: "position: absolute; z-index: 1;",
     });
     retry.hidden = true;
     node.append(img, retry);
@@ -223,6 +224,10 @@ export function createContinuousAdapter(deps: ReaderAdapterDeps): ModeAdapter {
         node.classList.add("is-failed");
         retry.hidden = false;
         invalidateGeometry();
+        if (!announcedFailure) {
+          announcedFailure = true;
+          options.toast("A page could not be loaded");
+        }
       },
       onLoaded: () => {
         node.classList.remove("is-loading");

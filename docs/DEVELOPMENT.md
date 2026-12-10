@@ -45,17 +45,17 @@ PORT=8081 bun run dev   # --port 8081 / --port=8081 also work when :8080 is take
 ```
 
 `build.ts` compiles `src/tailwind.css` into `.cache/app.css` (Git-ignored), imported as text and
-injected with `GM_addStyle` next to the viewer stylesheet.
+injected with one `GM_addStyle` call.
 
-**Two stylesheets, two cascade roles.** `.cache/app.css` sits entirely inside Tailwind layers
-(`theme`, `base`, `components`, `utilities`); `src/style.css` is injected by a second `GM_addStyle`
-call, unlayered and outside the pipeline. Unlayered beats layered regardless of specificity, so the
-viewer sheet outranks the whole app: keep every selector in it viewer-scoped (`#id`, `body.<state>`,
-`html:has(…)`, or a `reader-`/`hud-`/`img-error-`/`page-nav-` class), because one unscoped rule
-there silently outranks the app. `test/ui/style-scope.test.ts` enforces the scoping and snapshots
-the Tailwind import order. The rule cuts both ways: a page's own unlayered CSS outranks every
-layered app rule, and the fixture and smoke pages carry no site CSS, so no gate observes that
-contest.
+**One stylesheet, layer-ordered cascade roles.** `.cache/app.css` sits inside Tailwind layers
+(`theme`, `base`, `components`, `utilities`, `reader`); the viewer sheet `src/style.css` compiles
+into the final `reader` layer, so layer order makes its rules outrank app components and utilities
+regardless of specificity. `test/ui/style-layer.test.ts` pins that wiring. Keep every selector in
+the viewer sheet viewer-scoped (`#id`, `body.<state>`, `html:has(…)`, or a
+`reader-`/`hud-`/`img-error-`/`page-nav-` class) by convention: it keeps the brief pre-sweep paint
+honest, before the shell hides the document and removes the host stylesheets. A page's own
+unlayered CSS would outrank every layered app rule, but the sweep deletes those sheets and the
+document stays hidden until the shell is ready, so no gate needs to observe that contest.
 
 **Live reload.** The dev server serves `http://localhost:8080/better-eh.user.js`. Open that URL and
 click **Track external edits** (not "Install") in the Violentmonkey installer, then tick **Reload

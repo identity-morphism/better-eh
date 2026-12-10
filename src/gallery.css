@@ -24,8 +24,20 @@
   border: 1px solid var(--color-line-strong);
 }
 
+/* A long-strip cover is capped and top-cropped, mirroring the card treatment in list.css. */
+.gallery-cover.is-tall-cover {
+  aspect-ratio: 1 / 2.5;
+}
+
+.gallery-cover.is-tall-cover img {
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+/* Same missing-cover ratio as the card placeholder (list.css), so the box cannot jump. */
 .gallery-cover.is-missing {
-  @apply grid aspect-[250/364] place-items-center text-meta text-muted;
+  @apply grid aspect-[250/353] place-items-center text-meta text-muted;
 }
 
 /* The title fragment is phrasing content (the viewer puts it inside its <h1>), so its blocks are
@@ -74,11 +86,14 @@
 .gallery-title .title-primary {
   @apply block text-display leading-[1.22] tracking-[-0.01em] text-fg;
   font-weight: 600;
+  /* An unbroken title token wraps instead of widening the header column. */
+  overflow-wrap: anywhere;
 }
 
 .gallery-title .title-secondary,
 .gallery-title .title-alt {
   @apply text-title-2 font-normal text-muted;
+  overflow-wrap: anywhere;
 }
 
 /* The primary title is its own block here, so the secondary starts a new line; a separator would
@@ -91,11 +106,17 @@
   @apply mt-3.5 flex flex-wrap items-center gap-x-3 gap-y-2 text-control text-muted;
 }
 
+/* Meta items shrink and wrap instead of pushing the header wider than its column. */
+.gallery-meta > * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .cat-badge {
   /* Label and dot share the category hue; only lightness differs, so the light label clears
      4.5:1 on the card panel for all ten categories. */
-  --cat-fg: oklch(0.85 calc(var(--cat-c, 0.1) * 0.45) var(--cat-h, 20));
-  --cat: oklch(0.72 var(--cat-c, 0.1) var(--cat-h, 20));
+  --cat-fg: oklch(var(--cat-badge-fg-l) calc(var(--cat-c, 0.1) * 0.45) var(--cat-h, 20));
+  --cat: oklch(var(--cat-badge-l) var(--cat-c, 0.1) var(--cat-h, 20));
   @apply inline-flex items-center gap-1.5 rounded-chip text-meta font-medium;
   padding: 2px 8px;
   border: 1px solid;
@@ -181,7 +202,7 @@
 
 .fav-btn {
   @apply max-w-full overflow-hidden whitespace-nowrap text-body text-muted;
-  height: 32px;
+  height: var(--control-h);
   padding-inline: 12px;
   font-weight: 600;
 }
@@ -219,6 +240,9 @@
 .tag-ns {
   @apply w-[4.75rem] shrink-0 pt-1.5 text-meta tracking-[0.02em] lowercase;
   color: var(--ns-color, var(--color-muted));
+  /* A raw unknown namespace can be arbitrarily long; let it wrap inside its column. */
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .tag-chips {
@@ -234,10 +258,14 @@
 }
 
 .tag-chip {
-  @apply rounded-none bg-panel text-control text-muted no-underline;
+  @apply rounded-control bg-panel text-control text-muted no-underline;
   padding: 4px 10px;
   border: 1px solid;
   border-color: var(--ns-color, var(--color-line));
+  /* A long unbroken tag wraps inside the row instead of pushing past the viewport. */
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   transition:
     color 0.15s,
     background-color 0.15s,
@@ -246,6 +274,8 @@
 
 .tag-chip-wrap {
   @apply inline-flex items-stretch;
+  min-width: 0;
+  max-width: 100%;
 }
 
 /* Touch has no context menu; coarse and no-hover pointers get a visible menu trigger. */
@@ -293,8 +323,8 @@
   background: var(--tag-mark, currentColor);
 }
 
+/* No opacity fade: at 0.55 the muted label fell to ~2.8:1. The strike carries the state. */
 .tag-chip.is-my-hidden {
-  opacity: 0.55;
   text-decoration: line-through;
   text-decoration-color: var(--color-muted);
 }

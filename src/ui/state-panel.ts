@@ -76,12 +76,18 @@ export function statePanel(options: StatePanelOptions): HTMLElement {
     children.push(el("div", { class: "state-actions" }, ...actions.map(actionNode)));
   }
 
+  // The alert owns only the explanation: putting `role="alert"` on the whole panel made the
+  // assertive announcement read the action buttons as part of the message.
+  const message = el(
+    "div",
+    tone === "error" ? { role: "alert" } : {},
+    ...children.slice(0, actions.length > 0 ? -1 : undefined),
+  );
+
   return el(
     "div",
-    {
-      class: tone === "error" ? "error-view" : "empty-state",
-      role: tone === "error" ? "alert" : null,
-    },
-    ...children,
+    { class: tone === "error" ? "error-view" : "empty-state" },
+    message,
+    ...(actions.length > 0 ? children.slice(-1) : []),
   );
 }

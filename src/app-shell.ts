@@ -207,8 +207,10 @@ export function createAppShell(env: ShellEnvironment): AppShell {
         return;
       }
       root.style.setProperty("visibility", "hidden", "important");
-      // The theme's canvas colour; the stylesheet is not injected yet at document-start.
-      root.style.setProperty("background", "#34353b", "important");
+      // The theme's canvas colour (`--color-canvas` in tailwind.css); the stylesheet is not
+      // injected yet at document-start, so the literal is only the pre-injection fallback and
+      // the var takes over as soon as the app sheet lands.
+      root.style.setProperty("background", "var(--color-canvas, #34353b)", "important");
     };
     apply();
   }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { requireShell, SHELL_IDS } from "../../src/views/shell";
+import { requireShell, SHELL_IDS } from "../../src/views/viewer-shell";
 import { parseDocument } from "../parse-dom";
 import { installDom } from "../ui/dom";
 

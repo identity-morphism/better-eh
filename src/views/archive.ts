@@ -84,7 +84,12 @@ function optionCard(
 ): HTMLElement {
   const available = archiveOptionAvailable(option);
   const note = unavailableNote(option);
-  const status = el("p", { class: "archive-option-status", role: "status", "aria-live": "polite" });
+  const status = el("p", {
+    class: "archive-option-status",
+    role: "status",
+    "aria-live": "polite",
+    tabindex: "-1",
+  });
   const button: HTMLButtonElement = buttonEl({
     class: "btn btn-primary archive-download",
     disabled: available ? null : "disabled",
@@ -116,6 +121,10 @@ function optionCard(
           status.textContent = "Archive ready. Starting the download…";
           openDownload(href);
         },
+        // Every button stays disabled after a handoff, so success lands focus on the status
+        // that explains why; a failure re-enables the buttons and returns focus to this one.
+        settle: () => status,
+        recover: () => button,
         failure: "The archive could not be prepared.",
         failed: (message) => {
           status.setAttribute("role", "alert");

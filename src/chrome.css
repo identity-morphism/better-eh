@@ -1,16 +1,14 @@
-/* Misc chrome, responsive rules, shared overlays, search history and forced colours. */
+/* Misc chrome, responsive rules, shared overlays and search history. */
 /* ------------------------------------------------------------ misc chrome */
 
+/* The box itself is the shared interactive recipe (app.css); only placement and the
+   off-screen rest state live here. */
 .eh-skip {
   position: fixed;
   top: 8px;
   left: 8px;
-  z-index: 600;
+  z-index: var(--z-skip);
   padding: 8px 14px;
-  border: 1px solid var(--color-line-strong);
-  border-radius: var(--radius-control);
-  background: var(--color-panel);
-  color: var(--color-fg);
   text-decoration: none;
   transform: translateY(-200%);
 }
@@ -22,6 +20,12 @@
 
 .eh-banner-host {
   @apply flex w-full flex-col items-center gap-2 px-7 pt-2.5;
+}
+
+/* `display:flex` above would override the UA `[hidden]` rule; an empty host must not keep
+   its padded strip on screen when the last banner closes. */
+.eh-banner-host[hidden] {
+  display: none;
 }
 
 .eh-banner {
@@ -41,8 +45,9 @@
   @apply shrink-0 opacity-70;
 }
 
+/* Shape from the ghost-icon recipe (app.css); only size and placement are local. */
 .eh-banner-close {
-  @apply ml-auto inline-grid size-6 cursor-pointer place-items-center border-0 bg-transparent p-0.5 text-inherit opacity-70;
+  @apply ml-auto size-6 p-0.5 text-inherit opacity-70;
 }
 
 .eh-banner-close:hover {
@@ -50,7 +55,8 @@
 }
 
 .eh-toast {
-  @apply fixed bottom-[26px] left-1/2 z-[350] rounded-chip bg-panel px-4 py-2 text-control text-fg opacity-0 shadow-float;
+  @apply fixed bottom-[26px] left-1/2 rounded-chip bg-panel px-4 py-2 text-control text-fg opacity-0 shadow-float;
+  z-index: var(--z-toast);
   border: 1px solid var(--color-line-strong);
   pointer-events: none;
   transform: translate(-50%, 8px);
@@ -68,7 +74,7 @@
   position: fixed;
   top: 0;
   left: 0;
-  z-index: 500;
+  z-index: var(--z-loading);
   width: 100%;
   height: 2px;
   opacity: 0;
@@ -180,11 +186,10 @@ body.is-loading .eh-loading {
 
   /* Keep the active filters to one row on a phone. Wrapping made a long query grow the sticky
      header by several lines; the row already has the shared edge-fade treatment. */
+  /* Suppression and overscroll come from the shared scrolling-row recipe (app.css). */
   .search-filters {
     flex-wrap: nowrap;
     overflow-x: auto;
-    overscroll-behavior-x: contain;
-    scrollbar-width: none;
     -webkit-overflow-scrolling: touch;
   }
 
@@ -204,6 +209,71 @@ body.is-loading .eh-loading {
 
   .gallery-meta {
     @apply gap-x-3 gap-y-1;
+  }
+}
+
+/* Coarse pointers: dense controls grow to 44px hit areas and inline meta links to the 24px
+   WCAG 2.5.8 floor. Fine pointers keep the compact rows. */
+@media (pointer: coarse) {
+  .btn-small,
+  .pager-btn,
+  .pager-num,
+  .cat-chip,
+  .quick-tag,
+  .quick-tag-edit,
+  .settings-jump-link,
+  .toplist-jump-link,
+  .fav-btn,
+  .favorites-tab,
+  .settings-key-capture,
+  .filters-summary,
+  .term-chip {
+    min-height: var(--touch-target);
+  }
+
+  .comment-vote,
+  .rating-star {
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
+  }
+
+  .eh-banner-close {
+    width: var(--touch-target);
+    height: var(--touch-target);
+  }
+
+  .tag-menu-trigger {
+    width: var(--touch-target);
+  }
+
+  .check {
+    min-height: var(--touch-target);
+  }
+
+  .settings-key-remove {
+    display: inline-flex;
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
+    align-items: center;
+    justify-content: center;
+  }
+
+  .card-torrent,
+  .news-comments,
+  .gallery-torrents-back,
+  .home-link,
+  .comment-edit,
+  .comment-retry,
+  .gallery-meta a,
+  .toplist-uploader,
+  .toplist-torrents {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+  }
+
+  .toplist-row {
+    min-height: var(--touch-target);
   }
 }
 
@@ -273,16 +343,11 @@ body.is-loading .eh-loading {
   @apply flex items-stretch gap-1;
 }
 
+/* Shape and transition come from the shared interactive-box recipe (app.css). */
 .search-history-query,
 .continue-link {
-  @apply flex min-w-0 flex-1 cursor-pointer bg-canvas text-left text-control text-fg;
+  @apply min-w-0 flex-1 bg-canvas text-left text-control text-fg;
   padding: 4px 8px;
-  border: 1px solid var(--color-line);
-  border-radius: var(--radius-row);
-  transition:
-    color 0.15s,
-    background-color 0.15s,
-    border-color 0.15s;
 }
 
 .search-history-query {
@@ -294,7 +359,7 @@ body.is-loading .eh-loading {
 .search-history-query:focus-visible,
 .continue-link:hover,
 .continue-link:focus-visible {
-  @apply border-accent bg-panel-hover;
+  @apply border-accent-text bg-panel-hover;
 }
 
 .search-history-name,
@@ -319,10 +384,6 @@ body.is-loading .eh-loading {
 .continue-remove:focus-visible {
   @apply bg-panel text-danger-text;
   border-color: var(--color-accent);
-}
-
-.search-history-edit {
-  @apply cursor-pointer self-start border-0 bg-transparent p-0 text-meta text-muted underline-offset-2;
 }
 
 .search-history-clear,
@@ -356,78 +417,4 @@ body.is-loading .eh-loading {
 
 .continue-progress {
   @apply block h-1 w-full overflow-hidden rounded-chip bg-panel-hover;
-}
-
-/* ------------------------------------------------------------ forced colors */
-
-@media (forced-colors: active) {
-  /* Author colours disappear under a forced palette; keep the control borders and state colours
-     that carry meaning, and let the system own the text/background pair. */
-  .btn,
-  .fav-btn,
-  .pager-btn,
-  .pager-num,
-  .cat-chip,
-  .term-toggle,
-  .tag-chip,
-  .card,
-  .gallery-header,
-  .settings-section,
-  .comment,
-  .topbar-search,
-  .field-input,
-  .field-select,
-  .eh-popover,
-  .tag-menu-color,
-  .pager-jump-input {
-    border: 1px solid CanvasText;
-  }
-
-  .btn-primary,
-  .topbar-search-submit,
-  .pager-num.is-current,
-  .cat-chip[aria-pressed="true"],
-  .quick-tag[aria-pressed="true"],
-  .tag-combobox-exclude[aria-pressed="true"] {
-    background: Highlight;
-    border-color: Highlight;
-    color: HighlightText;
-  }
-
-  .card:hover,
-  .card:focus-within {
-    transform: none;
-  }
-
-  .eh-popover {
-    background: Canvas;
-    color: CanvasText;
-    box-shadow: none;
-  }
-
-  .card.is-favorite,
-  .card-posted.is-favorite,
-  .comment-score,
-  .comment-votes,
-  :focus-visible {
-    outline: 2px solid CanvasText;
-    outline-offset: 2px;
-  }
-
-  /* The saved colour is decorative and disappears under a forced palette; keep the watched dot
-     and the hidden strike readable with the system colours. */
-  .tag-chip.is-my-watched::after {
-    background: CanvasText;
-  }
-
-  .tag-chip.is-my-hidden {
-    opacity: 1;
-    text-decoration-color: CanvasText;
-  }
-
-  /* Progress fills keep their meaning in the forced palette. */
-  .card-progress-fill,
-  .continue-progress-fill {
-    background: Highlight;
-  }
 }

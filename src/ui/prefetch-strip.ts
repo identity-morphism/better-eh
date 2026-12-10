@@ -51,10 +51,15 @@ export function createPrefetchStrip(root: HTMLElement): PrefetchStrip {
         node.title = "";
         node.textContent = "";
         node.setAttribute("aria-hidden", "true");
+        node.removeAttribute("role");
+        node.removeAttribute("aria-label");
       } else {
         node.title = entry.title;
         node.textContent = entry.label;
         node.removeAttribute("aria-hidden");
+        // State lives in colour/pulse visually; the list item name carries it in words.
+        node.setAttribute("role", "listitem");
+        node.setAttribute("aria-label", entry.title);
       }
       ordered.push(node);
     }

@@ -87,10 +87,16 @@ function torrentCard(
           text: name,
         });
 
-  const detailsSlot = el("div", { class: "gallery-torrent-details-slot", hidden: "" });
+  const detailsId = `gallery-torrent-details-${torrent.gtid}`;
+  const detailsSlot = el("div", {
+    class: "gallery-torrent-details-slot",
+    id: detailsId,
+    hidden: "",
+  });
   const button = buttonEl({
     class: "btn btn-small gallery-torrent-details-button",
     "aria-expanded": "false",
+    "aria-controls": detailsId,
     text: "Details",
   });
 
@@ -123,6 +129,9 @@ function torrentCard(
         setBusy: (busy) => {
           button.disabled = busy;
         },
+        // Disabling Details drops its focus; both outcomes put it back on the button.
+        settle: () => button,
+        recover: () => button,
         success: (info) => {
           panel.removeAttribute("aria-busy");
           panel.replaceChildren(...infoNodes(info));
@@ -130,9 +139,11 @@ function torrentCard(
         failure: "Torrent details could not be loaded.",
         failed: (message) => {
           panel.removeAttribute("aria-busy");
-          panel.replaceChildren(
-            el("p", { class: "gallery-torrent-error", role: "alert", text: message }),
-          );
+          // Insert the alert empty, then fill it: assistive tech ignores a node that arrives
+          // already carrying its text (see `announceInto`).
+          const alert = el("p", { class: "gallery-torrent-error", role: "alert" });
+          panel.replaceChildren(alert);
+          alert.textContent = message;
         },
       });
     },

@@ -77,8 +77,9 @@
 - **`src/settings-schema.ts`**: the single declaration of every scalar preference (default, control,
   bounds, hint); the store, panel, validation and import/export derive from it.
 - **`src/views/`**: `viewer`, `gallery`, `gallery-torrents`, `archive`, `list`, `favorites`,
-  `toplist`, `torrents`, `home`, `my-tags` and `settings` render modules; `shell.ts` names the
-  viewer shell's element contract. The gallery composes `src/ui/gallery-tag-row.ts` for tags and
+  `toplist`, `torrents`, `home`, `my-tags` and `settings` render modules; `viewer-shell.ts` owns
+  the viewer shell's element contract (ids, lookup, icon seeding). The gallery composes
+  `src/ui/gallery-tag-row.ts` for tags and
   keeps the header, grid and paging.
 - **`src/view-mode.ts`**: the one owner of body view-mode classes.
 - **`src/ui/`**: DOM helpers (`el`, the non-submitting `buttonEl`, inputs, icons); top bar and site
@@ -93,12 +94,13 @@
   (interactive boxes, ghost
   icon buttons, tab/filter active treatment, uppercase eyebrows, scrolling-row fade, settings
   rows/fields, status lines) live in `app.css`; a feature sheet adds only its differences.
-- **`src/style.css`**: viewer-only styles, injected by a second `GM_addStyle` call (after the app
-  sheet) unlayered beside the compiled Tailwind output (see `src/ui/styles.ts`), so the reader
-  outranks the layered app. Every selector must stay viewer-scoped (`#id`, `body.<state>`,
-  `html:has(…)`, or a `reader-`/`hud-`/`img-error-`/`page-nav-` class) — `test/ui/style-scope.test.ts`
-  enforces it and snapshots the Tailwind import order — and any element whose `display` it sets
-  hides through `[hidden]` rather than preflight.
+- **`src/style.css`**: viewer-only styles, compiled into the one app bundle in the final
+  `reader` layer (declared last in `src/tailwind.css`), so layer order makes the reader outrank
+  app components and utilities and the shell injects a single sheet (see `src/ui/styles.ts`) —
+  `test/ui/style-layer.test.ts` pins that wiring. Selectors stay viewer-scoped (`#id`,
+  `body.<state>`, `html:has(…)`, or a `reader-`/`hud-`/`img-error-`/`page-nav-` class) by
+  convention, and any element whose `display` it sets hides through `[hidden]` rather than
+  preflight.
 - **`src/settings.ts` / `src/keymap.ts` / `src/log.ts` / `src/menu.ts`**: settings store, key
   bindings, debug logging, menu commands.
 
@@ -147,7 +149,7 @@ the seam; its lifecycle deps now default from globals instead of eight shell lam
 reader adapters for single/spread (the spread companion-fetch guards are race-tested and covered
 only through full viewer mounts, so unifying them waits until the seam has direct tests — the
 network dedupe already prevents double fetches); the Tailwind pipeline with its ordered component
-sheets (layers, not order, decide the viewer contest, and the new selector test gates the rest);
+sheets (layers, not order, decide the viewer contest, and the layer test gates the wiring);
 the generic snapshot policy, mirror fetch shape and three-stage version gates (genuinely different
 failure modes and actors); the hand-rolled watch/serve in `build.ts` (`bun build --watch` would
 restart the process and bounce the dev-server port); and the `publish-data` token dance itself

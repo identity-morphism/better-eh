@@ -63,6 +63,7 @@ function dismiss(message: Message, banner: HTMLElement): void {
   }
 
   // Move focus off the button before it leaves the document, or it falls to <body>.
+  const hadFocus = banner.contains(document.activeElement);
   const next = messages[0]?.node;
   banner.remove();
   message.node = null;
@@ -74,6 +75,11 @@ function dismiss(message: Message, banner: HTMLElement): void {
   }
   if (host) {
     host.hidden = true;
+  }
+  // The last banner took its Dismiss button (and the user's focus) with it: land on the view
+  // host instead of the document body, so the next Tab continues from the content.
+  if (hadFocus) {
+    document.getElementById("eh-view")?.focus();
   }
 }
 

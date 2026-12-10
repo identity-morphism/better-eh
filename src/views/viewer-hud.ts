@@ -42,9 +42,32 @@ export function createViewerHud(
   let resumeTimer: number | undefined;
   let resumePage: PageData | null = null;
 
+  // Page turns announce through the status region, throttled so a scrolling stack does not
+  // talk over itself; the counter text itself is the button's name, never a live region. A
+  // throttled turn still announces on the trailing edge, so the page the reader settles on
+  // is the one that gets spoken.
+  let lastAnnouncedAt = 0;
+  let trailingTimer: number | undefined;
   const syncCounter = (page: PageData): void => {
     ui.elCounter.textContent = page.counterText;
     ui.elCounter.setAttribute("aria-label", `Go to page. Page ${page.counterText}`);
+    const now = Date.now();
+    const announce = (): void => {
+      lastAnnouncedAt = Date.now();
+      ui.elStatus.textContent = `Page ${page.counterText}`;
+    };
+    if (now - lastAnnouncedAt >= 800) {
+      announce();
+      return;
+    }
+    window.clearTimeout(trailingTimer);
+    trailingTimer = window.setTimeout(
+      () => {
+        trailingTimer = undefined;
+        announce();
+      },
+      800 - (now - lastAnnouncedAt),
+    );
   };
 
   const flushResume = (): void => {
@@ -124,6 +147,10 @@ export function createViewerHud(
       if (resumeTimer !== undefined) {
         window.clearTimeout(resumeTimer);
         resumeTimer = undefined;
+      }
+      if (trailingTimer !== undefined) {
+        window.clearTimeout(trailingTimer);
+        trailingTimer = undefined;
       }
       flushResume();
     },

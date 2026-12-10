@@ -171,7 +171,18 @@ export function mountViewer(
   };
 
   const setHelp = (open: boolean): void => {
+    // Read focus before hiding: hiding the focused panel drops focus to <body> synchronously,
+    // after which the restore below would never see it (the popover trap in popover.ts).
+    const hadFocus = !open && ui.elHelp.contains(document.activeElement);
     ui.elHelp.hidden = !open;
+    ui.elHelpButton.setAttribute("aria-expanded", String(open));
+    if (open) {
+      // Focus the panel: opening it by keyboard or touch must not stay silent to AT, and
+      // Escape (handled globally) returns focus to the button below.
+      ui.elHelp.focus();
+    } else if (hadFocus) {
+      ui.elHelpButton.focus();
+    }
   };
 
   let activeMode = getSettings().readerMode;
@@ -198,6 +209,9 @@ export function mountViewer(
     ui.elErrorNative.href = nativeUrl(page.viewerUrl);
     ui.elErrorNative.textContent = "Open native page";
     ui.elError.hidden = false;
+    // `role="alert"` announces but never moves focus; keyboard users still had to hunt for
+    // Retry, so focus it directly.
+    ui.elErrorRetry.focus();
   };
 
   const navigation = createReaderNavigation({
@@ -447,6 +461,15 @@ export function mountViewer(
   ui.elCounter.addEventListener("click", () => pageJump.toggle(), { signal: ctx.signal });
 
   ui.elErrorRetry.addEventListener("click", retryPage, { signal: ctx.signal });
+
+  ui.elHelpButton.addEventListener(
+    "click",
+    () => {
+      // Toggle: open exactly when the panel is currently hidden.
+      setHelp(ui.elHelp.hasAttribute("hidden"));
+    },
+    { signal: ctx.signal },
+  );
 
   installViewerKeys({
     signal: ctx.signal,

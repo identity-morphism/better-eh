@@ -50,14 +50,18 @@ describe("torrents view", () => {
 
     const first = rows[0];
     expect(first?.querySelector(".torrent-name-text")?.textContent).toContain("TKSpower");
-    expect(first?.querySelector(".torrent-seeds")?.textContent).toBe("1");
-    expect(first?.querySelector(".torrent-peers")?.textContent).toBe("0");
-    expect(first?.querySelector(".torrent-downloads")?.textContent).toBe("0");
+    // The spoken label rides inside the cell (only exposed where the header row is hidden);
+    // the value itself stays the cell's visible text.
+    expect(first?.querySelector(".torrent-seeds .torrent-cell-label")?.textContent).toBe("Seeds: ");
+    expect(first?.querySelector(".torrent-seeds")?.textContent).toContain("1");
+    expect(first?.querySelector(".torrent-peers")?.textContent).toContain("0");
+    expect(first?.querySelector(".torrent-downloads")?.textContent).toContain("0");
 
     const size = requireNode<HTMLElement>(host, ".torrent-row .torrent-size");
     const seeds = requireNode<HTMLElement>(host, ".torrent-row .torrent-seeds");
-    expect(size.getAttribute("aria-label")).toMatch(/^Size: /);
-    expect(seeds.getAttribute("aria-label")).toMatch(/^Seeds: /);
+    expect(size.querySelector(".torrent-cell-label")?.textContent).toBe("Size: ");
+    expect(seeds.querySelector(".torrent-cell-label")?.textContent).toBe("Seeds: ");
+    expect(size.getAttribute("aria-label")).toBeNull();
 
     expect(
       first?.querySelector<HTMLAnchorElement>(".torrent-gallery a")?.getAttribute("href"),

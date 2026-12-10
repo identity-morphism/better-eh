@@ -14,7 +14,7 @@
 
 .favorites-tab {
   @apply flex min-w-[132px] items-center justify-between gap-3 rounded-control bg-panel text-control text-fg no-underline;
-  height: 32px;
+  height: var(--control-h);
   padding-inline: 12px;
   border: 1px solid var(--color-line);
   transition:
@@ -33,7 +33,7 @@
 }
 
 .favorites-tab-name {
-  @apply truncate;
+  @apply min-w-0 truncate;
   font-weight: 600;
 }
 
@@ -93,7 +93,8 @@
 }
 
 .favorites-bulk {
-  @apply fixed left-1/2 z-[60] flex max-w-[calc(100vw-2rem)] flex-wrap items-center gap-2 rounded-card bg-panel px-3 py-2 shadow-float;
+  @apply fixed left-1/2 flex max-w-[calc(100vw-2rem)] flex-wrap items-center gap-2 rounded-card bg-panel px-3 py-2 shadow-float;
+  z-index: var(--z-bulk);
   bottom: max(1rem, env(safe-area-inset-bottom));
   border: 1px solid var(--color-line-strong);
   transform: translateX(-50%);

@@ -162,6 +162,13 @@ export interface PageJumpControl {
  */
 export function bindPageJump(anchor: HTMLElement, deps: PageJumpDeps): PageJumpControl {
   let edit: HTMLFormElement | null = null;
+  /* Disabling the focused field on submit fires `focusout` with no related target in real
+     browsers, which would cancel the editor before the fetch settles (and detach the node
+     `fail` then writes to). While submitting, blur never cancels. */
+  let submitting = false;
+  /* Whoever opened the editor (counter click or the jump key) gets focus back, not always the
+     counter. */
+  let invoker: HTMLElement | null = null;
 
   const close = (restoreFocus = true): void => {
     if (edit === null) {
@@ -169,10 +176,17 @@ export function bindPageJump(anchor: HTMLElement, deps: PageJumpDeps): PageJumpC
     }
     edit.remove();
     edit = null;
+    submitting = false;
     anchor.hidden = false;
+    anchor.setAttribute("aria-expanded", "false");
+    // The controlled form is gone; a dangling `aria-controls` would name nothing.
+    anchor.removeAttribute("aria-controls");
     if (restoreFocus) {
-      anchor.focus();
+      const target =
+        invoker !== null && document.contains(invoker) && invoker !== anchor ? invoker : anchor;
+      target.focus();
     }
+    invoker = null;
   };
 
   const open = (): void => {
@@ -189,12 +203,17 @@ export function bindPageJump(anchor: HTMLElement, deps: PageJumpDeps): PageJumpC
       "aria-label": total === null ? "Go to page" : `Go to page, 1 to ${total}`,
     });
     const go = buttonEl({ class: "page-jump-go", type: "submit", text: "Go" });
-    const error = el("p", { class: "page-jump-error", role: "alert", hidden: "hidden" });
+    const error = el("p", {
+      class: "page-jump-error",
+      id: "page-jump-error",
+      role: "alert",
+      hidden: "hidden",
+    });
     // The error sits above the row: the form is anchored to the bottom edge, so a line below
     // the row would push the field upward every time an error appears.
     const form = el(
       "form",
-      { class: "page-jump-edit", novalidate: "" },
+      { class: "page-jump-edit", id: "page-jump-edit", novalidate: "" },
       error,
       el(
         "span",
@@ -207,13 +226,23 @@ export function bindPageJump(anchor: HTMLElement, deps: PageJumpDeps): PageJumpC
       ),
     );
     edit = form;
+    submitting = false;
+    const active = document.activeElement;
+    invoker =
+      active instanceof HTMLElement && active !== document.body && document.contains(active)
+        ? active
+        : null;
     anchor.hidden = true;
+    anchor.setAttribute("aria-expanded", "true");
+    anchor.setAttribute("aria-controls", "page-jump-edit");
     deps.mount().append(form);
 
     const fail = (message: string): void => {
+      submitting = false;
       field.disabled = false;
       go.disabled = false;
       field.setAttribute("aria-invalid", "true");
+      field.setAttribute("aria-describedby", "page-jump-error");
       error.textContent = message;
       error.hidden = false;
       field.focus();
@@ -236,6 +265,8 @@ export function bindPageJump(anchor: HTMLElement, deps: PageJumpDeps): PageJumpC
         }
         error.hidden = true;
         field.removeAttribute("aria-invalid");
+        field.removeAttribute("aria-describedby");
+        submitting = true;
         field.disabled = true;
         go.disabled = true;
         const galleryHref = deps.galleryHref();
@@ -273,7 +304,12 @@ export function bindPageJump(anchor: HTMLElement, deps: PageJumpDeps): PageJumpC
         if (event.key === "Escape") {
           event.preventDefault();
           event.stopPropagation();
-          close();
+          // Mid-submit the fetch still owns the outcome: closing here would navigate (or
+          // write the failure into a detached field) when it settles. The error path reopens
+          // focus anyway; a success navigates as asked.
+          if (!submitting) {
+            close();
+          }
         }
       },
       { signal: deps.signal },
@@ -282,6 +318,9 @@ export function bindPageJump(anchor: HTMLElement, deps: PageJumpDeps): PageJumpC
     form.addEventListener(
       "focusout",
       (event) => {
+        if (submitting) {
+          return;
+        }
         const next = event.relatedTarget;
         if (!(next instanceof Node) || !form.contains(next)) {
           close(false);
@@ -304,7 +343,7 @@ export function bindPageJump(anchor: HTMLElement, deps: PageJumpDeps): PageJumpC
     toggle: () => {
       if (edit === null) {
         open();
-      } else {
+      } else if (!submitting) {
         close();
       }
     },

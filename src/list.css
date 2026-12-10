@@ -82,7 +82,7 @@
 }
 
 .card-cover-wrap .fav-btn {
-  @apply absolute rounded-none;
+  @apply absolute rounded-control;
   top: 8px;
   right: 8px;
   max-width: calc(100% - 16px);
@@ -189,8 +189,9 @@
 }
 
 .thumb {
-  @apply relative block overflow-hidden bg-canvas bg-no-repeat shadow-[inset_0_0_0_1px_rgb(255_255_255/0.05)];
+  @apply relative block overflow-hidden bg-canvas bg-no-repeat;
   background-position-y: 0;
+  box-shadow: inset 0 0 0 1px var(--thumb-ring);
 }
 
 .thumb.is-loaded {
@@ -202,8 +203,15 @@
   background-color: var(--color-panel);
 }
 
+/* A failed sprite probe must not read as a still-loading thumb (flat canvas above). */
+.thumb.is-missing::after {
+  @apply absolute inset-0 grid place-items-center text-micro text-muted;
+  content: "No thumb";
+}
+
 .thumb:hover {
-  box-shadow: inset 0 0 0 2px var(--color-accent);
+  /* The ring is the hovered thumb's only marker, so it uses the step that clears 3:1. */
+  box-shadow: inset 0 0 0 2px var(--color-accent-text);
 }
 
 .thumb-page {

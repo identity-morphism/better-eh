@@ -7,7 +7,7 @@
 
 .archive-options {
   @apply mt-4 grid gap-4;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
 }
 
 .archive-option {

@@ -9,7 +9,7 @@ import { bindContextMenu } from "./action-menu";
 import { buttonEl, el, nsClass, tagComposerForm } from "./dom";
 import { openTagMenu } from "./gallery-tag-menu";
 import { createPendingAction } from "./pending-action";
-import { termState, termStateLabel } from "./sign-presentation";
+import { termStateLabel } from "./sign-presentation";
 import { showToast } from "./toast";
 
 /** Callbacks the row invokes; mutations reject so the menu can report the failure inline. */
@@ -175,11 +175,11 @@ export function createTagRow(
       link.chip.classList.toggle("is-or", match?.sign === "~");
       link.chip.title = tagTitle(link.tag, `${tagHint(match, actionsHint)}${markNote(mark)}`);
       const label = tagLabel(link.tag);
+      // The accessible name carries the activation hint too: `title` alone is invisible to
+      // touch and keyboard users, and the click/alt/middle-click actions are the chip's point.
       link.chip.setAttribute(
         "aria-label",
-        match === undefined
-          ? `${label}${markNote(mark)}`
-          : `${label} — ${termState(match)}${markNote(mark)}`,
+        `${label} — ${tagHint(match, actionsHint)}${markNote(mark)}`,
       );
     }
   };
@@ -199,8 +199,14 @@ export function createTagRow(
           signal,
           setBusy: (busy) => {
             // Disabling the focused submit button would drop focus to <body>, and the refresh
-            // then has no idea the composer held it. Keep it enabled and guard the request.
+            // then has no idea the composer held it. Keep it enabled, announce the wait with
+            // `aria-disabled`, and let the pending-action guard reject a second submit.
             submit.textContent = busy ? "Adding…" : "Add tags";
+            if (busy) {
+              submit.setAttribute("aria-disabled", "true");
+            } else {
+              submit.removeAttribute("aria-disabled");
+            }
           },
           success: () => {
             input.value = "";
@@ -245,11 +251,6 @@ export function createTagRow(
         el("span", { class: "tag-name", text: tag.name }),
         tag.note === null ? null : el("span", { class: "tag-note", text: tag.note }),
       );
-      if (actions.config !== null) {
-        // The tag menu lives on the right button; it keeps the chip row compact.
-        chip.setAttribute("aria-haspopup", "dialog");
-      }
-
       links.push({
         chip,
         token,
@@ -290,9 +291,13 @@ export function createTagRow(
       }
 
       if (actions.config !== null) {
+        // The menu anchors to whoever opened it: the popover syncs `aria-expanded` on its
+        // anchor, so the touch trigger (not the chip) must be the anchor when it opens it.
+        // The chip itself advertises no popup: its primary activation edits the search.
+        let menuAnchor: HTMLElement = chip;
         const openMenu = (): void => {
           openTagMenu(
-            chip,
+            menuAnchor,
             { ns: nsText, name: tag.name },
             tag.href,
             {
@@ -309,7 +314,14 @@ export function createTagRow(
             signal,
           );
         };
-        bindContextMenu(chip, openMenu, signal);
+        bindContextMenu(
+          chip,
+          () => {
+            menuAnchor = chip;
+            openMenu();
+          },
+          signal,
+        );
         // Touch has no right-click. A visible trigger appears only on coarse/no-hover pointers, so
         // the desktop chip row stays a single line of tags.
         const trigger = buttonEl(
@@ -317,8 +329,12 @@ export function createTagRow(
             class: "tag-menu-trigger",
             "aria-label": `Tag actions for ${tag.name}`,
             "aria-haspopup": "dialog",
+            "aria-expanded": "false",
             title: "Tag actions",
-            onclick: openMenu,
+            onclick: () => {
+              menuAnchor = trigger;
+              openMenu();
+            },
           },
           "⋯",
         );

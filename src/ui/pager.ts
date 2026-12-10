@@ -131,7 +131,8 @@ export function pager({
   }
 
   if (info !== "") {
-    wrap.append(el("span", { class: "pager-info", text: info }));
+    // Live so appended pages announce the grown range instead of only repainting it.
+    wrap.append(el("span", { class: "pager-info", "aria-live": "polite", text: info }));
   }
 
   if (numbered) {

@@ -60,7 +60,9 @@ describe("gallery tag section", () => {
 
     expect(chip.querySelector(".tag-name")?.textContent).toBe("japanese");
     expect(chip.querySelector(".tag-note")?.textContent).toBe(NOTE);
-    expect(chip.getAttribute("aria-label")).toBe(`japanese — ${NOTE}`);
+    // The accessible name starts with the tag and its note, then carries the activation hint.
+    expect(chip.getAttribute("aria-label")?.startsWith(`japanese — ${NOTE}`)).toBe(true);
+    expect(chip.getAttribute("aria-label")).toContain("Click to add to search");
     expect(chip.getAttribute("title")).toContain(`japanese | ${NOTE}`);
   });
 

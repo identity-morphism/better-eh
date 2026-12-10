@@ -198,6 +198,10 @@ function tableHead(data: TorrentPage): HTMLTableSectionElement {
       cell.textContent = label;
     } else {
       const active = data.sort === key;
+      // The site's sort keys all run descending (newest/largest first), the default included.
+      if (active) {
+        cell.setAttribute("aria-sort", "descending");
+      }
       cell.append(
         el("a", {
           class: active ? "torrent-sort is-active" : "torrent-sort",
@@ -214,12 +218,17 @@ function tableHead(data: TorrentPage): HTMLTableSectionElement {
   return el("thead", {}, row);
 }
 
+/** The spoken cell label for the stacked layout, where the header row is hidden (torrents.css). */
+function cellLabel(label: string): HTMLElement {
+  return el("span", { class: "torrent-cell-label", text: `${label}: ` });
+}
+
 function galleryCell(row: TorrentRow): HTMLTableCellElement {
   const cell = el("td", {
     class: "torrent-cell is-right torrent-gallery",
     "data-label": "Gallery",
-    "aria-label": `Gallery: ${row.gid ?? "none"}`,
   });
+  cell.append(cellLabel("Gallery"));
 
   if (row.galleryHref !== null && row.gid !== null) {
     cell.append(el("a", { class: "torrent-link", href: row.galleryHref, text: row.gid }));
@@ -234,8 +243,8 @@ function uploaderCell(row: TorrentRow): HTMLTableCellElement {
   const cell = el("td", {
     class: "torrent-cell torrent-uploader",
     "data-label": "Uploader",
-    "aria-label": `Uploader: ${row.uploader ?? "none"}`,
   });
+  cell.append(cellLabel("Uploader"));
 
   if (row.uploader === null) {
     cell.append(el("span", { text: "—" }));
@@ -274,44 +283,42 @@ function nameCell(row: TorrentRow): HTMLTableCellElement {
   return cell;
 }
 
+/** One right-aligned numeric cell: `data-label` draws the phone label, the sr-only span speaks it. */
+function statCell(
+  extra: string,
+  label: string,
+  spoken: string,
+  value: string,
+): HTMLTableCellElement {
+  return el(
+    "td",
+    { class: `torrent-cell is-right ${extra}`, "data-label": label },
+    cellLabel(spoken),
+    el("span", { text: value }),
+  );
+}
+
 function torrentRow(row: TorrentRow): HTMLTableRowElement {
   return el(
     "tr",
     { class: "torrent-row" },
-    el("td", {
-      class: "torrent-cell torrent-added",
-      "data-label": "Added",
-      "aria-label": row.added === null ? "Added: unknown" : `Added: ${row.added}`,
-      text: row.added ?? "—",
-    }),
+    el(
+      "td",
+      { class: "torrent-cell torrent-added", "data-label": "Added" },
+      cellLabel("Added"),
+      el("span", { text: row.added ?? "—" }),
+    ),
     nameCell(row),
     galleryCell(row),
-    // `data-label` draws the label when the phone layout stacks the row; `aria-label` keeps the
-    // same name in the accessibility tree, where CSS generated content is not reliably exposed.
-    el("td", {
-      class: "torrent-cell is-right torrent-size",
-      "data-label": "Size",
-      "aria-label": row.size === null ? "Size: unknown" : `Size: ${row.size}`,
-      text: row.size ?? "—",
-    }),
-    el("td", {
-      class: "torrent-cell is-right torrent-seeds",
-      "data-label": "Seeds",
-      "aria-label": row.seeds === null ? "Seeds: unknown" : `Seeds: ${row.seeds}`,
-      text: row.seeds === null ? "—" : String(row.seeds),
-    }),
-    el("td", {
-      class: "torrent-cell is-right torrent-peers",
-      "data-label": "Peers",
-      "aria-label": row.peers === null ? "Peers: unknown" : `Peers: ${row.peers}`,
-      text: row.peers === null ? "—" : String(row.peers),
-    }),
-    el("td", {
-      class: "torrent-cell is-right torrent-downloads",
-      "data-label": "Dls",
-      "aria-label": row.downloads === null ? "Downloads: unknown" : `Downloads: ${row.downloads}`,
-      text: row.downloads === null ? "—" : String(row.downloads),
-    }),
+    statCell("torrent-size", "Size", "Size", row.size ?? "—"),
+    statCell("torrent-seeds", "Seeds", "Seeds", row.seeds === null ? "—" : String(row.seeds)),
+    statCell("torrent-peers", "Peers", "Peers", row.peers === null ? "—" : String(row.peers)),
+    statCell(
+      "torrent-downloads",
+      "DLs",
+      "Downloads",
+      row.downloads === null ? "—" : String(row.downloads),
+    ),
     uploaderCell(row),
   );
 }

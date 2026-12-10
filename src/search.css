@@ -7,7 +7,7 @@
 }
 
 .term-chip {
-  @apply inline-flex min-w-0 items-stretch overflow-hidden rounded-none bg-panel;
+  @apply inline-flex min-w-0 items-stretch overflow-hidden rounded-chip bg-panel;
   border: 1px solid var(--color-line-strong);
 }
 
@@ -63,6 +63,8 @@
 
 .tag-combobox {
   @apply fixed flex flex-col overflow-hidden;
+  /* Panels mount in the top layer; this step only orders the combobox against the sticky bars. */
+  z-index: var(--z-popover-ui);
 }
 
 .tag-combobox-list {
@@ -71,8 +73,10 @@
   scroll-padding: 4px;
 }
 
+/* The shared clickable-row recipe (app.css) carries shape and hover; only its metrics differ here. */
 .tag-option {
-  @apply flex min-h-8 cursor-pointer items-center gap-2 rounded-control px-2 py-1.5;
+  @apply min-h-8 gap-2 px-2 py-1.5 text-fg;
+  height: auto;
 }
 
 .tag-option:hover,
@@ -86,7 +90,7 @@
 }
 
 .tag-option-badge {
-  @apply shrink-0 rounded-none text-micro uppercase;
+  @apply shrink-0 rounded-chip text-micro uppercase;
   padding: 1px 4px;
   border: 1px solid;
   letter-spacing: 0.04em;
@@ -102,7 +106,8 @@
 
 .tag-option-key mark {
   @apply rounded-inline text-inherit;
-  background: color-mix(in srgb, var(--color-star) 30%, transparent);
+  /* 20%: at 30% the tinted highlight drops under 4.5:1 on a hovered (panel-hover) row. */
+  background: color-mix(in srgb, var(--color-star) 20%, transparent);
 }
 
 .tag-option-meta {
@@ -132,7 +137,7 @@
 
 .tag-combobox-count,
 .fav-name {
-  @apply truncate;
+  @apply min-w-0 truncate;
 }
 
 .tag-combobox-actions {
@@ -145,7 +150,7 @@
 }
 
 .tag-combobox-exclude {
-  @apply cursor-pointer rounded-none bg-transparent text-micro text-muted;
+  @apply cursor-pointer rounded-chip bg-transparent text-micro text-muted;
   min-height: 24px;
   padding: 2px 8px;
   border: 1px solid var(--color-line-strong);
@@ -162,27 +167,44 @@
    chroma are fixed so one white label clears 4.5:1 on every one of the ten. */
 .cat-chip {
   padding-inline: 12px;
-  transition: opacity 0.15s;
   border: 1px solid color-mix(in oklab, var(--cat, var(--color-accent)) 70%, transparent);
   background: linear-gradient(
-    oklch(0.47 var(--cat-c, 0.1) var(--cat-h, 20)),
-    oklch(0.42 var(--cat-c, 0.1) var(--cat-h, 20))
+    oklch(var(--cat-l-hi) var(--cat-c, 0.1) var(--cat-h, 20)),
+    oklch(var(--cat-l-lo) var(--cat-c, 0.1) var(--cat-h, 20))
   );
   color: var(--color-fg);
 }
 
-.cat-chip:hover {
-  opacity: 0.85;
-}
-
-/* A deselected category is still an interactive label, so it stays readable instead of fading
-   like a disabled control. */
+/* A deselected category is still an interactive label, so only its gradient dims (mixed toward
+   the canvas); the label never fades with element opacity, which dropped it under 4.5:1. */
 .cat-chip[aria-pressed="false"] {
-  opacity: 0.6;
+  background: linear-gradient(
+    color-mix(
+      in oklab,
+      oklch(var(--cat-l-hi) var(--cat-c, 0.1) var(--cat-h, 20)) 55%,
+      var(--color-canvas)
+    ),
+    color-mix(
+      in oklab,
+      oklch(var(--cat-l-lo) var(--cat-c, 0.1) var(--cat-h, 20)) 55%,
+      var(--color-canvas)
+    )
+  );
 }
 
 .cat-chip[aria-pressed="false"]:hover {
-  opacity: 0.8;
+  background: linear-gradient(
+    color-mix(
+      in oklab,
+      oklch(var(--cat-l-hi) var(--cat-c, 0.1) var(--cat-h, 20)) 75%,
+      var(--color-canvas)
+    ),
+    color-mix(
+      in oklab,
+      oklch(var(--cat-l-lo) var(--cat-c, 0.1) var(--cat-h, 20)) 75%,
+      var(--color-canvas)
+    )
+  );
 }
 
 /* Quick tags sit under the category chips: saved expressions, not categories. */
@@ -194,10 +216,6 @@
   @apply bg-panel text-muted;
   padding-inline: 12px;
   border: 1px solid var(--color-line-strong);
-  transition:
-    color 0.15s,
-    background-color 0.15s,
-    border-color 0.15s;
 }
 
 .quick-tag:hover {
@@ -276,7 +294,7 @@
 }
 
 .filters-count {
-  @apply inline-flex min-w-[18px] items-center justify-center rounded-none px-1.5 py-0.5 text-micro font-bold;
+  @apply inline-flex min-w-[18px] items-center justify-center rounded-chip px-1.5 py-0.5 text-micro font-bold;
 }
 
 .filters-active {
@@ -313,7 +331,8 @@
 
 .field-select:focus,
 .field-input:focus {
-  @apply border-accent;
+  /* The focus border is the field's only mouse-focus cue, so it takes the 3:1-clearing step. */
+  @apply border-accent-text;
 }
 
 .field-input {

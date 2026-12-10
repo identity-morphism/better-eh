@@ -9,6 +9,7 @@ import type { ListItem } from "../types";
 import { createCardGrid } from "../ui/card-grid";
 import { buttonEl, el, whenAborted } from "../ui/dom";
 import { revealInRow, trackScrollEdges } from "../ui/jump-row";
+import { announceInto } from "../ui/live-region";
 import { pageScaffold } from "../ui/page-scaffold";
 import { pager } from "../ui/pager";
 import { createPendingAction } from "../ui/pending-action";
@@ -193,7 +194,8 @@ export function renderFavorites(
   let bulk: BulkState = { kind: "idle" };
   let armTimer: number | undefined;
 
-  const countLabel = el("span", { class: "favorites-bulk-count" });
+  // Live so selection changes announce the count instead of only repainting it.
+  const countLabel = el("span", { class: "favorites-bulk-count", "aria-live": "polite" });
   const statusText = el("span", { class: "favorites-bulk-status", role: "status" });
   statusText.hidden = true;
 
@@ -255,6 +257,7 @@ export function renderFavorites(
   const syncBar = (): void => {
     const total = selection.size;
     const hidden = total === 0;
+    const wasHidden = bar.hidden;
     if (bar.hidden !== hidden) {
       bar.hidden = hidden;
       // Only the bar appearing changes the scrollable room the pager needs; measuring on every
@@ -262,7 +265,13 @@ export function renderFavorites(
       syncBulkSpace();
     }
     const label = `${total} selected`;
-    if (countLabel.textContent !== label) {
+    if (wasHidden && !bar.hidden) {
+      // Appearing with its final text already in place would not announce; write it after the
+      // unhide instead (the settings dirty-label pattern).
+      announceInto(countLabel, label, (value) => {
+        countLabel.textContent = value;
+      });
+    } else if (countLabel.textContent !== label) {
       countLabel.textContent = label;
     }
     statusText.hidden = bulk.kind !== "failed";
@@ -474,20 +483,34 @@ export function renderFavorites(
       : null,
   );
 
+  const searching = data.search !== "";
+  const clearSearchHref = ((): string => {
+    const url = new URL(folderHref(data.url, data.active));
+    url.searchParams.delete("f_search");
+    url.searchParams.delete("f_apply");
+    return `${url.pathname}${url.search}`;
+  })();
   const footer =
     data.items.length === 0
       ? statePanel({
-          text:
-            data.active === "all"
+          text: searching
+            ? `No favorites match “${data.search}”.`
+            : data.active === "all"
               ? "You have no favorites yet."
               : "This folder has no favorites yet.",
-          actions: [
-            ...(data.active === "all"
-              ? []
-              : [{ label: "Show all favorites", href: folderHref(data.url, "all") }]),
-            { label: "Browse galleries", href: "/", primary: true },
-            nativePageAction(),
-          ],
+          actions: searching
+            ? [
+                { label: "Clear search", href: clearSearchHref },
+                { label: "Browse galleries", href: "/", primary: true },
+                nativePageAction(),
+              ]
+            : [
+                ...(data.active === "all"
+                  ? []
+                  : [{ label: "Show all favorites", href: folderHref(data.url, "all") }]),
+                { label: "Browse galleries", href: "/", primary: true },
+                nativePageAction(),
+              ],
         })
       : pager({
           prev: data.prevHref,

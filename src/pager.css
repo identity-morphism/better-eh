@@ -11,7 +11,7 @@
 
 .pager-btn {
   @apply text-control no-underline;
-  height: 28px;
+  height: var(--row-h);
   padding-inline: 12px;
 }
 
@@ -21,7 +21,7 @@
 
 .pager-num {
   @apply min-w-7 text-control text-muted no-underline;
-  height: 28px;
+  height: var(--row-h);
   padding-inline: 8px;
 }
 
@@ -35,7 +35,8 @@
    deliberately not tab-shaped: these move within the page, they do not change route. */
 .settings-jump,
 .toplist-jump {
-  @apply sticky z-20 flex items-center overflow-x-auto bg-surface text-meta text-muted;
+  @apply sticky flex items-center overflow-x-auto bg-surface text-meta text-muted;
+  z-index: var(--z-jump);
   gap: 2px;
   padding: 4px 8px;
   border: 1px solid var(--color-line);
@@ -43,15 +44,12 @@
   border-radius: var(--radius-card);
 }
 
+/* Shape and transition come from the shared clickable-row recipe (app.css); the jump row is
+   quieter and shorter than a menu row, so only size differs here. */
 .settings-jump-link,
 .toplist-jump-link {
-  @apply inline-flex shrink-0 items-center rounded-row no-underline;
+  @apply shrink-0 text-meta;
   height: 24px;
-  padding-inline: 8px;
-  transition:
-    color 0.15s,
-    background-color 0.15s,
-    border-color 0.15s;
 }
 
 /* --------------------------------------------------------- infinite scroll */

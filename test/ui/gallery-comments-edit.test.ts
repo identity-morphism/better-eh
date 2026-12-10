@@ -101,9 +101,9 @@ describe("comment editing", () => {
     );
     expect(calls).toEqual([[GALLERY_URL, 9001, "Revised body"]]);
     expect(loads).toBe(0);
-    expect(host.querySelector('.comment[data-comment-id="9001"] .comment-score')?.textContent).toBe(
-      "+9",
-    );
+    expect(
+      host.querySelector('.comment[data-comment-id="9001"] .comment-score-value')?.textContent,
+    ).toBe("+9");
   });
 
   test("Cancel restores the comment without saving", () => {
