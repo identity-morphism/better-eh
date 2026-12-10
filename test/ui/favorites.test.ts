@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
+import { snapshot as librarySnapshot } from "../../src/data/library";
 import type { FavoritesPage } from "../../src/parse/favorites";
 import { renderFavorites } from "../../src/views/favorites";
 import { flushMicrotasks } from "./async";
@@ -10,7 +11,7 @@ const PAGE_URL = "https://exhentai.org/favorites.php?favcat=0";
 
 function favoriteItem(gid: string, name: string, pages: number | null) {
   return listItem({
-    href: `/g/${gid}/${gid}/`,
+    href: `https://exhentai.org/g/${gid}/${gid}/`,
     gid,
     token: gid,
     title: { leading: [], primary: name, secondary: null, trailing: [] },
@@ -88,6 +89,18 @@ beforeEach(() => {
 });
 
 describe("renderFavorites", () => {
+  test("seeds the library with title, cover and length for every favorite", () => {
+    const alpha = librarySnapshot().get("101/101");
+    expect(alpha?.title).toBe("Alpha");
+    expect(alpha?.cover).toBe("https://img.example/101.jpg");
+    expect(alpha?.pageCount).toBe(12);
+
+    const beta = librarySnapshot().get("102/102");
+    expect(beta?.title).toBe("Beta");
+    expect(beta?.cover).toBe("https://img.example/102.jpg");
+    expect(beta?.pageCount).toBeUndefined();
+  });
+
   test("renders folder tabs with counts, marks the active folder and builds links from the page URL", () => {
     expect(
       [...host.querySelectorAll(".favorites-tab-name")].map((node) => node.textContent),
