@@ -10,8 +10,6 @@
 
 import type { GalleryData } from "../types";
 import { buttonEl, el, textInput } from "./dom";
-import { bindPopover } from "./popover";
-import type { PopoverBinding } from "./popover";
 
 /** The slice of a parsed gallery document the jump resolution needs. */
 export type GallerySlice = Pick<GalleryData, "thumbs" | "pageCount" | "pageRange" | "nextHref">;
@@ -137,7 +135,7 @@ export function parsePageInput(text: string): number | null {
 
 /** What the jump control reads from the reader, refreshed on every open. */
 export interface PageJumpDeps {
-  /** View lifetime; aborting it closes the panel and cancels an in-flight fetch. */
+  /** View lifetime; aborting it tears the editor down and cancels an in-flight fetch. */
   signal: AbortSignal;
   /** The gallery address whose thumbnails resolve page numbers. */
   galleryHref: () => string;
@@ -151,121 +149,165 @@ export interface PageJumpDeps {
   navigate: (href: string) => void;
 }
 
+/** The counter's inline page editor: toggle and inspect it like a popover, without the panel. */
+export interface PageJumpControl {
+  toggle(): void;
+  open(): void;
+  close(): void;
+  isOpen(): boolean;
+}
+
 /**
- * The Go-to-page popover, anchored to the reader counter.
+ * Inline Go-to-page editor in the counter's own place.
  *
- * Every open rebuilds the form from the reader's current page and total. Submitting resolves the
- * page through the session thumb cache; invalid numbers and fetch failures keep the panel open with
- * the reason named, instead of navigating anywhere guessed.
+ * The reader HUD is borderless scrim text over full-bleed art, so the jump takes the counter's
+ * shape instead of importing the topbar's card popover: opening hides the counter button and puts a
+ * plain text field where it sat, with the total kept as static text after it (`[17] / 500`). Enter
+ * or the small Go text submits; Escape or losing focus cancels and the counter returns. Invalid
+ * numbers and fetch failures keep the field open with the reason printed under the row, instead of
+ * navigating anywhere guessed.
  */
-export function bindPageJump(anchor: HTMLElement, deps: PageJumpDeps): PopoverBinding {
-  return bindPopover(
-    anchor,
-    (close) => {
-      const total = deps.total();
-      const input = textInput({
-        class: "page-jump-input field-input",
-        value: String(deps.currentPage()),
-        inputmode: "numeric",
-        placeholder: total === null ? "" : `1–${total}`,
-        "aria-label": total === null ? "Go to page" : `Go to page, 1 to ${total}`,
-        "aria-describedby": "page-jump-hint",
-      });
-      const error = el("p", { class: "page-jump-error", role: "alert", hidden: "hidden" });
-      const submit = buttonEl({
-        class: "btn btn-primary btn-small page-jump-submit",
-        type: "submit",
-        text: "Go",
-      });
-      const form = el(
-        "form",
-        { class: "page-jump", novalidate: "" },
-        el("label", { class: "page-jump-label", for: "page-jump-input" }, "Go to page"),
-        el("span", { class: "page-jump-row" }, input, submit),
-        el("span", {
-          id: "page-jump-hint",
-          class: "page-jump-hint",
-          text: total === null ? "" : `of ${total} pages`,
-        }),
-        error,
-      );
-      input.id = "page-jump-input";
+export function bindPageJump(anchor: HTMLElement, deps: PageJumpDeps): PageJumpControl {
+  let edit: HTMLFormElement | null = null;
 
-      const showError = (message: string): void => {
-        error.textContent = message;
-        error.hidden = false;
-        input.setAttribute("aria-invalid", "true");
-        input.focus();
-      };
+  const close = (restoreFocus = true): void => {
+    if (edit === null) {
+      return;
+    }
+    edit.remove();
+    edit = null;
+    anchor.hidden = false;
+    if (restoreFocus) {
+      anchor.focus();
+    }
+  };
 
-      form.addEventListener(
-        "submit",
-        (event) => {
-          event.preventDefault();
-          const pageNum = parsePageInput(input.value);
-          const limit = deps.total();
-          if (pageNum === null || pageNum < 1 || (limit !== null && pageNum > limit)) {
-            showError(
-              limit === null ? "Enter a page number." : `Enter a page between 1 and ${limit}.`,
-            );
-            return;
-          }
-          error.hidden = true;
-          input.removeAttribute("aria-invalid");
-          submit.disabled = true;
-          submit.textContent = "Loading…";
-          const settle = (): void => {
-            submit.disabled = false;
-            submit.textContent = "Go";
-          };
-          resolvePageHref(deps.galleryHref(), pageNum, deps.fetchGallery).then(
-            (href) => {
-              if (deps.signal.aborted) {
-                return;
-              }
-              if (href === null) {
-                settle();
-                showError(`Page ${pageNum} was not found in the gallery listing.`);
-                return;
-              }
-              close();
-              deps.navigate(href);
-            },
-            () => {
-              if (deps.signal.aborted) {
-                return;
-              }
-              settle();
-              showError("Could not load the gallery listing. Try again.");
-            },
-          );
-        },
-        { signal: deps.signal },
-      );
+  const open = (): void => {
+    if (edit !== null) {
+      return;
+    }
+    const total = deps.total();
+    const current = deps.currentPage();
+    const field = textInput({
+      class: "page-jump-input",
+      value: String(current),
+      size: String(Math.max(total ?? current, current)).length,
+      inputmode: "numeric",
+      "aria-label": total === null ? "Go to page" : `Go to page, 1 to ${total}`,
+    });
+    const go = buttonEl({ class: "page-jump-go", type: "submit", text: "Go" });
+    const error = el("p", { class: "page-jump-error", role: "alert", hidden: "hidden" });
+    const form = el(
+      "form",
+      { class: "page-jump-edit", novalidate: "" },
+      el(
+        "span",
+        { class: "page-jump-row" },
+        field,
+        total === null
+          ? null
+          : el("span", { class: "page-jump-total", "aria-hidden": "true", text: `/ ${total}` }),
+        go,
+      ),
+      error,
+    );
+    edit = form;
+    anchor.hidden = true;
+    anchor.before(form);
 
-      // The panel is appended synchronously after this builder runs, so a microtask lands after
-      // the input exists in the document and can take the focus the popover just moved.
-      queueMicrotask(() => {
-        if (!anchor.isConnected) {
+    const fail = (message: string): void => {
+      field.disabled = false;
+      go.disabled = false;
+      field.setAttribute("aria-invalid", "true");
+      error.textContent = message;
+      error.hidden = false;
+      field.focus();
+      try {
+        field.select();
+      } catch {
+        // Test DOMs may not implement select(); the focus above still landed.
+      }
+    };
+
+    form.addEventListener(
+      "submit",
+      (event) => {
+        event.preventDefault();
+        const pageNum = parsePageInput(field.value);
+        const limit = deps.total();
+        if (pageNum === null || pageNum < 1 || (limit !== null && pageNum > limit)) {
+          fail(limit === null ? "Enter a page number." : `Enter a page between 1 and ${limit}.`);
           return;
         }
-        try {
-          input.focus();
-          input.select();
-        } catch {
-          // Test DOMs may not implement select(); the focus above still landed.
-        }
-      });
+        error.hidden = true;
+        field.removeAttribute("aria-invalid");
+        field.disabled = true;
+        go.disabled = true;
+        resolvePageHref(deps.galleryHref(), pageNum, deps.fetchGallery).then(
+          (href) => {
+            if (deps.signal.aborted) {
+              return;
+            }
+            if (href === null) {
+              fail(`Page ${pageNum} was not found in the gallery listing.`);
+              return;
+            }
+            close(false);
+            deps.navigate(href);
+          },
+          () => {
+            if (!deps.signal.aborted) {
+              fail("Could not load the gallery listing. Try again.");
+            }
+          },
+        );
+      },
+      { signal: deps.signal },
+    );
 
-      return { content: el("div", { class: "page-jump-panel-wrap" }, form) };
+    form.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          close();
+        }
+      },
+      { signal: deps.signal },
+    );
+
+    form.addEventListener(
+      "focusout",
+      (event) => {
+        const next = event.relatedTarget;
+        if (!(next instanceof Node) || !form.contains(next)) {
+          close(false);
+        }
+      },
+      { signal: deps.signal },
+    );
+
+    try {
+      field.focus();
+      field.select();
+    } catch {
+      // Test DOMs may not implement select(); the focus above still landed.
+    }
+  };
+
+  deps.signal.addEventListener("abort", () => close(false), { once: true });
+
+  return {
+    toggle: () => {
+      if (edit === null) {
+        open();
+      } else {
+        close();
+      }
     },
-    {
-      role: "dialog",
-      label: "Go to page",
-      className: "page-jump-panel",
-      align: "end",
-      autoFocus: true,
-    },
-    deps.signal,
-  );
+    open,
+    close: () => close(),
+    isOpen: () => edit !== null,
+  };
 }

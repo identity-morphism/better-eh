@@ -208,29 +208,25 @@ async function galleryResponse(): Promise<{ doc: Document; url: string }> {
   return { doc: await loadFixture("gallery.html"), url: GALLERY };
 }
 
-function jumpPanel(): HTMLElement {
-  const panel = document.querySelector<HTMLElement>(".page-jump-panel");
-  if (!panel) {
-    throw new Error("missing page-jump panel");
-  }
-  return panel;
+function jumpEdit(): HTMLFormElement {
+  return requireNode<HTMLFormElement>(host, "form.page-jump-edit");
+}
+
+function jumpInput(): HTMLInputElement {
+  return requireNode<HTMLInputElement>(jumpEdit(), ".page-jump-input");
 }
 
 /** Type into the Go-to-page field and submit its form, then let the async jump settle. */
 async function submitJump(text: string): Promise<void> {
-  const panel = jumpPanel();
-  const input = requireNode<HTMLInputElement>(panel, ".page-jump-input");
-  input.value = text;
-  panel
-    .querySelector("form.page-jump")
-    ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  jumpInput().value = text;
+  jumpEdit().dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
   // The gallery fetch reads a fixture file, so settling takes macrotask turns as well as
-  // microtasks. Stop as soon as the jump lands (panel closed) or names its error.
+  // microtasks. Stop as soon as the jump lands (editor closed) or names its error (shown).
   for (let turn = 0; turn < 25; turn++) {
     await flushMicrotasks(4);
     await new Promise((resolve) => setTimeout(resolve, 0));
-    const error = panel.querySelector<HTMLElement>(".page-jump-error");
-    if (document.querySelector(".page-jump-panel") === null || (error !== null && !error.hidden)) {
+    const error = host.querySelector<HTMLElement>(".page-jump-error");
+    if (host.querySelector("form.page-jump-edit") === null || (error !== null && !error.hidden)) {
       return;
     }
   }
@@ -1281,7 +1277,8 @@ describe("mountViewer", () => {
     expect(counter.getAttribute("aria-label")).toBe("Go to page. Page 2 / 5");
 
     press("G");
-    const input = requireNode<HTMLInputElement>(jumpPanel(), ".page-jump-input");
+    expect(counter.hidden).toBe(true);
+    const input = jumpInput();
     expect(input.value).toBe("2");
 
     await submitJump("3");
@@ -1289,7 +1286,8 @@ describe("mountViewer", () => {
       "https://e-hentai.org/s/spr0/123456-3",
     ]);
     expect(state.documentCalls).toEqual([GALLERY]);
-    expect(document.querySelector(".page-jump-panel")).toBeNull();
+    expect(host.querySelector("form.page-jump-edit")).toBeNull();
+    expect(counter.hidden).toBe(false);
   });
 
   test("clicking the counter opens Go to page; a second jump reuses the session cache", async () => {
@@ -1299,7 +1297,7 @@ describe("mountViewer", () => {
     mountViewer(host, data, active.ctx);
 
     click(requireNode(host, "#hud-counter"));
-    expect(jumpPanel()).not.toBeNull();
+    expect(jumpInput().value).toBe("2");
     await submitJump("1");
     expect(active.navigations.map((entry) => entry.url)).toEqual([
       "https://e-hentai.org/s/spr0/123456-1",
@@ -1314,7 +1312,7 @@ describe("mountViewer", () => {
     expect(state.documentCalls).toEqual([GALLERY]);
   });
 
-  test("out-of-range and non-numeric jumps keep the panel open and fetch nothing", async () => {
+  test("out-of-range and non-numeric jumps keep the editor open and fetch nothing", async () => {
     state.documentResponse = galleryResponse;
     const data = page();
     active = harness();
@@ -1322,9 +1320,10 @@ describe("mountViewer", () => {
 
     press("G");
     await submitJump("99");
-    expect(jumpPanel().querySelector(".page-jump-error")?.textContent).toContain("between 1 and 5");
+    expect(host.querySelector(".page-jump-error")?.textContent).toContain("between 1 and 5");
+    expect(jumpInput().getAttribute("aria-invalid")).toBe("true");
     await submitJump("abc");
-    expect(jumpPanel().querySelector(".page-jump-error")?.textContent).toContain("between 1 and 5");
+    expect(host.querySelector(".page-jump-error")?.textContent).toContain("between 1 and 5");
     expect(active.navigations).toEqual([]);
     expect(state.documentCalls).toEqual([]);
   });
@@ -1337,7 +1336,7 @@ describe("mountViewer", () => {
 
     press("G");
     await submitJump("3");
-    expect(jumpPanel().querySelector(".page-jump-error")?.textContent).toContain("Could not load");
+    expect(host.querySelector(".page-jump-error")?.textContent).toContain("Could not load");
     expect(active.navigations).toEqual([]);
 
     state.documentResponse = galleryResponse;
@@ -1348,19 +1347,20 @@ describe("mountViewer", () => {
     expect(state.documentCalls).toEqual([GALLERY, GALLERY]);
   });
 
-  test("Escape in the jump field closes the panel without leaving the reader", async () => {
+  test("Escape in the jump field closes the editor without leaving the reader", async () => {
     const data = page();
     active = harness();
     mountViewer(host, data, active.ctx);
 
     press("G");
-    const input = requireNode<HTMLInputElement>(jumpPanel(), ".page-jump-input");
+    const input = jumpInput();
     const escape = new Event("keydown", { bubbles: true, cancelable: true });
     Object.defineProperty(escape, "key", { value: "Escape" });
     input.dispatchEvent(escape);
     await flushMicrotasks(4);
 
-    expect(document.querySelector(".page-jump-panel")).toBeNull();
+    expect(host.querySelector("form.page-jump-edit")).toBeNull();
+    expect(requireNode<HTMLButtonElement>(host, "#hud-counter").hidden).toBe(false);
     expect(active.navigations).toEqual([]);
   });
 });
