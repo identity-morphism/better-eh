@@ -180,9 +180,10 @@ function clickAt(node: Element, clientX: number): void {
   node.dispatchEvent(event);
 }
 
-function press(key: string): void {
+function press(key: string, shiftKey = false): void {
   const event = new Event("keydown", { bubbles: true, cancelable: true });
   Object.defineProperty(event, "key", { value: key });
+  Object.assign(event, { shiftKey });
   document.dispatchEvent(event);
 }
 
@@ -1206,5 +1207,21 @@ describe("mountViewer", () => {
 
     expect(active.navigations).toEqual([]);
     expect(state.toasts).toEqual(["Last page", "Last page"]);
+  });
+
+  test("Space at the document edges scrolls only and never turns the page", () => {
+    const data = page();
+    active = harness();
+    mountViewer(host, data, active.ctx);
+    state.toasts.length = 0;
+
+    // The test viewport is 800px of a 2000px document; 1200 puts the page at its bottom.
+    Object.defineProperty(window, "scrollY", { value: 1200, configurable: true });
+    press(" ");
+    Object.defineProperty(window, "scrollY", { value: 0, configurable: true });
+    press(" ", true);
+
+    expect(active.navigations).toEqual([]);
+    expect(state.toasts).toEqual([]);
   });
 });

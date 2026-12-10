@@ -131,6 +131,34 @@ describe("ZoomController keys, wheel and drag", () => {
     zoom.reset();
   });
 
+  test("pans a screenful with Space while zoomed and clamps at the pan limit", () => {
+    const zoom = controller();
+    zoom.setZoom(2, true);
+
+    const space = (shiftKey = false): KeyboardEvent => {
+      const event = new Event("keydown", { cancelable: true });
+      Object.defineProperty(event, "key", { value: " " });
+      Object.assign(event, { shiftKey });
+      return event as KeyboardEvent;
+    };
+
+    const down = space();
+    expect(zoom.handleKey(down, true)).toBe(true);
+    expect(down.defaultPrevented).toBe(true);
+    // The 700px surface at 2x in an 800px viewport clamps its pan at ±300px.
+    expect(surface.style.transform).toContain("translate(0px, -300px)");
+
+    expect(zoom.handleKey(space(), true)).toBe(true);
+    expect(surface.style.transform).toContain("translate(0px, -300px)");
+
+    expect(zoom.handleKey(space(true), true)).toBe(true);
+    expect(surface.style.transform).toContain("translate(0px, 300px)");
+    expect(zoom.handleKey(space(true), true)).toBe(true);
+
+    zoom.reset();
+    expect(zoom.handleKey(space(), true)).toBe(false);
+  });
+
   test("drags a zoomed surface and reports the pan once", () => {
     const zoom = controller();
     const container = document.body.lastElementChild as HTMLElement;

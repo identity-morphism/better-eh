@@ -208,19 +208,36 @@ export class ZoomController {
   }
 
   public handleKey(e: KeyboardEvent, isFitHeight: boolean): boolean {
-    if (isFitHeight && this.zoomLevel > 1.0) {
-      if (isKey(e, "up")) {
-        this.panY += getSettings().scrollStep;
-        this.updateTransform();
-        return true;
-      }
-      if (isKey(e, "down")) {
-        this.panY -= getSettings().scrollStep;
-        this.updateTransform();
-        return true;
-      }
+    if (!isFitHeight || this.zoomLevel <= 1.0) {
+      return false;
     }
-    return false;
+    // Space is the viewer's scroll key (Shift+Space goes back): while the zoomed surface
+    // still has room, pan a screenful instead of letting the window-scroll branch act under
+    // a document that cannot scroll. At the pan limit the press is consumed and clamps,
+    // like a browser at the bottom of a page — it never turns the page.
+    const step = e.key === " " ? Math.round(window.innerHeight * 0.75) : getSettings().scrollStep;
+    let panDelta: number;
+    if (e.key === " ") {
+      panDelta = e.shiftKey ? step : -step;
+    } else if (isKey(e, "up")) {
+      panDelta = step;
+    } else if (isKey(e, "down")) {
+      panDelta = -step;
+    } else {
+      return false;
+    }
+    if (e.key === " ") {
+      // Unprevented Space activates a focused HUD button on keyup.
+      e.preventDefault();
+    }
+    const surface = this.currentSurface();
+    const limitY = Math.max(0, (surface.clientHeight * this.zoomLevel - window.innerHeight) / 2);
+    if ((panDelta < 0 && this.panY <= -limitY) || (panDelta > 0 && this.panY >= limitY)) {
+      return true;
+    }
+    this.panY += panDelta;
+    this.updateTransform();
+    return true;
   }
 
   /** Move a zoomed touch surface by the pointer delta, clamped like mouse dragging. */
