@@ -297,8 +297,15 @@ body.hud-pinned #page-nav button {
 .page-jump-edit {
   display: inline-flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: center;
   gap: 4px;
+  /* Centered like a find bar, outside the HUD stack so the idle-cursor fade cannot hide it. */
+  position: fixed;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  z-index: 30;
+  padding: 6px 8px;
   pointer-events: auto;
 }
 

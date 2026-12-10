@@ -147,6 +147,8 @@ export interface PageJumpDeps {
   fetchGallery: FetchGallery;
   /** Navigate to the resolved viewer URL. */
   navigate: (href: string) => void;
+  /** Element the editor mounts into, clear of the HUD stack it must outlive. */
+  mount: () => HTMLElement;
 }
 
 /** The counter's inline page editor: toggle and inspect it like a popover, without the panel. */
@@ -158,13 +160,13 @@ export interface PageJumpControl {
 }
 
 /**
- * Inline Go-to-page editor in the counter's own place.
+ * Inline Go-to-page editor, find-bar style at the bottom center.
  *
- * The reader HUD is borderless scrim text over full-bleed art, so the jump takes the counter's
- * shape instead of importing the topbar's card popover: opening hides the counter button and puts a
- * plain text field where it sat, with the total kept as static text after it (`[17] / 500`). Enter
- * or the small Go text submits; Escape or losing focus cancels and the counter returns. Invalid
- * numbers and fetch failures keep the field open with the reason printed under the row, instead of
+ * The reader HUD is borderless scrim text over full-bleed art, so the jump stays a plain text field
+ * instead of importing the topbar's card popover: opening hides the counter button and centers the
+ * field at the bottom, with the total kept as static text after it (`[17] / 500`). Enter or the
+ * small Go text submits; Escape or losing focus cancels and the counter returns. Invalid numbers
+ * and fetch failures keep the field open with the reason printed under the row, instead of
  * navigating anywhere guessed.
  */
 export function bindPageJump(anchor: HTMLElement, deps: PageJumpDeps): PageJumpControl {
@@ -213,7 +215,7 @@ export function bindPageJump(anchor: HTMLElement, deps: PageJumpDeps): PageJumpC
     );
     edit = form;
     anchor.hidden = true;
-    anchor.before(form);
+    deps.mount().append(form);
 
     const fail = (message: string): void => {
       field.disabled = false;

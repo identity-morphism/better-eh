@@ -909,6 +909,7 @@ export function mountViewer(host: HTMLElement, pageData: PageData, ctx: ViewCont
       return parseGalleryPage(response.doc, response.url);
     },
     navigate: (href) => ctx.navigate(href),
+    mount: () => ui.elReader,
   });
   ui.elCounter.addEventListener("click", () => pageJump.toggle(), { signal: ctx.signal });
 
