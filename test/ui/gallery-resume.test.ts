@@ -25,6 +25,7 @@ describe("gallery resume control", () => {
     ({ host, data } = await mountGallery({
       prepare: () => {
         GM_setValue("eh:resume:v1", {});
+        GM_setValue("eh:library:v1", {});
       },
     }));
   });
@@ -43,6 +44,38 @@ describe("gallery resume control", () => {
     save(2, Date.now() - RESUME_TTL_MS - 1);
     renderGalleryAt(host, data);
     expect(host.querySelector(".gallery-resume")).toBeNull();
+  });
+
+  test("the primary Read button becomes the resume action", () => {
+    save(17);
+    renderGalleryAt(host, data);
+
+    const primary = host.querySelector<HTMLAnchorElement>(".gallery-actions .btn-primary");
+    expect(primary?.classList.contains("gallery-resume")).toBe(true);
+    expect(primary?.textContent).toContain("Resume page 17");
+    expect(primary?.getAttribute("href")).toBe("https://e-hentai.org/s/hash/17-7");
+  });
+
+  test("without a record the primary button stays the plain Read action", () => {
+    renderGalleryAt(host, data);
+
+    const primary = host.querySelector<HTMLAnchorElement>(".gallery-actions .btn-primary");
+    expect(primary?.classList.contains("gallery-resume")).toBe(false);
+    expect(primary?.textContent).toContain("Read");
+    expect(host.querySelector(".gallery-resume-clear")).toBeNull();
+  });
+
+  test("clearing turns the primary button back into Read in place", () => {
+    save(9);
+    renderGalleryAt(host, data);
+
+    host.querySelector<HTMLButtonElement>(".gallery-resume-clear")?.click();
+
+    const primary = host.querySelector<HTMLAnchorElement>(".gallery-actions .btn-primary");
+    expect(primary?.classList.contains("gallery-resume")).toBe(false);
+    expect(primary?.textContent).toContain("Read");
+    expect(primary?.getAttribute("href")).toBe(data.firstPageHref);
+    expect(host.querySelector(".gallery-resume-clear")).toBeNull();
   });
 
   test("clears the record without opening the page", () => {

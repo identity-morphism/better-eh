@@ -14,6 +14,7 @@ const STORE_KEY = "eh:resume:v1";
 
 beforeEach(() => {
   GM_setValue(STORE_KEY, {});
+  GM_setValue("eh:library:v1", {});
 });
 
 function entry(pageNum: number): {

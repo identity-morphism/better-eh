@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 
+import { recordProgress, RESUME_TTL_MS, snapshot } from "../../src/data/library";
 import { getSettings, updateSetting } from "../../src/settings";
 import { resultCard } from "../../src/ui/result-card";
 import { until } from "./async";
@@ -37,7 +38,24 @@ beforeEach(() => {
   updateSetting("netIntervalMs", 0);
   document = installDom();
   stubNetwork();
+  GM_setValue("eh:library:v1", {});
+  GM_setValue("eh:resume:v1", {});
 });
+
+const GALLERY_URL = "https://e-hentai.org/g/111/aaaa/";
+
+/** Record a saved page for the shared fixture card at page 4 of 10. */
+function saveProgress(now = Date.now()): void {
+  recordProgress(
+    GALLERY_URL,
+    {
+      pageUrl: "https://e-hentai.org/s/hash/4-111",
+      pageNum: 4,
+      counterText: "4 / 10",
+    },
+    now,
+  );
+}
 
 afterAll(() => {
   globalThis.fetch = realFetch;
@@ -201,5 +219,63 @@ describe("resultCard", () => {
     expect(note?.textContent).toBe("Read later");
     expect(note?.getAttribute("title")).toBe("Read later");
     expect(body?.lastElementChild).toBe(note);
+  });
+
+  test("shows the progress bar and resume link for a saved page", () => {
+    saveProgress();
+    const article = resultCard(ITEM, new AbortController().signal);
+
+    const resume = article.querySelector<HTMLAnchorElement>(".card-resume");
+    expect(resume?.textContent).toBe("Resume p. 4");
+    expect(resume?.getAttribute("href")).toBe("https://e-hentai.org/s/hash/4-111");
+    expect(resume?.getAttribute("title")).toBe("4 / 10");
+    expect(resume?.getAttribute("aria-label")).toBe("Resume page 4 of 10");
+
+    const bar = article.querySelector(".card-progress");
+    expect(bar?.getAttribute("role")).toBe("progressbar");
+    expect(bar?.getAttribute("aria-valuenow")).toBe("4");
+    expect(bar?.getAttribute("aria-valuemax")).toBe("10");
+    expect(article.querySelector<HTMLElement>(".card-progress-fill")?.style.width).toBe("40%");
+  });
+
+  test("reads progress from the caller's snapshot, not from storage per card", () => {
+    saveProgress();
+    const library = snapshot();
+
+    const fromSnapshot = resultCard(ITEM, new AbortController().signal, { library });
+    expect(fromSnapshot.querySelector(".card-resume")).not.toBeNull();
+
+    // An empty snapshot hides progress even though storage has an entry: the card trusts the
+    // one read its list render already took.
+    const fromEmpty = resultCard(ITEM, new AbortController().signal, {
+      library: new Map(),
+    });
+    expect(fromEmpty.querySelector(".card-resume")).toBeNull();
+  });
+
+  test("omits progress without a live saved page, and the bar without a page total", () => {
+    const unread = resultCard(ITEM, new AbortController().signal);
+    expect(unread.querySelector(".card-resume")).toBeNull();
+
+    saveProgress(Date.now() - RESUME_TTL_MS - 1);
+    const expired = resultCard(ITEM, new AbortController().signal);
+    expect(expired.querySelector(".card-resume")).toBeNull();
+
+    const noTotal = resultCard({ ...ITEM, pages: null }, new AbortController().signal, {
+      resume: {
+        gid: "111",
+        token: "aaaa",
+        firstSeenAt: Date.now(),
+        lastReadAt: Date.now(),
+        lastPage: {
+          url: "https://e-hentai.org/s/hash/4-111",
+          num: 4,
+          counter: "4",
+          at: Date.now(),
+        },
+      },
+    });
+    expect(noTotal.querySelector(".card-resume")?.textContent).toBe("Resume p. 4");
+    expect(noTotal.querySelector(".card-progress")).toBeNull();
   });
 });

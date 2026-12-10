@@ -111,6 +111,7 @@ const ICON_PATHS = {
   pause: "M7 5h4v14H7zM13 5h4v14h-4z",
   download: "M12 3v11m0 0-4.5-4.5M12 14l4.5-4.5M5 19h14",
   history: "M3 12a9 9 0 1 0 3-6.7M3 4v5h5M12 7v5l3 2",
+  book: "M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z",
 } as const;
 
 type IconName = keyof typeof ICON_PATHS;
