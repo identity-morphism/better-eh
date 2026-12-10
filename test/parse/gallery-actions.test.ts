@@ -17,6 +17,7 @@ describe("parseGalleryPage comments, rating and actions", () => {
         authorHref: "https://e-hentai.org/uploader/alice",
         posted: "02 January 2024, 03:04",
         body: "Thanks for reading\nPart two soon",
+        segments: [{ kind: "text", text: "Thanks for reading\nPart two soon" }],
         score: null,
         votes: null,
         uploader: true,
@@ -28,10 +29,40 @@ describe("parseGalleryPage comments, rating and actions", () => {
         authorHref: "https://e-hentai.org/uploader/bob",
         posted: "03 January 2024, 10:00",
         body: "Great work's pacing",
+        segments: [{ kind: "text", text: "Great work's pacing" }],
         score: 7,
         votes: "Base +8, carol -1",
         uploader: false,
         editable: true,
+      },
+      {
+        id: 9002,
+        author: "carol",
+        authorHref: "https://e-hentai.org/uploader/carol",
+        posted: "04 January 2024, 11:00",
+        // The fixture's own line wraps are body whitespace, so they stay in the runs.
+        body: "See this thread and\n          https://example.com/bare/path. Also the gallery or\n          bad link.",
+        segments: [
+          { kind: "text", text: "See " },
+          { kind: "link", text: "this thread", href: "https://example.com/thread" },
+          { kind: "text", text: " and\n          " },
+          {
+            kind: "link",
+            text: "https://example.com/bare/path",
+            href: "https://example.com/bare/path",
+          },
+          { kind: "text", text: ". Also " },
+          {
+            kind: "link",
+            text: "the gallery",
+            href: "https://e-hentai.org/g/123456/abcdef1234/",
+          },
+          { kind: "text", text: " or\n          bad link." },
+        ],
+        score: null,
+        votes: null,
+        uploader: false,
+        editable: false,
       },
     ]);
   });
@@ -78,6 +109,29 @@ describe("parseGalleryPage comment bodies and edit flags", () => {
     const [comment] = parseGalleryPage(parsed, GALLERY_URL).comments;
 
     expect(comment?.body).toBe("Great work\n\npart two");
+  });
+
+  test("links a bare address without swallowing the sentence around it", () => {
+    const parsed = parseDocument(`
+      <h1 id="gn">A Gallery</h1>
+      <div id="cdiv">
+        <div class="c1">
+          <div class="c3">Posted on 02 January 2024, 03:04 by: <a href="/uploader/alice">alice</a></div>
+          <div class="c6" id="comment_6">(see https://example.com/a_(b)) and <a href="https://example.com/x">https://example.com/x</a>!</div>
+        </div>
+      </div>
+    `);
+
+    const [comment] = parseGalleryPage(parsed, GALLERY_URL).comments;
+
+    expect(comment?.segments).toEqual([
+      { kind: "text", text: "(see " },
+      { kind: "link", text: "https://example.com/a_(b)", href: "https://example.com/a_(b)" },
+      { kind: "text", text: ") and " },
+      { kind: "link", text: "https://example.com/x", href: "https://example.com/x" },
+      { kind: "text", text: "!" },
+    ]);
+    expect(comment?.body).toBe("(see https://example.com/a_(b)) and https://example.com/x!");
   });
 
   test("marks only the comment its edit marker belongs to", () => {

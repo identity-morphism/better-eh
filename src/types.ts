@@ -57,6 +57,15 @@ export interface GalleryThumb {
   spriteCount: number;
 }
 
+/**
+ * One run of a comment body: plain text, or a link the site (or a bare URL) carried.
+ *
+ * `body` keeps the whole comment as plain text for the edit box; segments are what renders, so a
+ * link stays a link instead of flattening into the surrounding words.
+ */
+export type CommentSegment =
+  { kind: "text"; text: string } | { kind: "link"; text: string; href: string };
+
 /** One comment block from the gallery page. */
 export interface GalleryComment {
   id: number;
@@ -64,6 +73,8 @@ export interface GalleryComment {
   authorHref: string | null;
   posted: string;
   body: string;
+  /** The body as text and link runs, in order; joining their `text` gives the plain `body`. */
+  segments: readonly CommentSegment[];
   score: number | null;
   votes: string | null;
   uploader: boolean;

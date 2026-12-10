@@ -1,4 +1,4 @@
-import { getFavoriteNote, getFolders, setFavorite } from "../data/favorites";
+import { folderColor, getFavoriteNote, getFolders, setFavorite } from "../data/favorites";
 import type { FavoriteFolder } from "../data/favorites";
 import { isLoggedIn } from "../session";
 import { galleryPopupUrl, SITE_PATHS, siteUrl } from "../site";
@@ -315,6 +315,16 @@ export function favoriteButton(state: FavoriteState, signal?: AbortSignal): HTML
       el("span", { class: "fav-label", text: label }),
     );
     button.classList.toggle("is-favorite", favorited === true);
+    // The star takes the folder's colour; a mark without a known slot keeps the star gold.
+    button.classList.toggle("has-folder", favorited === true && folder !== null && folder !== "");
+    if (favorited === true) {
+      button.style.setProperty(
+        "--fav-color",
+        snapshot.slot === null ? "var(--color-star)" : folderColor(snapshot.slot),
+      );
+    } else {
+      button.style.removeProperty("--fav-color");
+    }
     const action =
       favorited === true
         ? "Edit favorite"
