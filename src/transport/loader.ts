@@ -17,15 +17,15 @@ export interface HtmlResponse {
 }
 
 export interface DocumentOptions {
-  fresh?: boolean;
-  priority?: PriorityClass;
-  signal?: AbortSignal;
+  fresh?: boolean | undefined;
+  priority?: PriorityClass | undefined;
+  signal?: AbortSignal | undefined;
   /**
    * Cache the parsed document for later `document()` calls; defaults to true. Viewer and no-limit
    * loads pass false: only their parsed `PageData` is reused, so they cannot evict route
    * documents.
    */
-  cache?: boolean;
+  cache?: boolean | undefined;
 }
 
 export interface ViewerPageOptions {
@@ -49,8 +49,8 @@ export interface RetryWithNlOptions {
 }
 
 interface TransportOptions {
-  priority?: PriorityClass;
-  signal?: AbortSignal;
+  priority?: PriorityClass | undefined;
+  signal?: AbortSignal | undefined;
 }
 
 type Transport = (url: string, options: TransportOptions) => Promise<MaterializedResponse>;

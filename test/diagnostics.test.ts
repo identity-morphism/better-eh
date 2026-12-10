@@ -21,8 +21,8 @@ test("keeps only the newest bounded tail", () => {
 
 test("builds a report with version, URL, scalars and recent errors", () => {
   const globals = globalThis as unknown as {
-    GM_info?: { script?: { version?: string } };
-    location?: URL;
+    GM_info?: { script?: { version?: string } } | undefined;
+    location?: URL | undefined;
   };
   const previousInfo = globals.GM_info;
   const previousLocation = globals.location;

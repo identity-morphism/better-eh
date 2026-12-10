@@ -39,7 +39,7 @@ beforeEach(() => {
 
 describe("view mode", () => {
   test("maps the viewer's layout onto body classes and clears them when leaving", () => {
-    const cases: readonly [ViewModeState, ViewClass[]][] = [
+    const cases: ReadonlyArray<[ViewModeState, ViewClass[]]> = [
       [viewMode(), ["eh-viewer", "fit-h"]],
       [
         viewMode({ fitHeight: false, readerMode: "continuous" }),

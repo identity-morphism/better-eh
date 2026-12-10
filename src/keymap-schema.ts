@@ -16,11 +16,11 @@ export const KEY_ACTIONS = [
   { action: "first", label: "First page", defaults: ["HOME"] },
   { action: "last", label: "Last page", defaults: ["END"] },
   { action: "jump", label: "Go to page", defaults: ["G"] },
-] as const satisfies readonly {
+] as const satisfies ReadonlyArray<{
   action: string;
   label: string;
   defaults: readonly string[];
-}[];
+}>;
 
 /** Every action the reader can bind. */
 export type KeyAction = (typeof KEY_ACTIONS)[number]["action"];

@@ -149,7 +149,7 @@ describe("the settings store", () => {
   });
 
   test("updateSetting replaces the snapshot, persists, notifies and unsubscribes", () => {
-    const seen: Readonly<UserSettings>[] = [];
+    const seen: Array<Readonly<UserSettings>> = [];
     const unsubscribe = onSettingsChange((settings) => {
       seen.push(settings);
     });

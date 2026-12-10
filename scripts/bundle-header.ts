@@ -13,7 +13,7 @@ export const USERSCRIPT_FILE = "better-eh.user.js";
 export const USERSCRIPT_URL = `${PROJECT_URL}/releases/latest/download/${USERSCRIPT_FILE}`;
 
 /** Metadata whose value must appear at least once. */
-export const HEADER_REQUIRED_VALUES: readonly (readonly [string, string])[] = [
+export const HEADER_REQUIRED_VALUES: ReadonlyArray<readonly [string, string]> = [
   ["name", USERSCRIPT_NAME],
   ["namespace", PROJECT_URL],
   ["homepageURL", PROJECT_URL],

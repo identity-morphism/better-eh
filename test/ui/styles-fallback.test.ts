@@ -4,7 +4,7 @@ import { injectStyles, isAppStyle } from "../../src/ui/styles";
 import { installDom } from "./dom";
 
 interface StyleGlobals {
-  GM_addStyle?: (css: string) => unknown;
+  GM_addStyle?: ((css: string) => unknown) | undefined;
 }
 
 test("appends and marks the one compiled sheet when the manager has no style API", () => {

@@ -95,9 +95,9 @@ describe("the shared store", () => {
 });
 
 interface GmGlobals {
-  GM_getValue?: (key: string, fallback?: unknown) => unknown;
-  GM_setValue?: (key: string, value: unknown) => void;
-  GM_deleteValue?: (key: string) => void;
+  GM_getValue?: ((key: string, fallback?: unknown) => unknown) | undefined;
+  GM_setValue?: ((key: string, value: unknown) => void) | undefined;
+  GM_deleteValue?: ((key: string) => void) | undefined;
 }
 
 describe("the userscript storage adapter", () => {

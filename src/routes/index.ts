@@ -536,7 +536,7 @@ export function createRouteViews(deps: RouteViewDeps): RouteViews {
 
   function match(url: URL): OwnedRoute | null {
     // The kinds' path shapes are disjoint, so table order only keeps the scan deterministic.
-    const entries: readonly { match(url: URL): OwnedRoute | null }[] = Object.values(table);
+    const entries: ReadonlyArray<{ match(url: URL): OwnedRoute | null }> = Object.values(table);
     for (const entry of entries) {
       const route = entry.match(url);
       if (route !== null) {

@@ -75,7 +75,10 @@ function page(url: string, nlToken: string | null = null): PageData {
 
 function harness(respond: (url: string) => Response) {
   const calls: string[] = [];
-  const requests: { priority?: PriorityClass; signal?: AbortSignal }[] = [];
+  const requests: Array<{
+    priority?: PriorityClass | undefined;
+    signal?: AbortSignal | undefined;
+  }> = [];
   let purges = 0;
   const pageLoader = createPageLoader({
     request: (url, options) => {

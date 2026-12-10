@@ -34,8 +34,9 @@ export interface AddFormDeps {
   pageUrl: string;
   signal: AbortSignal;
   load: LoadDocument;
-  post?: GalleryPost;
-  addTag?: (url: string, body: URLSearchParams, signal?: AbortSignal) => Promise<void>;
+  post?: GalleryPost | undefined;
+  addTag?:
+    ((url: string, body: URLSearchParams, signal?: AbortSignal) => Promise<void>) | undefined;
   /** Called after a successful add, when the reload guard has been consulted. */
   onAdded: () => void;
 }
@@ -271,8 +272,9 @@ export interface RowBuilderDeps {
   pageUrl: string;
   signal: AbortSignal;
   load: LoadDocument;
-  post?: GalleryPost;
-  addTag?: (url: string, body: URLSearchParams, signal?: AbortSignal) => Promise<void>;
+  post?: GalleryPost | undefined;
+  addTag?:
+    ((url: string, body: URLSearchParams, signal?: AbortSignal) => Promise<void>) | undefined;
   replaceTag: (from: UserTagState, to: string, signal: AbortSignal) => Promise<void>;
   /** Whether a bulk action is in flight; rows refuse to mutate underneath one. */
   bulkBusy: () => boolean;

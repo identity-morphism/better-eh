@@ -80,7 +80,7 @@ interface SelectField<K extends SelectKey = SelectKey> {
   default: ScalarSettings[K];
   label: string;
   hint: string;
-  options: readonly { value: ScalarSettings[K]; label: string }[];
+  options: ReadonlyArray<{ value: ScalarSettings[K]; label: string }>;
 }
 
 type ScalarField = BooleanField | NumberField | SelectField;
@@ -312,7 +312,7 @@ export function clampNumber(key: NumberKey, value: number): number {
   return Math.min(field.max, Math.max(field.min, Math.round(value)));
 }
 
-function optionList(options: readonly { value: string }[]): string {
+function optionList(options: ReadonlyArray<{ value: string }>): string {
   const values = options.map((option) => option.value);
   if (values.length <= 2) {
     return values.join(" or ");
@@ -346,7 +346,7 @@ export function validateScalar<K extends ScalarKey>(key: K, value: unknown): Sca
       ? validScalar<K>(clampNumber(field.key, value))
       : { ok: false, error: `"${key}" must be a number.` };
   }
-  const options: readonly { value: string }[] = field.options;
+  const options: ReadonlyArray<{ value: string }> = field.options;
   return options.some((option) => option.value === value)
     ? validScalar<K>(value)
     : { ok: false, error: `"${key}" must be ${optionList(options)}.` };

@@ -6,13 +6,27 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     groups:
-      dev-toolchain:
+      playwright:
         patterns:
-          - "*"
+          - "playwright"
+          - "@axe-core/*"
+      tailwind:
+        patterns:
+          - "tailwindcss"
+          - "@tailwindcss/*"
+      types:
+        patterns:
+          - "@types/*"
+          - "linkedom"
     ignore:
       # The canary pin is load-bearing: stable Bun has no `lint` subcommand, so `bun lint`
       # resolves back to the `lint` package script, recurses, and exits 0 without linting
       # anything. See prek.toml and docs/DEVELOPMENT.md.
+      #
+      # Bump the pin by hand (both places in package.json: the `bun` devDependency and
+      # `packageManager`), then run `bun run check && bun run test`. A newer canary tip
+      # once failed the lint gate on its own; only land a bump whose gates pass — roughly
+      # quarterly, or when stable Bun ships `lint` and the pin can go away entirely.
       - dependency-name: bun
   - package-ecosystem: github-actions
     directory: "/"

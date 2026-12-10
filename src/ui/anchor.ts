@@ -27,7 +27,7 @@ interface Placement {
   /** Space between the anchor and the panel. */
   gap?: number;
   /** Grow the panel to at least the anchor's width and at least this many pixels. */
-  minWidth?: number;
+  minWidth?: number | undefined;
   /** Height bounds for the side the panel opens on. */
   fit?: PanelFit;
 }

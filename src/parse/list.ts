@@ -19,7 +19,7 @@ const PAGES_TEXT = /^\s*([\d,]+)\s+pages?\s*$/i;
  * posted date with the slot's `border-color`/`background-color`, so the colour is the only slot
  * identifier in the listing markup.
  */
-const FAVORITE_SLOT_RGB: readonly (readonly [number, number, number])[] = [
+const FAVORITE_SLOT_RGB: ReadonlyArray<readonly [number, number, number]> = [
   [0, 0, 0],
   [240, 0, 0],
   [240, 160, 0],

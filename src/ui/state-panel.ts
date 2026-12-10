@@ -11,7 +11,7 @@ interface StatePanelOptions {
   title?: string;
   text: string;
   /** Secondary explanation, rendered under `text`. */
-  detail?: string;
+  detail?: string | undefined;
   actions?: readonly StateAction[];
   /** `error` uses the alert tone, `empty` the neutral one. */
   tone?: "empty" | "error";

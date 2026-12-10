@@ -72,7 +72,7 @@ class FakeImage implements PreloadedImage {
   complete = false;
   naturalWidth = 0;
   isConnected = false;
-  private listeners: Record<"load" | "error", (() => void)[]> = { load: [], error: [] };
+  private listeners: Record<"load" | "error", Array<() => void>> = { load: [], error: [] };
 
   constructor(src: string) {
     this.src = src;
@@ -152,7 +152,7 @@ class FakePages {
   }
 
   index(url: string): number {
-    const match = url.match(/-(\d+)(?:\?|$)/);
+    const match = /-(\d+)(?:\?|$)/.exec(url);
     return match ? Number.parseInt(match[1] ?? "0", 10) : 0;
   }
 
@@ -269,7 +269,7 @@ interface Rig {
   readonly images: ImageSink;
   readonly controls: Controls;
   readonly retries: PageData[];
-  readonly retryOptions: (RetryWithNlOptions | undefined)[];
+  readonly retryOptions: Array<RetryWithNlOptions | undefined>;
   readonly prefetcher: Prefetcher;
   /** Fire every registered visible transition, as the tab becoming visible would. */
   fireVisible(): void;
@@ -283,7 +283,7 @@ function createRig(name: string, total: number, depth = 1): Rig {
   const clock = new FakeClock();
   const images = imageSink();
   const retries: PageData[] = [];
-  const retryOptions: (RetryWithNlOptions | undefined)[] = [];
+  const retryOptions: Array<RetryWithNlOptions | undefined> = [];
   const controls: Controls = {
     activeCount: 0,
     concurrency: 2,

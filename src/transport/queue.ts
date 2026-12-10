@@ -50,10 +50,10 @@ interface Task {
 }
 
 interface RequestOptions {
-  init?: RequestInit;
-  priority?: PriorityClass;
+  init?: RequestInit | undefined;
+  priority?: PriorityClass | undefined;
   /** Drops a queued request at once; aborts a request already on the wire. */
-  signal?: AbortSignal;
+  signal?: AbortSignal | undefined;
 }
 
 /**

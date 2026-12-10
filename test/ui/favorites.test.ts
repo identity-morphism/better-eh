@@ -43,7 +43,7 @@ const data: FavoritesPage = {
 let host: HTMLElement;
 let document: Document;
 let removals: string[][];
-let moves: { gids: string[]; slot: number }[];
+let moves: Array<{ gids: string[]; slot: number }>;
 
 const remove = (gids: readonly string[]): Promise<void> => {
   removals.push([...gids]);

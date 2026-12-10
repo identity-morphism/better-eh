@@ -5,7 +5,7 @@ import type { BooleanKey } from "../src/settings-schema";
 import { flushMicrotasks } from "./ui/async";
 
 interface MenuGlobals {
-  GM_registerMenuCommand?: (caption: string, command: () => void) => void;
+  GM_registerMenuCommand?: ((caption: string, command: () => void) => void) | undefined;
 }
 
 const globals = globalThis as unknown as MenuGlobals;

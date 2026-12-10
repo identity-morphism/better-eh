@@ -20,7 +20,7 @@ describe("parseRoute", () => {
   });
 
   test("classifies listing addresses into scoped lists", () => {
-    const cases: readonly [path: string, scope: ListScope][] = [
+    const cases: ReadonlyArray<[path: string, scope: ListScope]> = [
       ["/", "search"],
       ["/doujinshi", "search"],
       ["/tag/language:chinese", "search"],

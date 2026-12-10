@@ -50,36 +50,37 @@ export interface MyTagSaveDeps {
 }
 
 export interface MyTagChange {
-  watched?: boolean;
-  hidden?: boolean;
+  watched?: boolean | undefined;
+  hidden?: boolean | undefined;
   /** `null` clears the colour; `undefined` keeps it. */
-  color?: string | null;
+  color?: string | null | undefined;
   /** -99..99; `undefined` keeps the current weight (10 when adding). */
-  weight?: number;
+  weight?: number | undefined;
 }
 
 /** Transports for My Tags page loads and mutations, and the menu actions that invoke them. */
 export interface MyTagTransports {
   /** Fetch the page that holds the saved tag ids; defaults to the shared loader. */
-  loadDocument?: (url: string, options: DocumentOptions) => Promise<HtmlResponse>;
+  loadDocument?: ((url: string, options: DocumentOptions) => Promise<HtmlResponse>) | undefined;
   /** Transport for the `setusertag` JSON API. */
-  post?: GalleryPost;
+  post?: GalleryPost | undefined;
   /** Transport for the native add-form POST. */
-  addTag?: (url: string, body: URLSearchParams, signal?: AbortSignal) => Promise<void>;
+  addTag?:
+    ((url: string, body: URLSearchParams, signal?: AbortSignal) => Promise<void>) | undefined;
   /** My Tags mutations from the gallery tag menu; omitted on anonymous pages. */
-  watchTag?: (tag: string, watched: boolean) => Promise<void>;
-  hideTag?: (tag: string, hidden: boolean) => Promise<void>;
-  colorTag?: (tag: string, color: string) => Promise<void>;
-  removeTag?: (tag: string) => Promise<void>;
+  watchTag?: ((tag: string, watched: boolean) => Promise<void>) | undefined;
+  hideTag?: ((tag: string, hidden: boolean) => Promise<void>) | undefined;
+  colorTag?: ((tag: string, color: string) => Promise<void>) | undefined;
+  removeTag?: ((tag: string) => Promise<void>) | undefined;
 }
 
 interface MyTagDeps extends MyTagTransports {
   config: ApiCredentials;
   myTagsUrl: string;
   /** Current tag state; when present the My Tags page is not fetched. */
-  existing?: UserTagState;
+  existing?: UserTagState | undefined;
   loadDocument: (url: string, options: DocumentOptions) => Promise<HtmlResponse>;
-  signal?: AbortSignal;
+  signal?: AbortSignal | undefined;
 }
 
 function normalizeName(name: string): string {
@@ -428,10 +429,12 @@ export interface MyTagFormDeps {
   myTagsUrl: string;
   loadDocument: (url: string, options: DocumentOptions) => Promise<HtmlResponse>;
   /** Transport for the native add form. */
-  addTag?: (url: string, body: URLSearchParams, signal?: AbortSignal) => Promise<void>;
+  addTag?:
+    ((url: string, body: URLSearchParams, signal?: AbortSignal) => Promise<void>) | undefined;
   /** Transport for the native mass-action form. */
-  massTag?: (url: string, body: URLSearchParams, signal?: AbortSignal) => Promise<void>;
-  signal?: AbortSignal;
+  massTag?:
+    ((url: string, body: URLSearchParams, signal?: AbortSignal) => Promise<void>) | undefined;
+  signal?: AbortSignal | undefined;
 }
 
 /** The native add-form body for one new tag with the given state. */

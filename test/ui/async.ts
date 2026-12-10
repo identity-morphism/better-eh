@@ -39,7 +39,7 @@ export async function until(ready: () => boolean, turns = 500): Promise<void> {
     }
     await Promise.resolve();
     if (turn % 50 === 49) {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await Bun.sleep(0);
     }
   }
   throw new Error("the asynchronous flow never reached its observable state");

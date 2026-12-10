@@ -20,6 +20,8 @@
     "allowUnreachableCode": false,
     "allowUnusedLabels": false,
     "noUncheckedSideEffectImports": true,
+    "exactOptionalPropertyTypes": true,
+    "forceConsistentCasingInFileNames": true,
     "erasableSyntaxOnly": true
   },
   "include": ["src/**/*", "test/**/*", "build.ts", "scripts/**/*"]
