@@ -37,6 +37,42 @@ export function createSlideshow(deps: SlideshowDeps): Slideshow {
   const { button, signal, nextHref, goNext } = deps;
   let active = false;
   let timer: number | null = null;
+  let wakeLock: WakeLockSentinel | null = null;
+
+  const releaseWakeLock = (): void => {
+    const held = wakeLock;
+    wakeLock = null;
+    void held?.release().catch(() => {});
+  };
+
+  // Keep the screen awake for as long as the slideshow runs; the browser hands the lock back
+  // when the tab hides, and visibilitychange re-acquires it on return.
+  const acquireWakeLock = (): void => {
+    // The DOM lib types wakeLock as always present; older browsers simply lack it.
+    const api: { request: (mode: "screen") => Promise<WakeLockSentinel> } | undefined = (
+      navigator as unknown as {
+        wakeLock?: { request: (mode: "screen") => Promise<WakeLockSentinel> };
+      }
+    ).wakeLock;
+    if (wakeLock !== null || document.hidden || api === undefined) {
+      return;
+    }
+    void api
+      .request("screen")
+      .then((sentinel) => {
+        if (!active || document.hidden) {
+          void sentinel.release().catch(() => {});
+          return;
+        }
+        wakeLock = sentinel;
+        sentinel.addEventListener("release", () => {
+          if (wakeLock === sentinel) {
+            wakeLock = null;
+          }
+        });
+      })
+      .catch(() => {});
+  };
 
   const paint = (): void => {
     const label = active ? "Pause slideshow" : "Start slideshow";
@@ -52,6 +88,7 @@ export function createSlideshow(deps: SlideshowDeps): Slideshow {
       window.clearInterval(timer);
       timer = null;
     }
+    releaseWakeLock();
     paint();
     if (message !== undefined) {
       showToast(message);
@@ -129,6 +166,17 @@ export function createSlideshow(deps: SlideshowDeps): Slideshow {
       active = true;
       paint();
       schedule();
+      acquireWakeLock();
+    },
+    { signal },
+  );
+
+  document.addEventListener(
+    "visibilitychange",
+    () => {
+      if (active && !document.hidden) {
+        acquireWakeLock();
+      }
     },
     { signal },
   );

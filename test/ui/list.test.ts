@@ -288,4 +288,22 @@ describe("renderList", () => {
     expect(link?.getAttribute("href")).toBe("https://upld.e-hentai.org/image_lookup.php");
     expect(link?.getAttribute("data-native")).toBe("");
   });
+
+  test("marks watched items new only on the first visit", () => {
+    const data = {
+      ...EMPTY,
+      items: [listItem({ href: "https://e-hentai.org/g/111/aaaa/" })],
+    };
+    const renderWatched = (): void => {
+      host.replaceChildren();
+      const url = new URL("https://e-hentai.org/watched");
+      renderList(host, data, parseSearchQuery(url), viewContext(), "watched");
+    };
+
+    renderWatched();
+    expect(host.querySelector(".card-new")?.textContent).toBe("New");
+
+    renderWatched();
+    expect(host.querySelector(".card-new")).toBeNull();
+  });
 });

@@ -5,7 +5,7 @@
  * stored twice), capped, and expiring. Named quick tags live in `quick-tags`.
  */
 
-import { DAY_MS, isRecord } from "../guards";
+import { DAY_MS, isFiniteNumber, isRecord } from "../guards";
 import { STORAGE_KEYS } from "../storage-keys";
 import { createListStore } from "../store";
 import { collapseWhitespace } from "../strings";
@@ -15,13 +15,13 @@ const VERSION = 1;
 export const RECENT_LIMIT = 32;
 export const RECENT_TTL_MS = 90 * DAY_MS;
 
-interface RecentQuery {
+export interface RecentQuery {
   text: string;
   usedAt: number;
 }
 
 function isRecent(value: unknown): value is RecentQuery {
-  return isRecord(value) && typeof value.text === "string" && typeof value.usedAt === "number";
+  return isRecord(value) && typeof value.text === "string" && isFiniteNumber(value.usedAt);
 }
 
 /** The stored list reduced to valid recent queries; anything else is an empty list. */
@@ -72,4 +72,43 @@ export function rememberQuery(text: string, now = Date.now()): void {
 /** Forget every recent query; saved expressions are untouched. */
 export function clearRecentQueries(): void {
   historyStore.write([]);
+}
+
+/**
+ * Merge queries exported by another browser: newest use wins per normalized text, expired entries
+ * drop, and the store keeps its cap. Returns how many imported queries were new here.
+ */
+export function mergeRecentQueries(raw: readonly unknown[], now = Date.now()): number {
+  const incoming = decodeRecentQueries(raw);
+  const byKey = new Map<string, RecentQuery>();
+  for (const entry of recentQueries(now)) {
+    byKey.set(entry.text.toLowerCase(), entry);
+  }
+  let added = 0;
+  let changed = false;
+  for (const entry of incoming) {
+    if (now - entry.usedAt >= RECENT_TTL_MS) {
+      continue;
+    }
+    const text = collapseWhitespace(entry.text);
+    if (text === "") {
+      continue;
+    }
+    const key = text.toLowerCase();
+    const existing = byKey.get(key);
+    if (existing === undefined) {
+      byKey.set(key, { text, usedAt: entry.usedAt });
+      added += 1;
+      changed = true;
+    } else if (entry.usedAt > existing.usedAt) {
+      byKey.set(key, { text, usedAt: entry.usedAt });
+      changed = true;
+    }
+  }
+  if (changed) {
+    historyStore.write(
+      [...byKey.values()].sort((a, b) => b.usedAt - a.usedAt).slice(0, RECENT_LIMIT),
+    );
+  }
+  return added;
 }

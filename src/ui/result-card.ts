@@ -8,9 +8,10 @@
 
 import { favoriteColor } from "../data/favorites";
 import {
+  clearReadingProgressForKey,
   libraryKey,
-  liveLastPage,
-  progressRatio,
+  readingState,
+  setQueued,
   snapshot as librarySnapshot,
   subscribeLibrary,
 } from "../data/library";
@@ -18,7 +19,7 @@ import type { LibraryEntry, LibrarySnapshot } from "../data/library";
 import type { FavoriteMark, ListItem } from "../types";
 import { cardFactRows } from "./card-facts";
 import { coverImg } from "./cover-image";
-import { el, icon, whenAborted } from "./dom";
+import { buttonEl, el, icon, whenAborted } from "./dom";
 import { favoriteButton } from "./favmenu";
 import { createFavoriteState } from "./favorite-state";
 import type { FavoriteSnapshot } from "./favorite-state";
@@ -32,6 +33,9 @@ import { displayTitlePrimary, titleSegments } from "./title";
  * taller than its neighbours. Extreme covers are capped and top-cropped instead.
  */
 const MAX_COVER_ASPECT = 2.5;
+
+/** How long intent (hover or focus) must rest on a card before its gallery warms. */
+const CARD_WARM_DWELL_MS = 120;
 
 /** Apply the site's favorite treatment (folder-coloured bar) to a posted-date node. */
 function setFavoriteMark(node: HTMLElement, mark: FavoriteMark | null): void {
@@ -164,6 +168,10 @@ interface ResultCardOptions {
   library?: LibrarySnapshot;
   /** This gallery's library record, when the caller already resolved it. */
   resume?: LibraryEntry | null;
+  /** Warm this gallery's document after intent rests on the card (the view's `ctx.warm`). */
+  warm?: ((href: string) => void) | undefined;
+  /** Mark the cover as newly seen (the Watched listing's new-since-last-visit items). */
+  isNew?: boolean | undefined;
 }
 
 /** The live entry for this card: explicit record first, then the snapshot, then one read. */
@@ -180,16 +188,16 @@ function cardEntry(item: ListItem, options: ResultCardOptions): LibraryEntry | n
 /**
  * Progress bar and "Resume p. N" over the cover's lower edge, or null when this gallery has no live
  * saved page. The bar only renders when a page total is known; the link always carries the counter
- * as its title, so the position reads even without one.
+ * as its title, so the position reads even without one. A finished gallery shows "Finished" instead
+ * of a resume link. The × clears only the reading position, never the queue or metadata.
  */
 function cardResume(item: ListItem, options: ResultCardOptions): HTMLElement | null {
-  const entry = cardEntry(item, options);
-  const lastPage = liveLastPage(entry);
-  if (entry === null || lastPage === null) {
+  const state = readingState(cardEntry(item, options), item.pages);
+  if (state.kind === "none") {
     return null;
   }
-  const total = entry.pageCount ?? item.pages ?? null;
-  const ratio = progressRatio(entry, item.pages);
+  const { lastPage, total } = state;
+  const ratio = state.kind === "finished" ? 1 : state.ratio;
   const wrap = el("div", { class: "card-resume-wrap" });
   if (ratio !== null && total !== null) {
     const track = el(
@@ -209,22 +217,104 @@ function cardResume(item: ListItem, options: ResultCardOptions): HTMLElement | n
     );
     wrap.append(track);
   }
-  wrap.append(
-    el(
-      "a",
-      {
-        class: "card-resume",
-        href: lastPage.url,
-        title: lastPage.counter,
-        "aria-label":
-          total === null
-            ? `Resume page ${lastPage.num}`
-            : `Resume page ${lastPage.num} of ${total}`,
-      },
-      el("span", { text: `Resume p. ${lastPage.num}` }),
-    ),
-  );
+  if (state.kind === "finished") {
+    wrap.append(el("span", { class: "card-finished", text: "Finished" }));
+  } else {
+    wrap.append(
+      el(
+        "a",
+        {
+          class: "card-resume",
+          href: lastPage.url,
+          title: lastPage.counter,
+          "aria-label":
+            total === null
+              ? `Resume page ${lastPage.num}`
+              : `Resume page ${lastPage.num} of ${total}`,
+        },
+        el("span", { text: `Resume p. ${lastPage.num}` }),
+      ),
+    );
+  }
+  const clear = buttonEl({
+    class: "card-clear",
+    text: "×",
+    title: "Clear reading progress",
+    "aria-label": `Clear reading progress for ${displayTitlePrimary(item.title)}`,
+  });
+  clear.addEventListener("click", () => {
+    clearReadingProgressForKey(libraryKey(item.gid, item.token));
+  });
+  wrap.append(clear);
   return wrap;
+}
+
+/**
+ * Paint one read-later toggle: bookmark icon, pressed state and labels. `withLabel` adds the
+ * visible text the gallery header button carries; cards are icon-only.
+ */
+export function paintReadLaterButton(
+  button: HTMLElement,
+  queued: boolean,
+  withLabel: boolean,
+): void {
+  button.replaceChildren(
+    icon("bookmark", queued),
+    ...(withLabel ? [document.createTextNode("Read later")] : []),
+  );
+  button.setAttribute("aria-pressed", String(queued));
+  button.setAttribute("aria-label", queued ? "Remove from read later" : "Read later");
+  button.title = queued ? "Remove from read later" : "Read later";
+}
+
+/** The card's read-later toggle, seeded from the snapshot and repainted on library changes. */
+function cardQueueButton(item: ListItem, options: ResultCardOptions): HTMLButtonElement {
+  const button = buttonEl({ class: "card-queue" });
+  paintReadLaterButton(button, cardEntry(item, options)?.queuedAt !== undefined, false);
+  button.addEventListener("click", () => {
+    const current = librarySnapshot().get(libraryKey(item.gid, item.token));
+    setQueued(item.href, current?.queuedAt === undefined);
+  });
+  return button;
+}
+
+/** Warm the gallery after hover or focus rests on the cover; leaving cancels the pending warm. */
+function bindCardWarm(
+  cover: HTMLElement,
+  href: string,
+  warm: (href: string) => void,
+  signal: AbortSignal,
+): void {
+  let warmTimer: ReturnType<typeof setTimeout> | null = null;
+  const cancelWarm = (): void => {
+    if (warmTimer !== null) {
+      clearTimeout(warmTimer);
+      warmTimer = null;
+    }
+  };
+  const scheduleWarm = (): void => {
+    if (warmTimer !== null) {
+      return;
+    }
+    warmTimer = setTimeout(() => {
+      warmTimer = null;
+      warm(href);
+    }, CARD_WARM_DWELL_MS);
+  };
+  cover.addEventListener("pointerenter", scheduleWarm, { signal });
+  cover.addEventListener("pointerleave", cancelWarm, { signal });
+  cover.addEventListener("focusin", scheduleWarm, { signal });
+  cover.addEventListener(
+    "focusout",
+    (event) => {
+      const next = event.relatedTarget;
+      if (!(next instanceof Node) || !cover.contains(next)) {
+        cancelWarm();
+      }
+    },
+    { signal },
+  );
+  whenAborted(signal, cancelWarm);
 }
 
 /**
@@ -266,6 +356,14 @@ export function resultCard(
   if (options.favorite !== false) {
     cover.append(favoriteButton(favorite, signal));
   }
+  const queueButton = cardQueueButton(item, options);
+  cover.append(queueButton);
+  if (options.isNew === true) {
+    cover.append(el("span", { class: "card-new", text: "New" }));
+  }
+  if (options.warm !== undefined) {
+    bindCardWarm(cover, item.href, options.warm, signal);
+  }
   let resumeNode = cardResume(item, options);
   if (resumeNode !== null) {
     cover.append(resumeNode);
@@ -277,7 +375,13 @@ export function resultCard(
   // Progress cleared elsewhere (the Continue popover) removes this card's overlay in place;
   // a fresh snapshot decides, so a record captured at render time cannot outlive its clearing.
   const repaintResume = (): void => {
-    const next = cardResume(item, { library: librarySnapshot() });
+    const fresh = librarySnapshot();
+    paintReadLaterButton(
+      queueButton,
+      fresh.get(libraryKey(item.gid, item.token))?.queuedAt !== undefined,
+      false,
+    );
+    const next = cardResume(item, { library: fresh });
     // The whole rebuilt subtree decides sameness: a library update that only learns the page
     // total changes the progress bar (and its aria-valuemax) while the resume link stays put.
     const same =

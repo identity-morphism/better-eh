@@ -2,18 +2,19 @@
  * Library: one versioned record per gallery.
  *
  * One record per gallery carries the reading position plus the gallery's title, cover and page
- * count, when it was first seen, and room for a read-later queue, so search results, favorites and
- * the Continue popover can all describe reading state from one place. The 30-day resume window
- * derives from `lastReadAt`; the store bound is {@link LIBRARY_LIMIT}.
+ * count, when it was first seen, and an optional read-later queue stamp, so search results,
+ * favorites and the Continue popover can all describe reading state from one place. The 30-day
+ * resume window derives from `lastReadAt`; the store bound is {@link LIBRARY_LIMIT}.
  *
  * The parsed store is cached after the first read and updated in place by every write, so a page
  * turn costs one storage write instead of a storage read, a re-normalisation of every entry, and
- * then the same write. Cross-tab writes become visible on reload, like the usage store.
+ * then the same write. Writes from other tabs replace the cache through the store's external
+ * subscription, so cards and popovers repaint without a reload.
  */
 
 import type { Unsubscribe } from "../emitter";
 import { createEmitter } from "../emitter";
-import { DAY_MS, isRecord } from "../guards";
+import { DAY_MS, isFiniteNumber, isRecord } from "../guards";
 import { parseCounterTotal } from "../parse/helpers";
 import { galleryIdentity } from "../parse/url";
 import { STORAGE_KEYS } from "../storage-keys";
@@ -52,6 +53,8 @@ export interface LibraryEntry {
   lastPage?: LibraryLastPage;
   firstSeenAt: number;
   lastReadAt?: number;
+  /** When the gallery was queued to read later; absent while not queued. */
+  queuedAt?: number;
 }
 
 /** Every valid library entry by gallery key, read from storage exactly once. */
@@ -71,19 +74,26 @@ export interface GalleryMeta {
   pageCount?: number | null;
 }
 
+/** A gallery's identity and its library key, parsed once from its URL. */
+interface GalleryIdentityWithKey {
+  gid: string;
+  token: string;
+  key: string;
+}
+
+function identityOf(galleryUrl: string): GalleryIdentityWithKey | null {
+  const identity = galleryIdentity(galleryUrl);
+  return identity === null ? null : { ...identity, key: libraryKey(identity.gid, identity.token) };
+}
+
 /** Stable gallery identity from its `/g/<gid>/<token>/` URL. */
 export function galleryKey(galleryUrl: string): string | null {
-  const identity = galleryIdentity(galleryUrl);
-  return identity === null ? null : `${identity.gid}/${identity.token}`;
+  return identityOf(galleryUrl)?.key ?? null;
 }
 
 /** Library key for a parsed identity (a list item carries both halves). */
 export function libraryKey(gid: string, token: string): string {
   return `${gid}/${token}`;
-}
-
-function isFiniteNumber(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value);
 }
 
 function isLastPage(value: unknown): value is LibraryLastPage {
@@ -137,6 +147,9 @@ function normalizeEntry(value: unknown): LibraryEntry | null {
   if (isFiniteNumber(value.lastReadAt)) {
     entry.lastReadAt = value.lastReadAt;
   }
+  if (isFiniteNumber(value.queuedAt) && value.queuedAt > 0) {
+    entry.queuedAt = value.queuedAt;
+  }
   return entry;
 }
 
@@ -177,9 +190,21 @@ function copyEntry(entry: LibraryEntry): LibraryEntry {
     : { ...entry, lastPage: { ...entry.lastPage } };
 }
 
+/** The stored entry for an identity as a fresh mutable copy, or a new record when unseen. */
+function mutableEntry(
+  entries: Map<string, LibraryEntry>,
+  identity: GalleryIdentityWithKey,
+  now: number,
+): LibraryEntry {
+  const existing = entries.get(identity.key);
+  return existing === undefined
+    ? { gid: identity.gid, token: identity.token, firstSeenAt: now }
+    : copyEntry(existing);
+}
+
 /** When an entry was last touched, for ordering and eviction. */
 function lastActivity(entry: LibraryEntry): number {
-  return Math.max(entry.lastReadAt ?? 0, entry.firstSeenAt);
+  return Math.max(entry.lastReadAt ?? 0, entry.queuedAt ?? 0, entry.firstSeenAt);
 }
 
 /** Every stored entry, parsed once and then served from the cache. */
@@ -266,18 +291,12 @@ export function recordProgress(
   page: PageProgress & GalleryMeta,
   now = Date.now(),
 ): void {
-  const key = galleryKey(galleryUrl);
-  if (key === null || page.pageUrl === "") {
+  const identity = identityOf(galleryUrl);
+  if (identity === null || page.pageUrl === "") {
     return;
   }
   const entries = readAll();
-  const [gid, token] = key.split("/");
-  if (gid === undefined || token === undefined) {
-    return;
-  }
-  const existing = entries.get(key);
-  const entry: LibraryEntry =
-    existing === undefined ? { gid, token, firstSeenAt: now } : copyEntry(existing);
+  const entry = mutableEntry(entries, identity, now);
   entry.lastPage = {
     url: page.pageUrl,
     num: page.pageNum,
@@ -292,26 +311,20 @@ export function recordProgress(
   if (counterTotal !== null) {
     entry.pageCount = counterTotal;
   }
-  entries.set(key, entry);
+  entries.set(identity.key, entry);
   writeAll(entries);
 }
 
 /** Keep a gallery's title, cover and page count, without touching its reading position. */
 export function rememberGallery(galleryUrl: string, meta: GalleryMeta, now = Date.now()): void {
-  const key = galleryKey(galleryUrl);
-  if (key === null) {
+  const identity = identityOf(galleryUrl);
+  if (identity === null) {
     return;
   }
   const entries = readAll();
-  const [gid, token] = key.split("/");
-  if (gid === undefined || token === undefined) {
-    return;
-  }
-  const existing = entries.get(key);
-  const entry: LibraryEntry =
-    existing === undefined ? { gid, token, firstSeenAt: now } : copyEntry(existing);
+  const entry = mutableEntry(entries, identity, now);
   applyMeta(entry, meta);
-  entries.set(key, entry);
+  entries.set(identity.key, entry);
   writeAll(entries);
 }
 
@@ -326,23 +339,12 @@ function notifyLibraryChanged(): void {
   libraryChanged.emit();
 }
 
-/** Forget the saved page for one gallery; the whole record goes. */
-export function clearResumeForKey(key: string): void {
-  const entries = readAll();
-  if (!entries.delete(key)) {
-    return;
-  }
-  writeAll(entries);
+// Another tab's write replaces the cached store wholesale (its eviction already ran there),
+// and mounted surfaces repaint from the fresh snapshot.
+libraryStore.subscribeExternal((record) => {
+  cache = new Map(Object.entries(record));
   notifyLibraryChanged();
-}
-
-/** Forget the saved page for one gallery. */
-export function clearResume(galleryUrl: string): void {
-  const key = galleryKey(galleryUrl);
-  if (key !== null) {
-    clearResumeForKey(key);
-  }
-}
+});
 
 /** Forget every library record. */
 export function clearLibrary(): void {
@@ -350,10 +352,61 @@ export function clearLibrary(): void {
   notifyLibraryChanged();
 }
 
-/** Galleries with a live resume, newest read first. */
+/** The known page total: the record's own count, else the caller's fallback (a list item). */
+export function pageTotal(
+  entry: LibraryEntry | null | undefined,
+  fallbackTotal?: number | null,
+): number | null {
+  return entry?.pageCount ?? fallbackTotal ?? null;
+}
+
+/**
+ * One gallery's reading position as a sum type: nothing live to offer, still reading, or finished.
+ * Callers switch on `kind` instead of re-deriving liveness, total and ratio.
+ */
+export type ReadingState =
+  | { readonly kind: "none" }
+  | {
+      readonly kind: "reading";
+      readonly lastPage: LibraryLastPage;
+      readonly total: number | null;
+      readonly ratio: number | null;
+    }
+  | { readonly kind: "finished"; readonly lastPage: LibraryLastPage; readonly total: number };
+
+/** The reading state for an entry; an expired resume is `none`, however far it got. */
+export function readingState(
+  entry: LibraryEntry | null | undefined,
+  fallbackTotal?: number | null,
+  now = Date.now(),
+): ReadingState {
+  const lastPage = liveLastPage(entry, now);
+  if (entry === null || entry === undefined || lastPage === null) {
+    return { kind: "none" };
+  }
+  const total = pageTotal(entry, fallbackTotal);
+  if (total !== null && total > 0 && lastPage.num >= total) {
+    return { kind: "finished", lastPage, total };
+  }
+  const ratio =
+    total === null || total <= 0 ? null : Math.min(1, Math.max(0, lastPage.num / total));
+  return { kind: "reading", lastPage, total, ratio };
+}
+
+/** True when the saved page is the gallery's last known page. */
+export function isFinished(
+  entry: LibraryEntry | null | undefined,
+  fallbackTotal?: number | null,
+): boolean {
+  const total = pageTotal(entry, fallbackTotal);
+  const num = entry?.lastPage?.num;
+  return total !== null && total > 0 && num !== undefined && num >= total;
+}
+
+/** Galleries still being read (live and unfinished), newest read first. */
 export function continueReading(now = Date.now(), limit = 64): LibraryEntry[] {
   const live = [...readAll().values()]
-    .filter((entry) => liveLastPage(entry, now) !== null)
+    .filter((entry) => readingState(entry, null, now).kind === "reading")
     .map(copyEntry);
   live.sort((a, b) => (b.lastReadAt ?? 0) - (a.lastReadAt ?? 0));
   return live.slice(0, Math.max(0, limit));
@@ -361,10 +414,188 @@ export function continueReading(now = Date.now(), limit = 64): LibraryEntry[] {
 
 /** Reading progress as a 0–1 ratio, or null when the page total is unknown. */
 export function progressRatio(entry: LibraryEntry, fallbackTotal?: number | null): number | null {
-  const total = entry.pageCount ?? fallbackTotal ?? null;
+  const total = pageTotal(entry, fallbackTotal);
   const num = entry.lastPage?.num;
   if (total === null || total <= 0 || num === undefined) {
     return null;
   }
   return Math.min(1, Math.max(0, num / total));
+}
+
+/** Galleries queued to read later and not yet finished, newest queued first. */
+export function readLater(limit = 64): LibraryEntry[] {
+  const queued = [...readAll().values()]
+    .filter((entry) => entry.queuedAt !== undefined && !isFinished(entry))
+    .map(copyEntry);
+  queued.sort((a, b) => (b.queuedAt ?? 0) - (a.queuedAt ?? 0));
+  return queued.slice(0, Math.max(0, limit));
+}
+
+/** Queue or dequeue a gallery; queueing an unseen gallery starts its record. */
+export function setQueued(galleryUrl: string, queued: boolean, now = Date.now()): void {
+  const identity = identityOf(galleryUrl);
+  if (identity === null || (!queued && !readAll().has(identity.key))) {
+    return;
+  }
+  const entries = readAll();
+  const entry = mutableEntry(entries, identity, now);
+  if (queued) {
+    entry.queuedAt = now;
+  } else {
+    delete entry.queuedAt;
+  }
+  entries.set(identity.key, entry);
+  writeAll(entries);
+  notifyLibraryChanged();
+}
+
+/**
+ * Forget only the saved page for one gallery. The metadata and any read-later queue stamp survive,
+ * so removing a gallery from Continue reading never dequeues it.
+ */
+export function clearReadingProgressForKey(key: string): void {
+  const entries = readAll();
+  const existing = entries.get(key);
+  if (existing?.lastPage === undefined) {
+    return;
+  }
+  const entry = copyEntry(existing);
+  delete entry.lastPage;
+  delete entry.lastReadAt;
+  entries.set(key, entry);
+  writeAll(entries);
+  notifyLibraryChanged();
+}
+
+/**
+ * Remember a batch of galleries (one listing render) in a single write. A render that teaches the
+ * library nothing new writes nothing, so history restores stay free.
+ */
+export function rememberGalleries(
+  items: ReadonlyArray<{ href: string; meta: GalleryMeta }>,
+  now = Date.now(),
+): void {
+  const entries = readAll();
+  let changed = false;
+  for (const { href, meta } of items) {
+    const identity = identityOf(href);
+    if (identity === null) {
+      continue;
+    }
+    const isNew = !entries.has(identity.key);
+    const entry = mutableEntry(entries, identity, now);
+    const before = { title: entry.title, cover: entry.cover, pageCount: entry.pageCount };
+    applyMeta(entry, meta);
+    if (
+      isNew ||
+      entry.title !== before.title ||
+      entry.cover !== before.cover ||
+      entry.pageCount !== before.pageCount
+    ) {
+      entries.set(identity.key, entry);
+      changed = true;
+    }
+  }
+  if (changed) {
+    writeAll(entries);
+  }
+}
+
+function sameLastPage(a: LibraryLastPage | undefined, b: LibraryLastPage | undefined): boolean {
+  if (a === undefined || b === undefined) {
+    return a === b;
+  }
+  return a.url === b.url && a.num === b.num && a.counter === b.counter && a.at === b.at;
+}
+
+/** Field-by-field sameness, so a merge that changes nothing writes nothing. */
+function sameEntry(a: LibraryEntry, b: LibraryEntry): boolean {
+  return (
+    a.gid === b.gid &&
+    a.token === b.token &&
+    a.firstSeenAt === b.firstSeenAt &&
+    a.title === b.title &&
+    a.cover === b.cover &&
+    a.pageCount === b.pageCount &&
+    a.lastReadAt === b.lastReadAt &&
+    a.queuedAt === b.queuedAt &&
+    sameLastPage(a.lastPage, b.lastPage)
+  );
+}
+
+/** What a backup import merged into the library. */
+export interface LibraryMergeResult {
+  added: number;
+  updated: number;
+  skipped: number;
+}
+
+/**
+ * Merge records exported by another browser (or an older backup of this one). Each field group
+ * comes from the record that touched it last — metadata and reading position by their own stamps,
+ * the queue stamp as a union — so importing an older backup cannot erase newer local progress.
+ * Invalid entries are skipped, never repaired.
+ */
+export function mergeLibraryEntries(raw: readonly unknown[], now = Date.now()): LibraryMergeResult {
+  const result: LibraryMergeResult = { added: 0, updated: 0, skipped: 0 };
+  const entries = readAll();
+  const metaActivity = (entry: LibraryEntry): number =>
+    Math.max(entry.lastReadAt ?? 0, entry.firstSeenAt);
+  for (const value of raw) {
+    const incoming = normalizeEntry(value);
+    if (incoming === null) {
+      result.skipped += 1;
+      continue;
+    }
+    const key = libraryKey(incoming.gid, incoming.token);
+    const existing = entries.get(key);
+    if (existing === undefined) {
+      if (incoming.firstSeenAt > now) {
+        incoming.firstSeenAt = now;
+      }
+      entries.set(key, incoming);
+      result.added += 1;
+      continue;
+    }
+    const metaSource = metaActivity(incoming) >= metaActivity(existing) ? incoming : existing;
+    const progressSource =
+      (incoming.lastReadAt ?? 0) >= (existing.lastReadAt ?? 0) ? incoming : existing;
+    const merged: LibraryEntry = {
+      gid: existing.gid,
+      token: existing.token,
+      firstSeenAt: Math.min(existing.firstSeenAt, incoming.firstSeenAt),
+    };
+    const metaFallback = metaSource === incoming ? existing : incoming;
+    const title = metaSource.title ?? metaFallback.title;
+    if (title !== undefined) {
+      merged.title = title;
+    }
+    const cover = metaSource.cover ?? metaFallback.cover;
+    if (cover !== undefined) {
+      merged.cover = cover;
+    }
+    const pageCount = Math.max(existing.pageCount ?? 0, incoming.pageCount ?? 0);
+    if (pageCount > 0) {
+      merged.pageCount = pageCount;
+    }
+    if (progressSource.lastPage !== undefined) {
+      merged.lastPage = { ...progressSource.lastPage };
+      if (progressSource.lastReadAt !== undefined) {
+        merged.lastReadAt = progressSource.lastReadAt;
+      }
+    }
+    const queuedAt = Math.max(existing.queuedAt ?? 0, incoming.queuedAt ?? 0);
+    if (queuedAt > 0) {
+      merged.queuedAt = queuedAt;
+    }
+    if (!sameEntry(merged, existing)) {
+      entries.set(key, merged);
+      result.updated += 1;
+    }
+  }
+  if (result.added > 0 || result.updated > 0) {
+    writeAll(entries);
+    notifyLibraryChanged();
+  }
+  return result;
 }

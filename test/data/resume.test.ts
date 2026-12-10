@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
 import {
-  clearResume,
+  clearReadingProgressForKey,
   galleryKey,
   getLibraryEntry,
   LIBRARY_LIMIT,
+  libraryKey,
   liveLastPage,
   recordProgress,
   RESUME_TTL_MS,
@@ -38,7 +39,7 @@ describe("reading position", () => {
     expect(liveLastPage(getLibraryEntry(GALLERY))?.num).toBe(12);
     expect(liveLastPage(getLibraryEntry(GALLERY))?.counter).toBe("12 / 50");
 
-    clearResume(GALLERY);
+    clearReadingProgressForKey(libraryKey("123456", "abcdef1234"));
     expect(liveLastPage(getLibraryEntry(GALLERY))).toBeNull();
   });
 

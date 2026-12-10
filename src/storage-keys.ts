@@ -19,4 +19,5 @@ export const STORAGE_KEYS = {
   tagCounts: "eh:tag-counts:v4",
   tagUsage: "eh:tag-usage:v1",
   tagCompletions: "eh:tag-completions:v1",
+  watchedSeen: "eh:watched-seen:v1",
 } as const;

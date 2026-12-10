@@ -72,14 +72,19 @@ debugging, and the [README](../README.md) is the user manual.
   `errors` (`ParseMismatchError`; the shell already knows the route, so the error carries only
   the reason), shared title parsing, and `url` (ungated `safeUrl`, gallery identity/href helpers,
   the `gid`/token query).
-- **`src/data/`**: `library` (one record per gallery; the parsed store is cached after the first
-  read, writes keep the cache in memory, and a refused write drops the cache so the next read
-  re-reads storage), `favorites` (folder cache, add/remove, bulk delete/move), `gallery-actions`
+- **`src/data/`**: `library` (one record per gallery — reading position, first-seen stamp and
+  read-later queue stamp; the parsed store is cached after the first read, writes keep the cache
+  in memory, a refused write drops the cache so the next read re-reads storage, and another tab's
+  write replaces it via the store subscription; `rememberGalleries` batches one listing render
+  into a single write, finished galleries leave Continue reading, and `mergeLibraryEntries`
+  folds a backup's records field-group by field-group), `watched-seen` (the Watched listing's
+  last-visit stamp behind its New badges), `favorites` (folder cache, add/remove, bulk delete/move), `gallery-actions`
   (rating, tag and comment votes, comment posts and edits, against the JSON API parsed from the
   page's inline config), `archive` (the chooser POST; it spends GP only for an enabled option
   with a known price), `gallery-torrents` (details and personalized links), `list-filters`,
   `list-date` (the app-owned posted-date range and date cursor), `list-seek` (seek-cursor hrefs),
-  `my-tags` (set save/rename, watch/hide/colour/weight, add), `search-history`, and `quick-tags`.
+  `my-tags` (set save/rename, watch/hide/colour/weight, add), `search-history` (with a backup
+  merge), and `quick-tags` (with a backup merge).
   `gallery-actions` and `my-tags` also declare the transport contracts the gallery view and its
   panels share. After a gallery mutation, one fresh gallery fetch feeds the tag and comment
   sections; they never load the page themselves.
@@ -91,7 +96,7 @@ debugging, and the [README](../README.md) is the user manual.
   value cached in userscript storage), `usage` (picked-tag memory and confirmed prefix
   completions, pruned and persisted), `suggest` (ranking, with its language-alias and
   maintenance-tag tables; usage ids resolve by binary search over the key-sorted namespace
-  arrays). One
+  arrays; `exportTagLearning`/`mergeTagLearning` carry the stores across browsers in a backup). One
   `text-codec` serves both remote assets: gzipped text with a `built=`/`source=` header; counts
   join by exact namespace+key identity. Cache freshness runs from when an asset was stored,
   judged against the fixed seven-day TTL; the header's `built=` time stays inside the value as
@@ -107,7 +112,10 @@ debugging, and the [README](../README.md) is the user manual.
   change only the draft; submitting commits it.
 - **`src/store.ts`**: one persistence seam over userscript value and session storage — a strict
   versioned `{version, values}` envelope, a `decode` normalizer per store, record removal, and
-  one failure channel (`onStorageFailure`) the shell reports; tests use the in-memory
+  one failure channel (`onStorageFailure`) the shell reports. `subscribeExternal` decodes another
+  tab's write through the same envelope (the GM adapter watches with
+  `GM_addValueChangeListener` and drops local echoes), which settings, the library cache, tag
+  snapshots and tag usage subscribe to; tests use the in-memory
   `testStorage` helper in `test/setup.ts`. **`src/storage-keys.ts`** is the one table of every
   `eh:*` storage key string.
 - **`src/emitter.ts`**: one listener seam (`subscribe`/`emit`) behind every in-app change.
@@ -136,9 +144,13 @@ debugging, and the [README](../README.md) is the user manual.
   quick-tag buttons and editor; title renderer; favorite popover and state; gallery tag
   row/rating/comments/tag menu; the pending-action protocol (in-flight guard, busy marking,
   result/error paint, focus restore) behind archive downloads, torrent details, comment and
-  rating actions, the tag menu and favorites bulk actions; banner/toast; result-card assembly;
+  rating actions, the tag menu and favorites bulk actions; banner/toast; result-card assembly
+  (resume and finished states, progress clearing, the read-later toggle, the New badge, and
+  hover/focus warming through the view context's `warm`);
   form-control and live-region helpers; the sign-presentation table every chip, menu
-  and tooltip consumes; the settings draft; shared pager and paged region in `infinite-scroll` (append registry,
+  and tooltip consumes; the settings draft, the settings file's validation (`settings-io.ts`), and
+  the full-profile backup's file shape, parse and collect/merge (`backup.ts`, over each data
+  module's own export/merge); shared pager and paged region in `infinite-scroll` (append registry,
   pager/sentinel swap, per-view infinite-scroll settings); page-cursor (sequential fetching,
   seen-key dedupe, visited-URL loop detection) under infinite scroll and continuous reading;
   empty/error panel; sticky chrome measurer; jump row; the reader's prefetch strip; scroll

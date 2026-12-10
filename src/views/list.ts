@@ -1,8 +1,9 @@
-import { snapshot as librarySnapshot } from "../data/library";
+import { libraryKey, rememberGalleries, snapshot as librarySnapshot } from "../data/library";
 import type { DateRange } from "../data/list-date";
 import { isDateRangeActive } from "../data/list-date";
 import { isListPanelOpen, saveListFilters, setListPanelOpen } from "../data/list-filters";
 import { seekHref } from "../data/list-seek";
+import { markWatchedSeen, watchedSeenAt } from "../data/watched-seen";
 import type { BooleanFilterKey, SearchQuery } from "../parse/query";
 import {
   buildSearchUrl,
@@ -35,6 +36,7 @@ import { renderQuickTags } from "../ui/quick-tags";
 import type { QuickTagsHandle } from "../ui/quick-tags";
 import { resultCard } from "../ui/result-card";
 import { nativePageAction, statePanel } from "../ui/state-panel";
+import { displayTitlePrimary } from "../ui/title";
 import { renderTopbar } from "../ui/topbar";
 import type { ViewContext } from "./context";
 
@@ -536,9 +538,37 @@ export function renderList(
   );
 
   const grid = createCardGrid(ctx.signal);
+  // Showing a listing teaches the library these galleries (one write when anything is new),
+  // and Watched compares first-seen stamps against the previous visit before this one lands.
+  const rememberItems = (items: readonly ListItem[]): void => {
+    rememberGalleries(
+      items.map((item) => ({
+        href: item.href,
+        meta: {
+          title: displayTitlePrimary(item.title),
+          cover: item.coverSrc,
+          pageCount: item.pages ?? null,
+        },
+      })),
+    );
+  };
+  // New on Watched means first seen after the previous Watched visit; the stamp is read once,
+  // before this render teaches the library anything, and appends compare against the same stamp.
+  const watchedStamp = scope === "watched" ? watchedSeenAt() : 0;
+  rememberItems(shownItems);
   // One library read for the whole page; each card looks its entry up in this snapshot.
   const library = librarySnapshot();
-  grid.append(shownItems.map((item) => resultCard(item, ctx.signal, { library })));
+  const isNewItem = (snapshot: ReturnType<typeof librarySnapshot>, item: ListItem): boolean =>
+    scope === "watched" &&
+    (snapshot.get(libraryKey(item.gid, item.token))?.firstSeenAt ?? 0) > watchedStamp;
+  grid.append(
+    shownItems.map((item) =>
+      resultCard(item, ctx.signal, { library, warm: ctx.warm, isNew: isNewItem(library, item) }),
+    ),
+  );
+  if (scope === "watched") {
+    markWatchedSeen();
+  }
 
   const syncCount = (): void => {
     // A site-provided result line is a total, not the cards on screen, so appends never change it.
@@ -620,10 +650,15 @@ export function renderList(
         return pageSource(url, signal);
       },
       append: (incoming) => {
+        rememberItems(incoming);
         // One fresh snapshot per appended page, never one per card.
         const appendedLibrary = librarySnapshot();
         const nodes = incoming.map((item) =>
-          resultCard(item, ctx.signal, { library: appendedLibrary }),
+          resultCard(item, ctx.signal, {
+            library: appendedLibrary,
+            warm: ctx.warm,
+            isNew: isNewItem(appendedLibrary, item),
+          }),
         );
         grid.append(nodes);
         return () => grid.remove(nodes);

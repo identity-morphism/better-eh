@@ -8,7 +8,7 @@
 
 import type { Unsubscribe } from "../emitter";
 import { createEmitter } from "../emitter";
-import { isRecord } from "../guards";
+import { isFiniteNumber, isRecord } from "../guards";
 import { STORAGE_KEYS } from "../storage-keys";
 import { createListStore } from "../store";
 import { collapseWhitespace } from "../strings";
@@ -30,7 +30,7 @@ function isQuickTag(value: unknown): value is QuickTag {
   return (
     typeof value.name === "string" &&
     typeof value.query === "string" &&
-    typeof value.savedAt === "number"
+    isFiniteNumber(value.savedAt)
   );
 }
 
@@ -84,4 +84,47 @@ export function removeQuickTag(name: string): void {
 export function replaceQuickTags(tags: readonly QuickTag[]): void {
   store.write(cleanTags(tags).slice(0, QUICK_TAG_LIMIT));
   notify();
+}
+
+/** One imported quick tag reduced to a clean entry, or null when it is not one. */
+function salvagedQuickTag(value: unknown): QuickTag | null {
+  if (!isRecord(value) || typeof value.name !== "string" || typeof value.query !== "string") {
+    return null;
+  }
+  const name = collapseWhitespace(value.name);
+  const query = collapseWhitespace(value.query);
+  if (name === "" || query === "") {
+    return null;
+  }
+  const savedAt = isFiniteNumber(value.savedAt) ? value.savedAt : 0;
+  return { name, query, savedAt };
+}
+
+/**
+ * Merge quick tags exported by another browser into the store: the newest save wins each name
+ * (case-insensitive), junk never survives, and the store keeps its cap. Returns how many imported
+ * names were new here.
+ */
+export function mergeQuickTags(importedRaw: readonly unknown[]): number {
+  const byName = new Map<string, QuickTag>();
+  for (const tag of quickTags()) {
+    byName.set(tag.name.toLowerCase(), tag);
+  }
+  let added = 0;
+  for (const raw of importedRaw) {
+    const tag = salvagedQuickTag(raw);
+    if (tag === null) {
+      continue;
+    }
+    const key = tag.name.toLowerCase();
+    const current = byName.get(key);
+    if (current === undefined) {
+      byName.set(key, tag);
+      added += 1;
+    } else if (tag.savedAt > current.savedAt) {
+      byName.set(key, tag);
+    }
+  }
+  replaceQuickTags([...byName.values()]);
+  return added;
 }

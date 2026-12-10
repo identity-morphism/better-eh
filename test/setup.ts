@@ -52,11 +52,14 @@ export function storedValue(key: string): unknown {
 
 export interface TestStorage extends StorageAdapter {
   readonly values: Map<string, unknown>;
+  /** Simulate another tab writing `key`: store the raw value and notify watchers. */
+  emitExternal(key: string, value: unknown): void;
 }
 
 /** An in-memory adapter with its own map, so tests never depend on global GM ordering. */
 export function testStorage(seed: Record<string, unknown> = {}): TestStorage {
   const values = new Map(Object.entries(seed));
+  const watchers = new Map<string, Set<(value: unknown) => void>>();
   return {
     values,
     read(key) {
@@ -67,6 +70,20 @@ export function testStorage(seed: Record<string, unknown> = {}): TestStorage {
     },
     remove(key) {
       values.delete(key);
+    },
+    watch(key, listener) {
+      let set = watchers.get(key);
+      if (set === undefined) {
+        set = new Set();
+        watchers.set(key, set);
+      }
+      set.add(listener);
+    },
+    emitExternal(key, value) {
+      values.set(key, value);
+      for (const listener of [...(watchers.get(key) ?? [])]) {
+        listener(value);
+      }
     },
   };
 }

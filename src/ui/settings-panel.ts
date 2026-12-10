@@ -18,12 +18,13 @@ import {
   SELECT_FIELDS,
 } from "../settings-schema";
 import type { UserSettings } from "../types";
-import { buttonEl, copyText, el } from "./dom";
+import { applyBackupSections, parseBackup, serializeCurrentBackup } from "./backup";
+import { buttonEl, copyText, downloadTextFile as downloadFile, el } from "./dom";
 import { createCheckbox, createSelect } from "./form-controls";
 import { announceInto } from "./live-region";
 import type { DraftBinding } from "./settings-draft";
 import { bindValue, labeledField, labeledRow } from "./settings-field";
-import { assignKey, cloneSettings, parseSettingsJson, serializeSettings } from "./settings-io";
+import { assignKey, cloneSettings } from "./settings-io";
 
 const KEY_LABELS: Record<string, string> = {
   " ": "Space",
@@ -92,15 +93,6 @@ function setStatus(node: HTMLElement, message: string, error = false): void {
     node.textContent = value;
     node.classList.toggle("is-error", error && value !== "");
   });
-}
-
-function downloadFile(filename: string, contents: string): void {
-  const url = URL.createObjectURL(new Blob([contents], { type: "application/json" }));
-  const anchor = el("a", { href: url, download: filename });
-  document.body.append(anchor);
-  anchor.click();
-  anchor.remove();
-  URL.revokeObjectURL(url);
 }
 
 /**
@@ -371,20 +363,29 @@ export function renderUserscriptSettings(deps: SettingsPanelDeps = {}): Userscri
   }
 
   function exportSettings(): void {
-    const contents = serializeSettings(readDraft());
+    const contents = serializeCurrentBackup(readDraft());
     const write = deps.exportFile ?? downloadFile;
-    write("better-eh-settings.json", contents);
-    setStatus(statusNode, "Exported better-eh-settings.json.");
+    write("better-eh-backup.json", contents);
+    setStatus(
+      statusNode,
+      "Exported better-eh-backup.json (settings, library, quick tags, search history, tag learning).",
+    );
   }
 
   function importSettings(text: string): void {
-    const result = parseSettingsJson(text);
+    const result = parseBackup(text);
     if (!result.ok) {
       setStatus(statusNode, result.error, true);
       return;
     }
-    loadDraft(result.settings);
-    setStatus(statusNode, "Imported settings; review the values and press Apply.");
+    loadDraft(result.backup.settings);
+    const merged = applyBackupSections(result.backup);
+    setStatus(
+      statusNode,
+      merged === ""
+        ? "Imported settings; review the values and press Apply."
+        : `Imported settings into the draft (press Apply); ${merged}.`,
+    );
     change();
   }
 
@@ -395,7 +396,11 @@ export function renderUserscriptSettings(deps: SettingsPanelDeps = {}): Userscri
       setStatus(statusNode, "Diagnostics copied to the clipboard.");
       return;
     }
-    (deps.exportFile ?? downloadFile)("better-eh-diagnostics.txt", report);
+    if (deps.exportFile) {
+      deps.exportFile("better-eh-diagnostics.txt", report);
+    } else {
+      downloadFile("better-eh-diagnostics.txt", report, "text/plain");
+    }
     setStatus(statusNode, "Clipboard unavailable; downloaded the diagnostics instead.");
   }
 

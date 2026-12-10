@@ -15,6 +15,12 @@ export interface ViewContext {
   navigate: (url: string, options?: NavigateOptions) => void;
   /** Replace the current entry's fragment (`url.hash` semantics) without a document load. */
   replaceHash: (hash: string) => void;
+  /**
+   * Warm a gallery document at prefetch priority after card intent, so the click lands on a cached
+   * page. The shell always supplies it and gates it on the data-saver mode; standalone renders pass
+   * a no-op.
+   */
+  warm: (url: string) => void;
   /** Re-run the current route, bypassing the document cache. */
   reload: () => void;
   /**

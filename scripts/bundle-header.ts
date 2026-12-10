@@ -33,6 +33,7 @@ export const HEADER_GRANTS = [
   "GM_getValue",
   "GM_setValue",
   "GM_registerMenuCommand",
+  "GM_addValueChangeListener",
 ] as const;
 
 /** The manifest fields the header is built from. */

@@ -24,9 +24,12 @@ interface Harness {
   snapshot: Snapshot<number>;
   /** Write a stored record after creation, as another tab or a seeding test would. */
   seedStored: (stored: StoredNumber) => void;
+  /** Deliver a stored record written by another tab. */
+  externalStored: (stored: StoredNumber) => void;
 }
 
 function numberSnapshot(options: HarnessOptions): Harness {
+  const storage = testStorage();
   const store = createStore<StoredNumber>(
     {
       key: "test-snapshot",
@@ -37,7 +40,7 @@ function numberSnapshot(options: HarnessOptions): Harness {
           ? (raw as StoredNumber)
           : { value: null, updated: 0 },
     },
-    testStorage(),
+    storage,
   );
   if (options.seed) {
     store.write(options.seed);
@@ -64,6 +67,9 @@ function numberSnapshot(options: HarnessOptions): Harness {
     snapshot,
     seedStored: (stored) => {
       store.write(stored);
+    },
+    externalStored: (stored) => {
+      storage.emitExternal("test-snapshot", { version: 1, values: stored });
     },
   };
 }
@@ -271,5 +277,26 @@ describe("cached snapshots", () => {
     expect(snapshot.get()).toBe(6);
     expect(snapshot.updated()).toBe(1_000);
     expect(seen).toEqual([5]);
+  });
+
+  test("another tab's stored value replaces the cache and notifies", () => {
+    const { snapshot, externalStored } = numberSnapshot({
+      ttlMs: 1000,
+      retryMs: 0,
+      onError: "throw",
+      seed: { value: 1, updated: Date.now() },
+      download: () => Promise.resolve(2),
+    });
+    const seen: number[] = [];
+    snapshot.onChange((value) => seen.push(value));
+
+    expect(snapshot.get()).toBe(1);
+    externalStored({ value: 7, updated: Date.now() });
+    expect(snapshot.get()).toBe(7);
+    expect(seen).toEqual([7]);
+
+    externalStored({ value: null, updated: 0 });
+    expect(snapshot.get()).toBeNull();
+    expect(seen).toEqual([7]);
   });
 });

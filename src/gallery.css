@@ -203,11 +203,17 @@
   @apply mt-5 flex flex-wrap items-center gap-2.5;
 }
 
-.fav-btn {
+.fav-btn,
+.gallery-queue {
   @apply max-w-full overflow-hidden whitespace-nowrap text-body text-muted;
   height: var(--control-h);
   padding-inline: 12px;
   font-weight: 600;
+}
+
+.gallery-queue[aria-pressed="true"] {
+  color: var(--color-accent);
+  border-color: color-mix(in srgb, var(--color-accent) 45%, var(--color-line));
 }
 
 .fav-btn:hover {

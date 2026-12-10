@@ -404,6 +404,7 @@ export function renderFavorites(
       className: "favorites-card",
       cover: select,
       library,
+      warm: ctx.warm,
       note: data.notes.get(item.gid),
     });
   };

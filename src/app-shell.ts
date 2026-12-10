@@ -2,6 +2,7 @@ import { fail, log } from "./log";
 import { registerMenuCommands } from "./menu";
 import { isLoginPage, isNotFoundPage } from "./parse/classify";
 import { ParseMismatchError } from "./parse/errors";
+import { galleryIdentity } from "./parse/url";
 import { parseRoute, startLinkInterception } from "./router";
 import { nativeUrl } from "./routes/identity";
 import type { Route, RouteView, ShellHistoryState } from "./routes/types";
@@ -18,6 +19,7 @@ import {
   RateLimitedError,
   RequestPurgedError,
 } from "./transport/errors";
+import { loader } from "./transport/loader";
 import { showBanner } from "./ui/banner";
 import { el } from "./ui/dom";
 import { loginGate } from "./ui/login-gate";
@@ -359,6 +361,31 @@ export function createAppShell(routeView: (route: Route) => RouteView<unknown>):
     }
   }
 
+  // Card-intent warming: a hovered or focused gallery loads at the lowest priority into the
+  // loader cache, where a real navigation joins it instead of refetching. Speculation stays
+  // behind the same data-saver gate as reader prefetch, and at most a few run at once.
+  const warming = new Set<string>();
+  function warmGallery(url: string): void {
+    const identity = galleryIdentity(url);
+    if (identity === null) {
+      return;
+    }
+    const key = `${identity.gid}/${identity.token}`;
+    if (warming.has(key) || warming.size >= 4) {
+      return;
+    }
+    if (document.hidden || shouldSaveData(getSettings().dataSaver)) {
+      return;
+    }
+    warming.add(key);
+    loader
+      .document(url, { priority: "prefetch" })
+      .catch(() => {})
+      .finally(() => {
+        warming.delete(key);
+      });
+  }
+
   function viewContext(route: Route, signal: AbortSignal, heading?: string): ViewContext {
     return {
       signal,
@@ -370,6 +397,7 @@ export function createAppShell(routeView: (route: Route) => RouteView<unknown>):
         url.hash = hash;
         history.replaceState({ ...historyState(), eh: true }, "", url.href);
       },
+      warm: warmGallery,
       reload: () => {
         void transition(route, viewWindow.scrollY, { fresh: true });
       },

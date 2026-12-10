@@ -92,12 +92,38 @@ describe("the shared store", () => {
     expect(store.write([1])).toBe(false);
     expect(store.remove()).toBe(false);
   });
+
+  test("delivers another tab's write decoded, and never its own writes", () => {
+    const storage = testStorage();
+    const store = numbersStore(storage);
+    const seen: number[][] = [];
+    const stop = store.subscribeExternal((value) => seen.push(value));
+
+    store.write([1]);
+    expect(seen).toEqual([]);
+
+    storage.emitExternal(KEY, { version: VERSION, values: [2, 3] });
+    expect(seen).toEqual([[2, 3]]);
+
+    storage.emitExternal(KEY, { version: VERSION - 1, values: [9] });
+    expect(seen).toEqual([[2, 3], []]);
+
+    stop();
+    storage.emitExternal(KEY, { version: VERSION, values: [4] });
+    expect(seen).toEqual([[2, 3], []]);
+  });
 });
 
 interface GmGlobals {
   GM_getValue?: ((key: string, fallback?: unknown) => unknown) | undefined;
   GM_setValue?: ((key: string, value: unknown) => void) | undefined;
   GM_deleteValue?: ((key: string) => void) | undefined;
+  GM_addValueChangeListener?:
+    | ((
+        key: string,
+        listener: (key: string, oldValue: unknown, newValue: unknown, remote: boolean) => void,
+      ) => number)
+    | undefined;
 }
 
 describe("the userscript storage adapter", () => {
@@ -108,11 +134,13 @@ describe("the userscript storage adapter", () => {
     get: globals.GM_getValue,
     set: globals.GM_setValue,
     delete: globals.GM_deleteValue,
+    watch: globals.GM_addValueChangeListener,
   };
   afterEach(() => {
     globals.GM_getValue = shim.get;
     globals.GM_setValue = shim.set;
     globals.GM_deleteValue = shim.delete;
+    globals.GM_addValueChangeListener = shim.watch;
   });
 
   test("reads, writes and deletes through the manager", () => {
@@ -182,6 +210,37 @@ describe("the userscript storage adapter", () => {
     expect(storage.read("k")).toBeUndefined();
     expect(() => storage.write("k", 1)).toThrow("write denied");
     expect(() => storage.remove("k")).toThrow("delete denied");
+  });
+
+  test("forwards remote value changes and drops non-remote events", () => {
+    const listeners = new Map<
+      string,
+      (key: string, oldValue: unknown, newValue: unknown, remote: boolean) => void
+    >();
+    globals.GM_addValueChangeListener = (key, listener) => {
+      listeners.set(key, listener);
+      return 1;
+    };
+    const storage = gmStorage();
+    const seen: unknown[] = [];
+    storage.watch?.("watch-key", (value) => seen.push(value));
+
+    const fire = listeners.get("watch-key");
+    if (fire === undefined) {
+      throw new Error("no manager listener was registered");
+    }
+    fire("watch-key", undefined, { a: 1 }, false);
+    expect(seen).toEqual([]);
+    fire("watch-key", undefined, { a: 1 }, true);
+    expect(seen).toEqual([{ a: 1 }]);
+
+    // Another tab writing the same value this tab just wrote is still a remote change: the
+    // manager's `remote` flag, not value equality, is the boundary.
+    storage.write("watch-key", { a: 2 });
+    fire("watch-key", { a: 1 }, { a: 2 }, true);
+    expect(seen).toEqual([{ a: 1 }, { a: 2 }]);
+    fire("watch-key", { a: 2 }, { a: 3 }, true);
+    expect(seen).toEqual([{ a: 1 }, { a: 2 }, { a: 3 }]);
   });
 });
 

@@ -63,11 +63,25 @@ function sameKeymap(a: UserSettings["keymap"], b: UserSettings["keymap"]): boole
   );
 }
 
+function sameSettings(a: Readonly<UserSettings>, b: Readonly<UserSettings>): boolean {
+  return SCALAR_KEYS.every((key) => Object.is(a[key], b[key])) && sameKeymap(a.keymap, b.keymap);
+}
+
 let current: Readonly<UserSettings> = loadSettings();
 
 // The log tail reads the debug preference through this gate; registering it here keeps the
 // log → settings → emitter → log import triangle out of the module graph.
 setDebugGate(() => current.debug);
+
+// Another tab's saved settings apply here without a reload; an identical record stays silent.
+store.subscribeExternal((patch) => {
+  const next = settingsFromStored(patch);
+  if (sameSettings(next, current)) {
+    return;
+  }
+  current = next;
+  settingsChanged.emit(current);
+});
 
 export function getSettings(): Readonly<UserSettings> {
   return current;
@@ -90,10 +104,7 @@ export function updateSettings(patch: Partial<UserSettings>): void {
     const sanitized = sanitizeKeymapPatch(current.keymap, patch.keymap);
     next.keymap = sameKeymap(sanitized, current.keymap) ? current.keymap : freezeKeymap(sanitized);
   }
-  const unchanged =
-    SCALAR_KEYS.every((key) => Object.is(next[key], current[key])) &&
-    next.keymap === current.keymap;
-  if (unchanged) {
+  if (sameSettings(next, current)) {
     return;
   }
   current = Object.freeze(next);

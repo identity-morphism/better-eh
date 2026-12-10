@@ -87,6 +87,7 @@ a {
 .btn,
 .eh-skip,
 .fav-btn,
+.gallery-queue,
 .pager-btn,
 .pager-num,
 .comment-vote,
@@ -117,6 +118,7 @@ a {
 .pager-btn:active,
 .pager-num:active,
 .fav-btn:active,
+.gallery-queue:active,
 .comment-vote:active,
 .settings-key-capture:active {
   transform: translateY(1px);

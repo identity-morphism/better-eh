@@ -8,6 +8,7 @@
  *
  * Records are written as `{ version, values }`. Only that envelope is read: a missing or outdated
  * record yields the store's fresh value, so the version check cannot be bypassed by a raw payload.
+ * `subscribeExternal` decodes another tab's write through the same envelope for subscribers.
  */
 
 import { createEmitter } from "./emitter";
@@ -17,6 +18,11 @@ export interface StorageAdapter {
   read(key: string): unknown;
   write(key: string, value: unknown): void;
   remove(key: string): void;
+  /**
+   * Observe writes made by other tabs: `listener` receives the raw stored value for `key`. Adapters
+   * without a cross-tab channel (session storage, tests) omit this and never fire.
+   */
+  watch?(key: string, listener: (value: unknown) => void): void;
 }
 
 export interface StoreOptions<T> {
@@ -39,6 +45,11 @@ export interface Store<T> {
   write(value: T): boolean;
   /** Drop the stored record; the next read starts from `empty()`. False when the drop was refused. */
   remove(): boolean;
+  /**
+   * Hear about writes from other tabs, decoded like a read. Local writes never fire this, so
+   * subscribers only reconcile state they did not make themselves.
+   */
+  subscribeExternal(listener: (value: T) => void): () => void;
 }
 
 /** One channel for a manager refusing a write; every refusal emits (the shell toasts once). */
@@ -88,6 +99,9 @@ export function createStore<T>(
 ): Store<T> {
   const { key, version, empty, decode } = options;
 
+  const external = new Set<(value: T) => void>();
+  let watching = false;
+
   return {
     read(): T {
       try {
@@ -118,6 +132,22 @@ export function createStore<T>(
         return false;
       }
     },
+
+    subscribeExternal(listener: (value: T) => void): () => void {
+      external.add(listener);
+      if (!watching && adapter.watch) {
+        watching = true;
+        adapter.watch(key, (raw) => {
+          const value = unwrapEnvelope(raw, version, decode, empty);
+          for (const current of [...external]) {
+            current(value);
+          }
+        });
+      }
+      return () => {
+        external.delete(listener);
+      };
+    },
   };
 }
 
@@ -135,6 +165,10 @@ interface GreasemonkeyGlobals {
   GM_getValue?: (key: string, fallback?: unknown) => unknown;
   GM_setValue?: (key: string, value: unknown) => void;
   GM_deleteValue?: (key: string) => void;
+  GM_addValueChangeListener?: (
+    key: string,
+    listener: (key: string, oldValue: unknown, newValue: unknown, remote: boolean) => void,
+  ) => number;
 }
 
 let sharedGmAdapter: StorageAdapter | null = null;
@@ -145,6 +179,25 @@ export function gmStorage(): StorageAdapter {
     return sharedGmAdapter;
   }
   const globals = globalThis as unknown as GreasemonkeyGlobals;
+
+  // Cross-tab watching: one manager listener per watched key, fanned out to subscribers. The
+  // manager's `remote` flag is the boundary: a tab never receives its own writes.
+  const watchers = new Map<string, Set<(value: unknown) => void>>();
+  const registered = new Set<string>();
+  const tryRegister = (key: string): void => {
+    if (registered.has(key) || globals.GM_addValueChangeListener === undefined) {
+      return;
+    }
+    registered.add(key);
+    globals.GM_addValueChangeListener(key, (_key, _oldValue, newValue, remote) => {
+      if (!remote) {
+        return;
+      }
+      for (const current of [...(watchers.get(key) ?? [])]) {
+        current(newValue);
+      }
+    });
+  };
 
   sharedGmAdapter = {
     read(key) {
@@ -161,6 +214,10 @@ export function gmStorage(): StorageAdapter {
         throw new Error("userscript storage is unavailable");
       }
       globals.GM_setValue(key, value);
+      // A manager API that appeared after the first watch attempt registers on the next write.
+      for (const watched of watchers.keys()) {
+        tryRegister(watched);
+      }
     },
 
     remove(key) {
@@ -172,6 +229,16 @@ export function gmStorage(): StorageAdapter {
         throw new Error("userscript storage is unavailable");
       }
       globals.GM_setValue(key, null);
+    },
+
+    watch(key, listener) {
+      let set = watchers.get(key);
+      if (set === undefined) {
+        set = new Set();
+        watchers.set(key, set);
+      }
+      set.add(listener);
+      tryRegister(key);
     },
   };
   return sharedGmAdapter;

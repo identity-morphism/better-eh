@@ -233,3 +233,42 @@ describe("isKey", () => {
     expect(isKey(keyEvent("r", { altKey: true }), "reload")).toBe(false);
   });
 });
+
+describe("cross-tab settings sync", () => {
+  test("applies another tab's saved settings once, and ignores an identical record", () => {
+    const listeners = new Map<
+      string,
+      (key: string, oldValue: unknown, newValue: unknown, remote: boolean) => void
+    >();
+    const globals = globalThis as unknown as { GM_addValueChangeListener?: unknown };
+    const previous = globals.GM_addValueChangeListener;
+    globals.GM_addValueChangeListener = (
+      key: string,
+      listener: (key: string, oldValue: unknown, newValue: unknown, remote: boolean) => void,
+    ) => {
+      listeners.set(key, listener);
+      return 1;
+    };
+    try {
+      // A local write gives the adapter its chance to register the pending watcher.
+      updateSetting("scrollStep", getSettings().scrollStep + 1);
+      const fire = listeners.get(STORAGE_KEY);
+      if (fire === undefined) {
+        throw new Error("the settings value listener was not registered");
+      }
+      let heard = 0;
+      const stop = onSettingsChange(() => {
+        heard += 1;
+      });
+      fire(STORAGE_KEY, undefined, { version: 2, values: { gap: 33 } }, true);
+      expect(getSettings().gap).toBe(33);
+      expect(heard).toBe(1);
+
+      fire(STORAGE_KEY, undefined, { version: 2, values: { gap: 33 } }, true);
+      expect(heard).toBe(1);
+      stop();
+    } finally {
+      globals.GM_addValueChangeListener = previous;
+    }
+  });
+});

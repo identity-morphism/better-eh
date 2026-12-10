@@ -258,7 +258,7 @@ describe("renderUserscriptSettings", () => {
     control<HTMLInputElement>("settings-userscript-scrollStep").value = "777";
     root.querySelector<HTMLButtonElement>(".settings-export")?.click();
 
-    expect(name).toBe("better-eh-settings.json");
+    expect(name).toBe("better-eh-backup.json");
     const parsed = JSON.parse(contents) as { values: { scrollStep: number } };
     expect(parsed.values.scrollStep).toBe(777);
     expect(status()).toContain("Exported");

@@ -1,6 +1,12 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 
-import { clearLibrary, recordProgress, RESUME_TTL_MS, snapshot } from "../../src/data/library";
+import {
+  clearLibrary,
+  getLibraryEntry,
+  recordProgress,
+  RESUME_TTL_MS,
+  snapshot,
+} from "../../src/data/library";
 import { getSettings, updateSetting } from "../../src/settings";
 import { resultCard } from "../../src/ui/result-card";
 import { until } from "./async";
@@ -297,5 +303,61 @@ describe("resultCard", () => {
 
     expect(article.querySelector(".card-resume")).toBeNull();
     expect(article.querySelector(".card-progress")).toBeNull();
+  });
+
+  test("marks a finished gallery instead of offering resume, and clears progress in place", () => {
+    recordProgress(GALLERY_URL, {
+      pageUrl: "https://e-hentai.org/s/hash/10-111",
+      pageNum: 10,
+      counterText: "10 / 10",
+    });
+    const article = resultCard(ITEM, new AbortController().signal);
+    expect(article.querySelector(".card-finished")?.textContent).toBe("Finished");
+    expect(article.querySelector(".card-resume")).toBeNull();
+
+    article.querySelector<HTMLButtonElement>(".card-clear")?.click();
+    expect(article.querySelector(".card-resume-wrap")).toBeNull();
+    expect(getLibraryEntry(GALLERY_URL)?.lastPage).toBeUndefined();
+  });
+
+  test("the queue toggle flips aria-pressed and persists the stamp", () => {
+    const article = resultCard({ ...ITEM, href: GALLERY_URL }, new AbortController().signal);
+    const button = article.querySelector<HTMLButtonElement>(".card-queue");
+    expect(button?.getAttribute("aria-pressed")).toBe("false");
+
+    button?.click();
+    expect(button?.getAttribute("aria-pressed")).toBe("true");
+    expect(getLibraryEntry(GALLERY_URL)?.queuedAt).toBeDefined();
+
+    button?.click();
+    expect(button?.getAttribute("aria-pressed")).toBe("false");
+    expect(getLibraryEntry(GALLERY_URL)?.queuedAt).toBeUndefined();
+  });
+
+  test("paints the New badge only when asked", () => {
+    const fresh = resultCard(ITEM, new AbortController().signal, { isNew: true });
+    expect(fresh.querySelector(".card-new")?.textContent).toBe("New");
+
+    const plain = resultCard(ITEM, new AbortController().signal);
+    expect(plain.querySelector(".card-new")).toBeNull();
+  });
+
+  test("warms the gallery after intent rests, and not on a pass-by", async () => {
+    const warmed: string[] = [];
+    const warm = (href: string): void => {
+      warmed.push(href);
+    };
+    const article = resultCard(ITEM, new AbortController().signal, { warm });
+    const wrap = article.querySelector(".card-cover-wrap");
+    wrap?.dispatchEvent(new Event("pointerenter"));
+    await Bun.sleep(180);
+    expect(warmed).toEqual([ITEM.href]);
+
+    const passing = resultCard(ITEM, new AbortController().signal, { warm });
+    const passingWrap = passing.querySelector(".card-cover-wrap");
+    passingWrap?.dispatchEvent(new Event("pointerenter"));
+    passingWrap?.dispatchEvent(new Event("pointerleave"));
+    await Bun.sleep(180);
+    expect(warmed).toEqual([ITEM.href]);
   });
 });

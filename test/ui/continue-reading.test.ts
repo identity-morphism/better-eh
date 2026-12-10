@@ -2,7 +2,13 @@ import { beforeEach, describe, expect, test } from "bun:test";
 
 import { HTMLElement as LinkedomElement } from "linkedom";
 
-import { recordProgress, snapshot } from "../../src/data/library";
+import {
+  readLater,
+  recordProgress,
+  rememberGallery,
+  setQueued,
+  snapshot,
+} from "../../src/data/library";
 import { renderTopbar } from "../../src/ui/topbar";
 import { installDom, mountHost } from "./dom";
 
@@ -127,7 +133,7 @@ describe("continue reading popover", () => {
     );
   });
 
-  test("removing a row forgets only that gallery, and clear-all forgets the rest", () => {
+  test("removing a row forgets only its reading position, and clear-all forgets the rest", () => {
     const now = Date.now();
     recordProgress(
       "https://e-hentai.org/g/111/aaaa/",
@@ -155,7 +161,9 @@ describe("continue reading popover", () => {
     panel = continuePanel();
     expect(panel.querySelectorAll(".continue-item")).toHaveLength(1);
     expect(panel.textContent).toContain("Older");
-    expect(snapshot().has("222/bbbb")).toBe(false);
+    // The record itself survives removal: only its saved page is forgotten.
+    expect(snapshot().get("222/bbbb")?.lastPage).toBeUndefined();
+    expect(snapshot().get("222/bbbb")?.title).toBe("Newer");
 
     panel.querySelector<HTMLButtonElement>(".continue-clear")?.click();
     panel = continuePanel();
@@ -191,5 +199,31 @@ describe("continue reading popover", () => {
 
     const title = continuePanel().querySelector(".continue-title");
     expect(recorded.focused.at(-1)).toBe(title ?? undefined);
+  });
+
+  test("lists queued galleries under Read later and dequeues from the row", () => {
+    const now = Date.now();
+    rememberGallery("https://e-hentai.org/g/333/cccc/", {
+      title: "Queued Title",
+      cover: "https://img.example/q.jpg",
+      pageCount: 12,
+    });
+    setQueued("https://e-hentai.org/g/333/cccc/", true, now);
+
+    const panel = openContinue();
+    expect(panel.textContent).toContain("Read later");
+    expect(panel.textContent).toContain("Queued Title");
+    expect(panel.textContent).toContain("12 pages");
+    const link = [...panel.querySelectorAll<HTMLAnchorElement>(".continue-link")].find((anchor) =>
+      anchor.textContent.includes("Queued Title"),
+    );
+    expect(link?.getAttribute("href")).toBe("https://e-hentai.org/g/333/cccc/");
+
+    const remove = [...panel.querySelectorAll<HTMLButtonElement>(".continue-remove")].find(
+      (button) => button.getAttribute("aria-label")?.includes("from read later") === true,
+    );
+    remove?.click();
+    expect(readLater()).toEqual([]);
+    expect(continuePanel().textContent).not.toContain("Queued Title");
   });
 });

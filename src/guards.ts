@@ -39,6 +39,11 @@ export function numberField(data: unknown, key: string): number | null {
   return null;
 }
 
+/** A finite number (NaN and the infinities are junk in every stored record). */
+export function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
 /** Milliseconds in a day; TTLs are written in days. */
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
