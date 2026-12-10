@@ -885,6 +885,17 @@ input[type="radio"] {
   transform: translateY(-2px);
 }
 
+/* A favorited card wears its folder's colour as an outline, so favorites read at a glance in a
+   long listing; the posted-date bar keeps the same colour for the site's own mark. */
+.card.is-favorite {
+  border-color: var(--fav-color, var(--color-accent));
+  box-shadow: 0 0 0 1px var(--fav-color, var(--color-accent));
+}
+
+.card.is-favorite:hover {
+  border-color: var(--fav-color, var(--color-accent));
+}
+
 .card-cover-wrap {
   @apply relative overflow-hidden;
 }
@@ -923,12 +934,19 @@ input[type="radio"] {
   @apply absolute rounded-none;
   top: 8px;
   right: 8px;
+  max-width: calc(100% - 16px);
   padding: 6px;
   background: var(--scrim-control);
 }
 
 .card-cover-wrap .fav-label {
   @apply hidden;
+}
+
+/* On a card the star stands alone until the gallery sits in a named folder, which then reads
+   next to it in the folder's colour. */
+.card-cover-wrap .fav-btn.has-folder .fav-label {
+  display: inline;
 }
 
 .card-body {
@@ -1203,10 +1221,12 @@ input[type="radio"] {
   border-color: color-mix(in srgb, var(--color-star) 45%, var(--color-line-strong));
 }
 
+/* The star (and its folder name) takes the folder's colour; `--fav-color` is set by the button
+   and falls back to the star gold for a mark without a known slot. */
 .fav-btn.is-favorite {
-  color: var(--color-star);
-  border-color: color-mix(in srgb, var(--color-star) 40%, var(--color-line));
-  background: color-mix(in srgb, var(--color-star) 12%, var(--color-panel));
+  color: var(--fav-color, var(--color-star));
+  border-color: color-mix(in srgb, var(--fav-color, var(--color-star)) 40%, var(--color-line));
+  background: color-mix(in srgb, var(--fav-color, var(--color-star)) 12%, var(--color-panel));
 }
 
 .fav-label {
@@ -1856,6 +1876,7 @@ body.is-loading .eh-loading {
     box-shadow: none;
   }
 
+  .card.is-favorite,
   .card-posted.is-favorite,
   .comment-score,
   .comment-votes,

@@ -137,6 +137,42 @@ describe("resultCard", () => {
     expect(posted?.getAttribute("title")).toBe("In favorites: Read later");
     expect(posted?.style.getPropertyValue("--fav-color")).toBe("#c8c8c8");
     expect(article.querySelector(".fav-btn .fav-label")?.textContent).toBe("Read later");
+
+    // The same repaint outlines the card and colours the star in the folder's colour, and the
+    // folder name rides next to the star (`has-folder` is what unhides the label on the cover).
+    expect(article.classList.contains("is-favorite")).toBe(true);
+    expect(article.style.getPropertyValue("--fav-color")).toBe("#c8c8c8");
+    const button = article.querySelector<HTMLElement>(".fav-btn");
+    expect(button?.style.getPropertyValue("--fav-color")).toBe("#c8c8c8");
+    expect(button?.classList.contains("has-folder")).toBe(true);
+  });
+
+  test("a parsed favorite outlines the card and colours the star from the start", () => {
+    const article = resultCard(
+      { ...ITEM, favorite: { folder: "Read later", slot: 2 } },
+      new AbortController().signal,
+    );
+
+    expect(article.className).toBe("card is-favorite");
+    expect(article.style.getPropertyValue("--fav-color")).toBe("#ffb057");
+    const button = article.querySelector<HTMLElement>(".fav-btn");
+    expect(button?.classList.contains("is-favorite")).toBe(true);
+    expect(button?.classList.contains("has-folder")).toBe(true);
+    expect(button?.style.getPropertyValue("--fav-color")).toBe("#ffb057");
+    expect(button?.querySelector(".fav-label")?.textContent).toBe("Read later");
+  });
+
+  test("a favorite without a known folder keeps the star gold and hides the cover label", () => {
+    const article = resultCard(
+      { ...ITEM, favorite: { folder: "", slot: null } },
+      new AbortController().signal,
+    );
+
+    expect(article.classList.contains("is-favorite")).toBe(true);
+    expect(article.style.getPropertyValue("--fav-color")).toBe("var(--color-star)");
+    const button = article.querySelector<HTMLElement>(".fav-btn");
+    expect(button?.style.getPropertyValue("--fav-color")).toBe("var(--color-star)");
+    expect(button?.classList.contains("has-folder")).toBe(false);
   });
 
   test("favorite: false drops the button but keeps the cover and meta", () => {
