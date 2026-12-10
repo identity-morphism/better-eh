@@ -28,6 +28,7 @@ export interface ScalarSettings {
   netIntervalMs: number;
   netTimeoutMs: number;
   tagSuggestions: boolean;
+  myTagMarks: boolean;
   dataSaver: DataSaverMode;
   readerMode: ReaderMode;
   readingDirection: ReadingDirection;
@@ -223,6 +224,13 @@ export const SETTINGS_SCHEMA: { readonly [K in ScalarKey]: SchemaEntry<K> } = {
     default: true,
     label: "Tag suggestions",
     hint: "Show the tag combobox while typing in the search bar.",
+  },
+  myTagMarks: {
+    control: "boolean",
+    key: "myTagMarks",
+    default: true,
+    label: "My Tags marks on gallery tags",
+    hint: "Outline tags with their saved colour and mark watched or hidden ones; loads My Tags once per session.",
   },
   dataSaver: {
     control: "select",

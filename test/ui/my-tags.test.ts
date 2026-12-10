@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
 import { resetUserTagCache } from "../../src/data/my-tags";
-import type { MyTagsPage, TagsetState } from "../../src/parse/my-tags";
+import type { MyTagsPage, TagsetState, UserTagState } from "../../src/parse/my-tags";
 import type { MyTagsViewDeps, SaveTagset } from "../../src/views/my-tags";
 import { renderMyTags } from "../../src/views/my-tags";
+import { parseDocument } from "../dom";
 import { deferred, flushMicrotasks, until } from "./async";
 import { installDom, mountHost, requireNode, viewContext } from "./dom";
 
@@ -173,6 +174,39 @@ describe("renderMyTags", () => {
     expect(document.getElementById("eh-toast")?.textContent).toBe("My Tags updated");
   });
 
+  test("converts a combobox suggestion in the add form to a saved tag name", async () => {
+    const added: URLSearchParams[] = [];
+    let reloads = 0;
+    renderMyTags(
+      host,
+      data,
+      viewContext({
+        reload: () => {
+          reloads += 1;
+        },
+      }),
+      {
+        loadDocument: () =>
+          Promise.resolve({
+            doc: parseDocument('<div id="usertags_outer"></div>'),
+            url: PAGE_URL,
+          }),
+        addTag: (_url, body) => {
+          added.push(body);
+          return Promise.resolve();
+        },
+      },
+    );
+
+    const form = requireNode<HTMLFormElement>(host, "#my-tags-add");
+    form.reset = () => undefined;
+    requireNode<HTMLInputElement>(form, ".my-tags-add-name").value = 'a:"bob smith$"';
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await until(() => reloads === 1);
+
+    expect(added[0]?.get("tagname_new")).toBe("artist:bob smith");
+  });
+
   test("delegates row changes: watch clears hide and the colour follows its toggle", () => {
     render();
 
@@ -263,18 +297,18 @@ describe("renderMyTags", () => {
     renderMyTags(host, data, ctx, { saveTagset });
 
     requireNode<HTMLInputElement>(host, ".my-tags-tagset-enable").checked = false;
-    requireNode<HTMLInputElement>(host, ".my-tags-tagset-color").value = "#00FF00";
+    requireNode<HTMLInputElement>(host, ".my-tags-tagset-color").value = "#00ff00";
     requireNode<HTMLButtonElement>(host, ".my-tags-tagset-save").click();
     await until(() => reloads === 1);
 
-    expect(saved).toEqual([{ enabled: false, color: "#00FF00" }]);
+    expect(saved).toEqual([{ enabled: false, color: "#00ff00" }]);
     expect(document.getElementById("eh-toast")?.textContent).toBe("Tag set saved");
 
     requireNode<HTMLInputElement>(host, ".my-tags-tagset-name").value = "Reading queue";
     requireNode<HTMLButtonElement>(host, ".my-tags-tagset-save").click();
     await until(() => reloads === 2);
 
-    expect(saved[1]).toEqual({ enabled: false, color: "#00FF00", name: "Reading queue" });
+    expect(saved[1]).toEqual({ enabled: false, color: "#00ff00", name: "Reading queue" });
     expect(document.getElementById("eh-toast")?.textContent).toBe("Tag set renamed");
   });
 
@@ -311,7 +345,7 @@ describe("renderMyTags", () => {
     });
 
     requireNode<HTMLInputElement>(host, ".my-tags-tagset-name").value = "   ";
-    requireNode<HTMLButtonElement>(host, ".my-tags-tagset-rename").click();
+    requireNode<HTMLButtonElement>(host, ".my-tags-tagset-save").click();
 
     const error = requireNode<HTMLElement>(host, ".my-tags-tagset-error");
     expect(error.hidden).toBe(false);
@@ -343,5 +377,230 @@ describe("renderMyTags", () => {
       expect(host.querySelector(".my-tags-tagset-save")).toBeNull();
       expect(host.querySelectorAll(".my-tags-row")).toHaveLength(2);
     }
+  });
+});
+
+describe("my-tags tag change", () => {
+  test("opens the name form and replaces the row's tag", async () => {
+    let reloads = 0;
+    const calls: Array<{ from: UserTagState; to: string }> = [];
+    const ctx = viewContext({
+      reload: () => {
+        reloads += 1;
+      },
+    });
+    renderMyTags(host, data, ctx, {
+      replaceTag: (from, to) => {
+        calls.push({ from, to });
+        return Promise.resolve();
+      },
+    });
+
+    const row = requireNode<HTMLElement>(host, '[data-tag-id="4242"]');
+    const form = requireNode<HTMLFormElement>(row, ".my-tags-rename");
+    expect(form.hidden).toBe(true);
+    requireNode<HTMLButtonElement>(row, ".my-tags-rename-open").click();
+    expect(form.hidden).toBe(false);
+
+    requireNode<HTMLInputElement>(row, ".my-tags-rename-input").value = "artist:new";
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await until(() => reloads === 1);
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.to).toBe("artist:new");
+    expect(calls[0]?.from).toMatchObject({
+      id: 4242,
+      watched: true,
+      color: "#ff8800",
+      weight: 15,
+    });
+  });
+
+  test("converts a combobox suggestion to the saved tag name", async () => {
+    const calls: string[] = [];
+    let reloads = 0;
+    renderMyTags(
+      host,
+      data,
+      viewContext({
+        reload: () => {
+          reloads += 1;
+        },
+      }),
+      {
+        replaceTag: (_from, to) => {
+          calls.push(to);
+          return Promise.resolve();
+        },
+      },
+    );
+
+    const row = requireNode<HTMLElement>(host, '[data-tag-id="4243"]');
+    requireNode<HTMLButtonElement>(row, ".my-tags-rename-open").click();
+    requireNode<HTMLInputElement>(row, ".my-tags-rename-input").value = 'a:"bob smith$"';
+    requireNode<HTMLFormElement>(row, ".my-tags-rename").dispatchEvent(
+      new Event("submit", { bubbles: true, cancelable: true }),
+    );
+    await until(() => reloads === 1);
+
+    expect(calls).toEqual(["artist:bob smith"]);
+  });
+
+  test("a save in flight blocks the row's rename until it settles", async () => {
+    const gate = deferred<void>();
+    let posts = 0;
+    const renames: string[] = [];
+    renderMyTags(host, data, viewContext(), {
+      post: () => {
+        posts += 1;
+        return gate.promise.then(() => ({}));
+      },
+      replaceTag: (_from, to) => {
+        renames.push(to);
+        return Promise.resolve();
+      },
+    });
+
+    const row = requireNode<HTMLElement>(host, '[data-tag-id="4242"]');
+    const saveButton = requireNode<HTMLButtonElement>(row, ".my-tags-save");
+    saveButton.click();
+    await until(() => posts === 1);
+
+    requireNode<HTMLButtonElement>(row, ".my-tags-rename-open").click();
+    requireNode<HTMLInputElement>(row, ".my-tags-rename-input").value = "artist:new";
+    const form = requireNode<HTMLFormElement>(row, ".my-tags-rename");
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await flushMicrotasks(12);
+    expect(renames).toEqual([]);
+
+    gate.resolve();
+    await until(() => saveButton.disabled === false);
+    form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    await until(() => renames.length === 1);
+    expect(renames).toEqual(["artist:new"]);
+  });
+
+  test("a rename reload does not discard another row's unsaved edits", async () => {
+    let reloads = 0;
+    const calls: string[] = [];
+    renderMyTags(
+      host,
+      data,
+      viewContext({
+        reload: () => {
+          reloads += 1;
+        },
+      }),
+      {
+        replaceTag: (_from, to) => {
+          calls.push(to);
+          return Promise.resolve();
+        },
+      },
+    );
+
+    requireNode<HTMLInputElement>(host, '.my-tags-row[data-tag-id="4243"] .my-tags-weight').value =
+      "33";
+    const row = requireNode<HTMLElement>(host, '[data-tag-id="4242"]');
+    requireNode<HTMLButtonElement>(row, ".my-tags-rename-open").click();
+    requireNode<HTMLInputElement>(row, ".my-tags-rename-input").value = "artist:new";
+    requireNode<HTMLFormElement>(row, ".my-tags-rename").dispatchEvent(
+      new Event("submit", { bubbles: true, cancelable: true }),
+    );
+    await until(() => calls.length === 1);
+    await flushMicrotasks(12);
+
+    expect(reloads).toBe(0);
+  });
+});
+
+describe("my-tags bulk actions", () => {
+  test("moves and removes the selected rows through the mass transports", async () => {
+    const calls: Array<{ ids: number[]; target: string }> = [];
+    renderMyTags(host, data, viewContext(), {
+      massTags: (ids, target) => {
+        calls.push({ ids: [...ids], target });
+        return Promise.resolve();
+      },
+    });
+
+    const select = requireNode<HTMLInputElement>(
+      host,
+      '.my-tags-row[data-tag-id="4242"] .my-tags-select',
+    );
+    select.checked = true;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(requireNode<HTMLElement>(host, ".my-tags-bulk-count").textContent).toBe("1 selected");
+
+    requireNode<HTMLOptionElement>(host, '.my-tags-bulk-target option[value="2"]').selected = true;
+    requireNode<HTMLButtonElement>(host, ".my-tags-move").click();
+    await until(() => calls.length === 1);
+    expect(calls[0]).toEqual({ ids: [4242], target: "2" });
+
+    requireNode<HTMLButtonElement>(host, ".my-tags-delete").click();
+    await until(() => calls.length === 2);
+    expect(calls[1]).toEqual({ ids: [4242], target: "0" });
+  });
+
+  test("keeps the router from leaving while a row has unsaved edits", () => {
+    const guards: Array<() => boolean> = [];
+    renderMyTags(
+      host,
+      data,
+      viewContext({
+        setLeaveGuard: (next) => {
+          if (next !== null) {
+            guards.push(next);
+          }
+        },
+      }),
+    );
+    const guard = (): boolean => guards.at(-1)?.() ?? true;
+
+    expect(guard()).toBe(true);
+    const weight = requireNode<HTMLInputElement>(
+      host,
+      '.my-tags-row[data-tag-id="4242"] .my-tags-weight',
+    );
+    weight.value = "20";
+    expect(guard()).toBe(false);
+    weight.value = "15";
+    expect(guard()).toBe(true);
+  });
+
+  test("treats a weight that normalizes to the saved one as unchanged", () => {
+    const guards: Array<() => boolean> = [];
+    renderMyTags(
+      host,
+      data,
+      viewContext({
+        setLeaveGuard: (next) => {
+          if (next !== null) {
+            guards.push(next);
+          }
+        },
+      }),
+    );
+    const guard = (): boolean => guards.at(-1)?.() ?? true;
+    const weight = requireNode<HTMLInputElement>(
+      host,
+      '.my-tags-row[data-tag-id="4242"] .my-tags-weight',
+    );
+
+    weight.value = "15.4";
+    expect(guard()).toBe(true);
+    weight.value = "16";
+    expect(guard()).toBe(false);
+  });
+
+  test("closes the change form without keeping its edit", () => {
+    render();
+    const row = requireNode<HTMLElement>(host, '[data-tag-id="4242"]');
+    requireNode<HTMLButtonElement>(row, ".my-tags-rename-open").click();
+    requireNode<HTMLInputElement>(row, ".my-tags-rename-input").value = "artist:other";
+    requireNode<HTMLButtonElement>(row, ".my-tags-rename-cancel").click();
+
+    expect(requireNode<HTMLFormElement>(row, ".my-tags-rename").hidden).toBe(true);
+    expect(requireNode<HTMLInputElement>(row, ".my-tags-rename-input").value).toBe("female:entry");
   });
 });

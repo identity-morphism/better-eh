@@ -1,5 +1,6 @@
 import type { TagVoteTransports } from "../data/gallery-actions";
 import type { MyTagTransports } from "../data/my-tags";
+import type { UserTagState } from "../parse/my-tags";
 import { tagTokenFromHref } from "../parse/query";
 import type { SearchTerm, TagSign } from "../tags/model";
 import { parseSearchTerms, termIdentity, termState, termStateLabel } from "../tags/model";
@@ -18,13 +19,15 @@ export interface TagRowActions extends TagVoteTransports, MyTagTransports {
   add: (token: string, sign: TagSign) => void;
   /** Undefined on anonymous pages, which hide the tag menu. */
   config: GalleryApiConfig | null;
+  /** My Tags state for a `namespace:tag`; undefined when marks are off or not loaded yet. */
+  mark?: (tag: string) => UserTagState | undefined;
   /** The live draft query text that decides each chip's applied state. */
   text: () => string;
 }
 
 export interface TagRow {
   readonly element: HTMLElement;
-  /** Recompute every link and applied state against the current draft query. */
+  /** Recompute every link, applied state and My Tags mark against the current draft query. */
   refresh: () => void;
 }
 
@@ -53,6 +56,39 @@ function tagHint(match: SearchTerm | undefined, actionsHint: string): string {
   return `${termStateLabel(match)} · ${click} · ${alt} · Middle-click for results${actionsHint}`;
 }
 
+/** A stable signature for one saved tag's decoration, so an unchanged mark writes nothing. */
+function markSignature(mark: UserTagState | undefined): string {
+  if (mark === undefined) {
+    return "";
+  }
+  return `${mark.color}\u0000${mark.watched ? "w" : ""}${mark.hidden ? "h" : ""}`;
+}
+
+/** The spoken and tooltip suffix that says why a chip carries a mark. */
+function markNote(mark: UserTagState | undefined): string {
+  const states: string[] = [];
+  if (mark?.watched === true) {
+    states.push("watched");
+  }
+  if (mark?.hidden === true) {
+    states.push("hidden");
+  }
+  return states.length === 0 ? "" : ` · My Tags: ${states.join(", ")}`;
+}
+
+/** Paint the saved colour and state classes onto a chip; an empty mark clears every trace. */
+function decorateChip(chip: HTMLElement, mark: UserTagState | undefined): void {
+  const color = mark?.color ?? "";
+  chip.classList.toggle("is-my-marked", color !== "");
+  chip.classList.toggle("is-my-watched", mark?.watched === true);
+  chip.classList.toggle("is-my-hidden", mark?.hidden === true);
+  if (color === "") {
+    chip.style.removeProperty("--tag-mark");
+  } else {
+    chip.style.setProperty("--tag-mark", color);
+  }
+}
+
 /**
  * The gallery's tag section: chips, their hover hints and context menus, the touch trigger and the
  * add-tags composer. It owns the chip state, so the gallery only composes it.
@@ -70,12 +106,16 @@ export function createTagRow(
   const title = el("h2", { class: "tag-title", text: "Tags" });
   const links: Array<{
     chip: HTMLAnchorElement;
-    token: string;
+    token: string | null;
     /** Canonical term identity, parsed once; null when the link has no search token. */
     targetIdentity: string | null;
+    /** The `namespace:tag` key My Tags is stored under. */
+    markName: string;
     tag: TagRef;
-    /** Last rendered state; `undefined` forces the first refresh to write every attribute. */
+    /** Last rendered draft state; `undefined` forces the first refresh to write every attribute. */
     applied: TagSign | null | undefined;
+    /** Last rendered mark signature, so an unchanged mark writes nothing. */
+    markKey: string;
   }> = [];
 
   const actionsHint = actions.config === null ? "" : " · Right-click for tag actions";
@@ -101,27 +141,32 @@ export function createTagRow(
     };
 
     for (const link of links) {
-      const href = hrefFor(link.token, "");
-      if (link.chip.getAttribute("href") !== href) {
-        link.chip.setAttribute("href", href);
+      if (link.token !== null) {
+        const href = hrefFor(link.token, "");
+        if (link.chip.getAttribute("href") !== href) {
+          link.chip.setAttribute("href", href);
+        }
       }
-      if (link.targetIdentity === null) {
-        continue;
-      }
-      const match = byIdentity.get(link.targetIdentity);
+      const match = link.targetIdentity === null ? undefined : byIdentity.get(link.targetIdentity);
       const applied = match?.sign ?? null;
-      if (link.applied === applied) {
+      const mark = actions.mark?.(link.markName);
+      const markKey = markSignature(mark);
+      if (link.applied === applied && link.markKey === markKey) {
         continue;
       }
       link.applied = applied;
+      link.markKey = markKey;
+      decorateChip(link.chip, mark);
       link.chip.classList.toggle("is-added", match !== undefined);
       link.chip.classList.toggle("is-excluded", match?.sign === "-");
       link.chip.classList.toggle("is-or", match?.sign === "~");
-      link.chip.title = tagTitle(link.tag, tagHint(match, actionsHint));
+      link.chip.title = tagTitle(link.tag, `${tagHint(match, actionsHint)}${markNote(mark)}`);
       const label = tagLabel(link.tag);
       link.chip.setAttribute(
         "aria-label",
-        match === undefined ? label : `${label} — ${termState(match)}`,
+        match === undefined
+          ? `${label}${markNote(mark)}`
+          : `${label} — ${termState(match)}${markNote(mark)}`,
       );
     }
   };
@@ -198,14 +243,17 @@ export function createTagRow(
         chip.setAttribute("aria-haspopup", "dialog");
       }
 
+      links.push({
+        chip,
+        token,
+        targetIdentity: target === null ? null : termIdentity(target),
+        markName: `${group.ns}:${tag.name}`,
+        tag,
+        applied: undefined,
+        markKey: "",
+      });
+
       if (token) {
-        links.push({
-          chip,
-          token,
-          targetIdentity: target === null ? null : termIdentity(target),
-          tag,
-          applied: undefined,
-        });
         const sign = (event: MouseEvent): TagSign => (event.altKey ? "-" : "");
         // Modified clicks open a new tab; refresh the href first so it carries draft tags.
         chip.addEventListener(
@@ -248,6 +296,8 @@ export function createTagRow(
               watchTag: actions.watchTag,
               hideTag: actions.hideTag,
               colorTag: actions.colorTag,
+              removeTag: actions.removeTag,
+              mark: actions.mark,
             },
             signal,
           );

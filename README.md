@@ -28,9 +28,9 @@ Tag completion in the search bar — namespace-aware, popularity-ranked, and rea
   ranking, local usage learning) from an embedded core vocabulary; quick tags and filter chips flip
   between include/exclude/optional without retyping. Clicking a gallery tag adds it to the search,
   `Alt+click` excludes it.
-- **Gallery**: parsed title hierarchy, grouped tags with actions, rating and editable comments,
-  favorite folders with notes, the in-app archive chooser (size and GP price) and torrent list,
-  resume position, and a sprite thumbnail grid with the site's pager.
+- **Gallery**: parsed title hierarchy, grouped tags with actions and My Tags marks, rating and
+  editable comments, favorite folders with notes, the in-app archive chooser (size and GP price) and
+  torrent list, resume position, and a sprite thumbnail grid with the site's pager.
 - **Reader**: fit-height/zoom/pan or natural-width scrolling in single, spread or continuous
   layout, right-to-left direction, prefetching with a live strip of each nearby page's image state
   (on by default, toggleable in settings), a loading panel while the visible image is still on the

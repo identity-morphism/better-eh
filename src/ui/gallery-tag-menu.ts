@@ -1,5 +1,6 @@
 import type { TagVoteTransports } from "../data/gallery-actions";
 import type { MyTagTransports } from "../data/my-tags";
+import type { UserTagState } from "../parse/my-tags";
 import type { TagSign } from "../tags/model";
 import { SIGN_PRESENTATION } from "../tags/model";
 import { buttonEl, el, icon, tagInput } from "./dom";
@@ -13,6 +14,8 @@ export interface TagMenuHandlers extends TagVoteTransports, MyTagTransports {
   add: (token: string, sign: TagSign) => void;
   /** Exact-match search token for this tag, if the page carried one. */
   token: string | null;
+  /** The saved My Tags state for this tag, when the marks cache has it. */
+  mark?: (tag: string) => UserTagState | undefined;
 }
 
 function wikiHref(tag: string): string {
@@ -43,6 +46,7 @@ export function openTagMenu(
   closePopovers();
 
   const raw = `${tag.ns}:${tag.name}`;
+  const saved = handlers.mark?.(raw);
   const divider = (): HTMLElement => el("hr", { class: "tag-menu-divider" });
 
   const content = el("div", { class: "tag-menu" });
@@ -142,22 +146,28 @@ export function openTagMenu(
 
   const myTagButtons: HTMLButtonElement[] = [];
   if (handlers.watchTag) {
-    const watch = buttonEl({ class: "tag-menu-item", text: "Watch tag" });
+    const watch = buttonEl({
+      class: "tag-menu-item",
+      text: saved?.watched === true ? "Unwatch tag" : "Watch tag",
+    });
     watch.addEventListener("click", () => {
       const runWatch = handlers.watchTag;
       if (runWatch) {
-        run(() => runWatch(raw), watch);
+        run(() => runWatch(raw, saved?.watched !== true), watch);
       }
     });
     extraButtons.push(watch);
     myTagButtons.push(watch);
   }
   if (handlers.hideTag) {
-    const hide = buttonEl({ class: "tag-menu-item", text: "Hide tag" });
+    const hide = buttonEl({
+      class: "tag-menu-item",
+      text: saved?.hidden === true ? "Unhide tag" : "Hide tag",
+    });
     hide.addEventListener("click", () => {
       const runHide = handlers.hideTag;
       if (runHide) {
-        run(() => runHide(raw), hide);
+        run(() => runHide(raw, saved?.hidden !== true), hide);
       }
     });
     extraButtons.push(hide);
@@ -174,7 +184,7 @@ export function openTagMenu(
     const color = el("input", {
       class: "tag-menu-color",
       type: "color",
-      value: "#ff8800",
+      value: saved?.color || "#ff8800",
       "aria-label": "Tag highlight colour",
       title: "Highlight colour",
     });
@@ -187,6 +197,17 @@ export function openTagMenu(
       }
     });
     actionRows.push(el("div", { class: "tag-menu-actions" }, color, apply));
+  }
+  if (handlers.removeTag && saved !== undefined) {
+    const remove = buttonEl({ class: "tag-menu-item", text: "Remove from My Tags" });
+    remove.addEventListener("click", () => {
+      const runRemove = handlers.removeTag;
+      if (runRemove) {
+        run(() => runRemove(raw), remove);
+      }
+    });
+    extraButtons.push(remove);
+    actionRows.push(el("div", { class: "tag-menu-actions" }, remove));
   }
   if (handlers.token !== null) {
     actionRows.push(

@@ -824,6 +824,23 @@ input[type="radio"] {
   @apply w-[84px];
 }
 
+/* Integer fields keep the shared box but drop the browser's stock stepper arrows: each engine
+   draws them in its own native chrome, which is the one part of these controls the app cannot
+   skin. Keyboard arrows and typed digits still work, and tabular figures keep a value from
+   shifting as it changes. */
+.field-input[type="number"] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+  font-variant-numeric: tabular-nums;
+}
+
+.field-input[type="number"]::-webkit-inner-spin-button,
+.field-input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+}
+
 .check-row {
   @apply flex flex-wrap gap-2.5 text-control text-fg;
 }
@@ -1310,6 +1327,23 @@ input[type="radio"] {
   border-style: dashed;
   text-decoration: line-through;
   opacity: 0.85;
+}
+
+/* My Tags marks: a saved colour outlines the chip, a watch adds a dot, a hide mutes it. */
+.tag-chip.is-my-marked {
+  border-color: var(--tag-mark, var(--ns-color, var(--color-line)));
+}
+
+.tag-chip.is-my-watched::after {
+  @apply ml-1.5 inline-block h-1.5 w-1.5 rounded-full align-middle;
+  content: "";
+  background: var(--tag-mark, currentColor);
+}
+
+.tag-chip.is-my-hidden {
+  opacity: 0.55;
+  text-decoration: line-through;
+  text-decoration-color: var(--color-muted);
 }
 
 .ns-artist {
@@ -1889,5 +1923,16 @@ body.is-loading .eh-loading {
   :focus-visible {
     outline: 2px solid CanvasText;
     outline-offset: 2px;
+  }
+
+  /* The saved colour is decorative and disappears under a forced palette; keep the watched dot
+     and the hidden strike readable with the system colours. */
+  .tag-chip.is-my-watched::after {
+    background: CanvasText;
+  }
+
+  .tag-chip.is-my-hidden {
+    opacity: 1;
+    text-decoration-color: CanvasText;
   }
 }

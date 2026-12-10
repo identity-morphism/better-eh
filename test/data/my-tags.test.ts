@@ -5,11 +5,16 @@ import {
   applyMyTag,
   cacheUserTags,
   lookupUserTag,
+  massUserTags,
   normalizeWeight,
+  preloadUserTags,
+  removeUserTag,
+  replaceUserTag,
   resetUserTagCache,
   saveTagset,
 } from "../../src/data/my-tags";
 import type { DocumentOptions, HtmlResponse } from "../../src/fetch/loader";
+import { priorityOf } from "../../src/net/priority";
 import type { TagsetState, UserTagState } from "../../src/parse/my-tags";
 import type { GalleryApiConfig } from "../../src/types";
 import { parseDocument } from "../dom";
@@ -34,7 +39,7 @@ function doc(): Document {
         <div id="tagpreview_42" title="female:entry"></div>
         <input id="tagwatch_42" type="checkbox" checked>
         <input id="taghide_42" type="checkbox">
-        <input id="tagcolor_42" value="#FF8800">
+        <input id="tagcolor_42" value="#ff8800">
         <input id="tagweight_42" value="15">
       </div>
       <div id="usertag_43">
@@ -69,6 +74,7 @@ function tagList(entries: ReadonlyArray<{ id: number; name: string }>): Document
 }
 
 interface DepsOverrides {
+  config?: GalleryApiConfig;
   loadDocument?: (url: string, options: DocumentOptions) => Promise<HtmlResponse>;
   post?: GalleryPost;
   addTag?: (url: string, body: URLSearchParams, signal?: AbortSignal) => Promise<void>;
@@ -375,6 +381,76 @@ describe("My Tags mutations", () => {
     ]);
   });
 
+  test("refreshes the cache after an add so the new tag resolves", async () => {
+    let reads = 0;
+    const result = await applyMyTag(
+      "artist:someone",
+      { watched: true },
+      deps({
+        loadDocument: () => {
+          reads += 1;
+          return Promise.resolve({
+            doc: reads === 1 ? tagList([]) : tagList([{ id: 99, name: "artist:someone" }]),
+            url: MYTAGS_URL,
+          });
+        },
+        addTag: () => Promise.resolve(),
+      }),
+    );
+
+    expect(result).toBe("added");
+    expect(reads).toBe(2);
+    expect(lookupUserTag("artist:someone")?.id).toBe(99);
+  });
+
+  test("does not re-add a caller-supplied row the refreshed list no longer has", async () => {
+    const existing: UserTagState = {
+      id: 42,
+      name: "female:entry",
+      watched: true,
+      hidden: false,
+      color: "",
+      weight: 10,
+    };
+    let adds = 0;
+
+    await expect(
+      applyMyTag(
+        "female:entry",
+        { weight: 20 },
+        deps({
+          existing,
+          loadDocument: () => Promise.resolve({ doc: tagList([]), url: MYTAGS_URL }),
+          post: () => Promise.resolve({ error: "Invalid tag id" }),
+          addTag: () => {
+            adds += 1;
+            return Promise.resolve();
+          },
+        }),
+      ),
+    ).rejects.toThrow("This tag is no longer in My Tags.");
+    expect(adds).toBe(0);
+  });
+
+  test("refuses a setusertag endpoint that is not on this site", async () => {
+    let posted = false;
+
+    await expect(
+      applyMyTag(
+        "female:entry",
+        { watched: true },
+        deps({
+          config: { ...CONFIG, apiUrl: "https://api.example.test/api.php" },
+          post: () => {
+            posted = true;
+            return Promise.resolve({});
+          },
+        }),
+      ),
+    ).rejects.toThrow("not on this site");
+    expect(posted).toBe(false);
+  });
+
   test("reports an API error", async () => {
     await expect(
       applyMyTag(
@@ -385,6 +461,66 @@ describe("My Tags mutations", () => {
         }),
       ),
     ).rejects.toThrow("Could not save tag: Not gold star");
+  });
+});
+
+describe("preloadUserTags", () => {
+  test("shares one background read and caches it for the session", async () => {
+    const calls: DocumentOptions[] = [];
+    const loadDocument = (_url: string, options: DocumentOptions) => {
+      calls.push(options);
+      return Promise.resolve({ doc: doc(), url: MYTAGS_URL });
+    };
+
+    const first = preloadUserTags({ myTagsUrl: MYTAGS_URL, loadDocument });
+    const second = preloadUserTags({ myTagsUrl: MYTAGS_URL, loadDocument });
+    expect(second).toBe(first);
+    await Promise.all([first, second]);
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.priority).toBe(priorityOf("background"));
+    expect(lookupUserTag("female:entry")).toMatchObject({
+      watched: true,
+      color: "#ff8800",
+    });
+    expect(lookupUserTag("language:english")?.hidden).toBe(true);
+
+    await preloadUserTags({ myTagsUrl: MYTAGS_URL, loadDocument });
+    expect(calls).toHaveLength(1);
+  });
+
+  test("does not cache a failure, so the next caller retries", async () => {
+    let calls = 0;
+    const loadDocument = () => {
+      calls += 1;
+      return calls === 1
+        ? Promise.reject(new Error("offline"))
+        : Promise.resolve({ doc: doc(), url: MYTAGS_URL });
+    };
+
+    await expect(preloadUserTags({ myTagsUrl: MYTAGS_URL, loadDocument })).rejects.toThrow(
+      "offline",
+    );
+    expect(lookupUserTag("female:entry")).toBeUndefined();
+
+    await preloadUserTags({ myTagsUrl: MYTAGS_URL, loadDocument });
+    expect(calls).toBe(2);
+    expect(lookupUserTag("female:entry")?.color).toBe("#ff8800");
+  });
+
+  test("resetUserTagCache forgets the loaded session", async () => {
+    let calls = 0;
+    const loadDocument = () => {
+      calls += 1;
+      return Promise.resolve({ doc: doc(), url: MYTAGS_URL });
+    };
+
+    await preloadUserTags({ myTagsUrl: MYTAGS_URL, loadDocument });
+    resetUserTagCache();
+    expect(lookupUserTag("female:entry")).toBeUndefined();
+
+    await preloadUserTags({ myTagsUrl: MYTAGS_URL, loadDocument });
+    expect(calls).toBe(2);
   });
 });
 
@@ -399,7 +535,7 @@ const TAGSET: TagsetState = {
     { name: "tagset_action", kind: "value", value: "" },
     { name: "tagset_name", kind: "value", value: "" },
     { name: "tagset_enable", kind: "checkbox", value: "on" },
-    { name: "tagset_color", kind: "value", value: "#FF8800" },
+    { name: "tagset_color", kind: "value", value: "#ff8800" },
     { name: "site_marker", kind: "value", value: "keep-me" },
   ],
 };
@@ -445,7 +581,7 @@ describe("saveTagset", () => {
     expect(body.get("tagset_action")).toBe("rename");
     expect(body.get("tagset_name")).toBe("Reading queue");
     expect(body.get("tagset_enable")).toBe("on");
-    expect(body.get("tagset_color")).toBe("#FF8800");
+    expect(body.get("tagset_color")).toBe("#ff8800");
     expect(body.get("site_marker")).toBe("keep-me");
   });
 
@@ -474,7 +610,7 @@ describe("saveTagset", () => {
     let body = new URLSearchParams();
     await saveTagset(
       withoutEnable,
-      { enabled: true, color: "#FF8800" },
+      { enabled: true, color: "#ff8800" },
       {
         post: (_url, next) => {
           body = next;
@@ -501,5 +637,245 @@ describe("saveTagset", () => {
       "Use a #rgb or #rrggbb colour, or leave the field empty.",
     );
     expect(posted).toBe(false);
+  });
+});
+
+describe("replaceUserTag", () => {
+  const from: UserTagState = {
+    id: 42,
+    name: "female:entry",
+    watched: true,
+    hidden: false,
+    color: "#ff8800",
+    weight: 15,
+  };
+
+  function server(entries: Array<{ id: number; name: string }>) {
+    const adds: URLSearchParams[] = [];
+    const removes: URLSearchParams[] = [];
+    const transports = {
+      myTagsUrl: MYTAGS_URL,
+      loadDocument: (url: string) => Promise.resolve({ doc: tagList(entries), url }),
+      addTag: (_url: string, body: URLSearchParams) => {
+        adds.push(body);
+        entries.push({ id: 99, name: body.get("tagname_new") ?? "" });
+        return Promise.resolve();
+      },
+      massTag: (_url: string, body: URLSearchParams) => {
+        removes.push(body);
+        const id = Number(body.getAll("modify_usertags[]")[0]);
+        const index = entries.findIndex((entry) => entry.id === id);
+        if (index >= 0) {
+          entries.splice(index, 1);
+        }
+        return Promise.resolve();
+      },
+    };
+    return { entries, adds, removes, transports };
+  }
+
+  beforeEach(() => {
+    cacheUserTags([from]);
+  });
+
+  test("adds the new name with the row state, then removes the old entry", async () => {
+    const world = server([{ id: 42, name: "female:entry" }]);
+    await replaceUserTag(from, "Artist:New Tag", world.transports);
+
+    expect(world.adds[0]?.get("usertag_action")).toBe("add");
+    expect(world.adds[0]?.get("tagname_new")).toBe("Artist:New Tag");
+    expect(world.adds[0]?.get("tagwatch_new")).toBe("on");
+    expect(world.adds[0]?.get("tagcolor_new")).toBe("#ff8800");
+    expect(world.adds[0]?.get("tagweight_new")).toBe("15");
+    expect(world.removes[0]?.get("usertag_action")).toBe("mass");
+    expect(world.removes[0]?.get("usertag_target")).toBe("0");
+    expect(world.removes[0]?.getAll("modify_usertags[]")).toEqual(["42"]);
+    expect(lookupUserTag("female:entry")).toBeUndefined();
+  });
+
+  test("leaves the old tag alone when the add never appears on the page", async () => {
+    const world = server([{ id: 42, name: "female:entry" }]);
+    world.transports.addTag = () => Promise.resolve();
+    await expect(replaceUserTag(from, "artist:new", world.transports)).rejects.toThrow(
+      "left untouched",
+    );
+    expect(world.removes).toHaveLength(0);
+    expect(lookupUserTag("female:entry")?.id).toBe(42);
+  });
+
+  test("reports an old entry the mass form did not remove", async () => {
+    const world = server([{ id: 42, name: "female:entry" }]);
+    world.transports.massTag = () => Promise.resolve();
+    await expect(replaceUserTag(from, "artist:new", world.transports)).rejects.toThrow(
+      "did not apply",
+    );
+  });
+
+  test("refuses a name that is already saved", async () => {
+    cacheUserTags([{ ...from, id: 43, name: "language:english" }]);
+    const world = server([{ id: 42, name: "female:entry" }]);
+    await expect(replaceUserTag(from, "language:english", world.transports)).rejects.toThrow(
+      "already saved",
+    );
+    expect(world.adds).toHaveLength(0);
+  });
+});
+
+describe("tag sets", () => {
+  function setPage(selected: string, entries: Array<{ id: number; name: string }>): Document {
+    return parseDocument(`
+      <form id="tagset_form">
+        <input name="tagset_action" value="">
+        <input name="tagset_name" value="">
+        <select>
+          <option value="1" ${selected === "1" ? "selected" : ""}>Tagset #1</option>
+          <option value="2" ${selected === "2" ? "selected" : ""}>Reading</option>
+        </select>
+        <input name="tagset_enable" type="checkbox" checked>
+        <input name="tagset_color" value="">
+      </form>
+      <div id="usertags_outer">
+        ${entries
+          .map(
+            ({ id, name }) => `
+          <div id="usertag_${id}">
+            <div id="tagpreview_${id}" title="${name}"></div>
+            <input id="tagwatch_${id}" type="checkbox">
+            <input id="taghide_${id}" type="checkbox">
+            <input id="tagcolor_${id}" value="">
+            <input id="tagweight_${id}" value="10">
+          </div>`,
+          )
+          .join("")}
+      </div>
+    `);
+  }
+
+  test("preloads every tag set so marks are complete", async () => {
+    const urls: string[] = [];
+    const tags = await preloadUserTags({
+      myTagsUrl: MYTAGS_URL,
+      loadDocument: (url: string) => {
+        urls.push(url);
+        const reading = url.includes("tagset=2");
+        return Promise.resolve({
+          url,
+          doc: reading
+            ? setPage("2", [{ id: 43, name: "language:english" }])
+            : setPage("1", [{ id: 42, name: "female:entry" }]),
+        });
+      },
+    });
+
+    expect(urls).toEqual([MYTAGS_URL, `${MYTAGS_URL}?tagset=2`]);
+    expect(tags.map((tag) => tag.id).sort()).toEqual([42, 43]);
+    expect(lookupUserTag("language:english")?.id).toBe(43);
+  });
+
+  test("a single-set confirmation read does not mark the preload complete", async () => {
+    const urls: string[] = [];
+    let reads = 0;
+    const loadDocument = (url: string) => {
+      urls.push(url);
+      reads += 1;
+      if (reads === 1) {
+        // The mass-action confirmation read: the acted id is already gone from the set.
+        return Promise.resolve({ doc: tagList([]), url });
+      }
+      const reading = url.includes("tagset=2");
+      return Promise.resolve({
+        url,
+        doc: reading
+          ? setPage("2", [{ id: 43, name: "language:english" }])
+          : setPage("1", [{ id: 42, name: "female:entry" }]),
+      });
+    };
+
+    await massUserTags([42], "0", {
+      myTagsUrl: MYTAGS_URL,
+      loadDocument,
+      massTag: () => Promise.resolve(),
+    });
+    expect(urls).toEqual([MYTAGS_URL]);
+
+    urls.length = 0;
+    await preloadUserTags({ myTagsUrl: MYTAGS_URL, loadDocument });
+
+    expect(urls).toEqual([MYTAGS_URL, `${MYTAGS_URL}?tagset=2`]);
+    expect(lookupUserTag("language:english")?.id).toBe(43);
+  });
+
+  test("a failed later set leaves the preload retryable", async () => {
+    const urls: string[] = [];
+    let failSecond = true;
+    const loadDocument = (url: string) => {
+      urls.push(url);
+      const reading = url.includes("tagset=2");
+      if (reading && failSecond) {
+        failSecond = false;
+        return Promise.reject(new Error("offline"));
+      }
+      return Promise.resolve({
+        url,
+        doc: reading
+          ? setPage("2", [{ id: 43, name: "language:english" }])
+          : setPage("1", [{ id: 42, name: "female:entry" }]),
+      });
+    };
+
+    await expect(preloadUserTags({ myTagsUrl: MYTAGS_URL, loadDocument })).rejects.toThrow(
+      "offline",
+    );
+
+    await preloadUserTags({ myTagsUrl: MYTAGS_URL, loadDocument });
+
+    expect(urls).toEqual([
+      MYTAGS_URL,
+      `${MYTAGS_URL}?tagset=2`,
+      MYTAGS_URL,
+      `${MYTAGS_URL}?tagset=2`,
+    ]);
+    expect(lookupUserTag("language:english")?.id).toBe(43);
+  });
+
+  test("moves selected ids and forgets the rows that left the set", async () => {
+    cacheUserTags(
+      [{ id: 42, name: "female:entry", watched: false, hidden: false, color: "", weight: 10 }],
+      "1",
+    );
+    const bodies: URLSearchParams[] = [];
+    await massUserTags([42], "2", {
+      myTagsUrl: MYTAGS_URL,
+      loadDocument: () => Promise.resolve({ doc: tagList([]), url: MYTAGS_URL }),
+      massTag: (_url: string, body: URLSearchParams) => {
+        bodies.push(body);
+        return Promise.resolve();
+      },
+    });
+
+    expect(bodies[0]?.get("usertag_action")).toBe("mass");
+    expect(bodies[0]?.get("usertag_target")).toBe("2");
+    expect(bodies[0]?.getAll("modify_usertags[]")).toEqual(["42"]);
+    expect(lookupUserTag("female:entry")).toBeUndefined();
+  });
+
+  test("removes a tag through the set that owns it", async () => {
+    cacheUserTags(
+      [{ id: 43, name: "language:english", watched: false, hidden: false, color: "", weight: 10 }],
+      "2",
+    );
+    const sent: Array<{ url: string; body: URLSearchParams }> = [];
+    await removeUserTag("language:english", {
+      myTagsUrl: MYTAGS_URL,
+      loadDocument: () => Promise.resolve({ doc: tagList([]), url: MYTAGS_URL }),
+      massTag: (url: string, body: URLSearchParams) => {
+        sent.push({ url, body });
+        return Promise.resolve();
+      },
+    });
+
+    expect(sent[0]?.url).toBe(`${MYTAGS_URL}?tagset=2`);
+    expect(sent[0]?.body.getAll("modify_usertags[]")).toEqual(["43"]);
+    expect(sent[0]?.body.get("usertag_target")).toBe("0");
   });
 });
