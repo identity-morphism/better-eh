@@ -165,11 +165,21 @@ export function createReaderNavigation(options: ReaderNavigationOptions): Reader
       if (next === mode) {
         return;
       }
+      // Anchor on the page actually on screen, not the page the old adapter was mounted with:
+      // the continuous stack scrolls between pages without a `show`, so the mount page can be
+      // far behind the reader. An unmounted adapter throws; the mount page is then the anchor.
+      let anchor: PageData | null;
+      try {
+        anchor = adapter.page();
+      } catch {
+        anchor = lastPage;
+      }
       adapter.stop();
       mode = next;
       adapter = makeAdapter(next);
-      if (lastPage !== null) {
-        adapter.show(lastPage);
+      lastPage = anchor;
+      if (anchor !== null) {
+        adapter.show(anchor);
       }
     },
     go: (direction) => adapter.go(direction),

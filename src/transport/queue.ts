@@ -75,6 +75,8 @@ export class RequestQueue {
   private lastStart = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private seq = 0;
+  /** Set by a throttle notice; cleared by the next successful foreground response. */
+  private prefetchPaused = false;
 
   private concurrencyLimit(): number {
     return Math.max(1, getSettings().netConcurrency);
@@ -83,10 +85,17 @@ export class RequestQueue {
   /**
    * Whether speculative work may start without taking the last slot.
    *
-   * Prefetch always leaves one slot free for the page the reader actually asked for.
+   * Prefetch always leaves one slot free for the page the reader actually asked for, and it waits
+   * entirely while the site is throttling us: after a throttle notice there is no spare slot until
+   * a foreground request succeeds again, which is the evidence the throttle lifted.
    */
   hasSpareSlot(): boolean {
-    return this.active < this.concurrencyLimit() - 1;
+    return !this.prefetchPaused && this.active < this.concurrencyLimit() - 1;
+  }
+
+  /** Record a throttle notice: prefetch pauses until a foreground request succeeds. */
+  noteThrottled(): void {
+    this.prefetchPaused = true;
   }
 
   fetch(url: string, options: RequestOptions = {}): Promise<MaterializedResponse> {
@@ -200,6 +209,11 @@ export class RequestQueue {
       });
       armIdle();
       const text = await readBodyText(response, armIdle);
+      // A successful foreground response is the evidence a throttle lifted, so speculation may
+      // resume from the next warm; prefetch and other queued classes never clear the pause.
+      if (response.ok && RANK[task.priority] >= RANK.navigation) {
+        this.prefetchPaused = false;
+      }
       task.resolve({
         status: response.status,
         ok: response.ok,

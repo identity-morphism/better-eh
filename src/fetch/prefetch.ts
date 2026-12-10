@@ -62,6 +62,30 @@ interface PrefetcherDeps {
   saveData: () => boolean;
   /** Timer source, so the idle debounce is controlled by the caller and tests. */
   clock: PrefetcherClock;
+  /**
+   * True while the tab is hidden; a warm that comes due then is deferred until the tab is visible
+   * again instead of spending bytes nobody can see. Defaults to `document.hidden`.
+   */
+  hidden?: () => boolean;
+  /**
+   * Subscribe to the tab becoming visible; returns the unsubscribe. Defaults to the document's
+   * `visibilitychange`; tests inject their own so the transition is deterministic.
+   */
+  onVisible?: (callback: () => void) => () => void;
+}
+
+/** Default visibility subscription over the document, or a no-op without one. */
+function subscribeVisible(callback: () => void): () => void {
+  if (typeof document === "undefined") {
+    return () => undefined;
+  }
+  const listener = (): void => {
+    if (!document.hidden) {
+      callback();
+    }
+  };
+  document.addEventListener("visibilitychange", listener);
+  return () => document.removeEventListener("visibilitychange", listener);
 }
 
 /** One page in the warmed window and the state of its image. */
@@ -319,8 +343,13 @@ export function createPrefetcher(deps: PrefetcherDeps): Prefetcher {
     return { forward: count, backward: count };
   }
 
+  const hidden = deps.hidden ?? (() => typeof document !== "undefined" && document.hidden);
+  /** The page a hidden-tab warm is waiting on, or null when no warm is deferred. */
+  let deferred: PageData | null = null;
+
   function warm(data: PageData): void {
     stop();
+    deferred = data;
     slots.clear();
     slots.set(0, { offset: 0, page: data, src: data.imgSrc || null, image: "current" });
     notify();
@@ -356,6 +385,12 @@ export function createPrefetcher(deps: PrefetcherDeps): Prefetcher {
       if (generation !== mine) {
         return;
       }
+      // A hidden tab cannot be read from, so the warm waits for visibility instead of spending
+      // the byte budget on pages nobody can see yet; `deferred` still holds this page.
+      if (hidden()) {
+        return;
+      }
+      deferred = null;
       void (async () => {
         // No re-touch pass after the walks: image-cache eviction is by distance from the
         // current page, so the pages beside the reader survive on their own.
@@ -373,9 +408,21 @@ export function createPrefetcher(deps: PrefetcherDeps): Prefetcher {
     }, PREFETCH_IDLE_MS);
   }
 
+  // One visibility subscription for the prefetcher's life; `warm`'s internal `stop` must not
+  // tear it down, only the public `cancel` (unmount) does.
+  const unsubscribeVisible = (deps.onVisible ?? subscribeVisible)(() => {
+    if (deferred !== null && !hidden()) {
+      warm(deferred);
+    }
+  });
+
   return {
     warm,
-    cancel: stop,
+    cancel: () => {
+      stop();
+      deferred = null;
+      unsubscribeVisible();
+    },
     slots: ordered,
     subscribe(listener) {
       const unsubscribe = emitter.subscribe(listener);

@@ -163,6 +163,26 @@ describe("suggestions", () => {
     expect(tagKeys(brevity).slice(0, 2)).toEqual(["big brevity", "small brevity"]);
   });
 
+  test("matches word initials as an abbreviation, below contiguous matches", () => {
+    const female = suggest("female:bb");
+    expect(tagKeys(female).sort()).toEqual(["big brevity", "big brother"]);
+    expect(female.total).toBe(2);
+
+    const all = suggest("bb");
+    expect(tagKeys(all).sort()).toEqual(["big books artist", "big brevity", "big brother"]);
+
+    // One letter is a prefix query, never an initials guess; an unknown pair matches nothing.
+    expect(suggest("female:sb").total).toBe(1);
+    expect(tagKeys(suggest("female:sb"))).toEqual(["small brevity"]);
+    expect(suggest("female:zz").total).toBe(0);
+
+    // Initials are not one contiguous slice, so the row carries no highlight span.
+    const brevity = all.items.find(
+      (item) => item.kind === "tag" && item.entry.key === "big brevity",
+    );
+    expect(brevity?.kind === "tag" ? brevity.match?.start : undefined).toBe(-1);
+  });
+
   test("filters tags by a namespace", () => {
     const result = suggest("female:big");
 

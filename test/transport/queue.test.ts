@@ -248,3 +248,32 @@ describe("RequestQueue body timeout", () => {
     }
   });
 });
+
+describe("RequestQueue throttle pause", () => {
+  test("a throttle notice removes the spare slot until a foreground request succeeds", async () => {
+    // The shared harness runs one slot, where no spare slot ever exists; two make room for one.
+    updateSetting("netConcurrency", 2);
+    stubFetch(() => Promise.resolve(new Response("ok")));
+
+    const queue = new RequestQueue();
+    expect(queue.hasSpareSlot()).toBe(true);
+
+    queue.noteThrottled();
+    expect(queue.hasSpareSlot()).toBe(false);
+
+    // Speculative and queued-class successes are not evidence the throttle lifted.
+    await queue.fetch("https://example.test/warm", { priority: "prefetch" });
+    expect(queue.hasSpareSlot()).toBe(false);
+    await queue.fetch("https://example.test/append", { priority: "append" });
+    expect(queue.hasSpareSlot()).toBe(false);
+
+    // A failed foreground response is not evidence either.
+    stubFetch(() => Promise.resolve(new Response("nope", { status: 500 })));
+    await queue.fetch("https://example.test/page", { priority: "navigation" });
+    expect(queue.hasSpareSlot()).toBe(false);
+
+    stubFetch(() => Promise.resolve(new Response("ok")));
+    await queue.fetch("https://example.test/page", { priority: "navigation" });
+    expect(queue.hasSpareSlot()).toBe(true);
+  });
+});

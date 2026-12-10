@@ -25,7 +25,8 @@ Tag completion in the search bar — namespace-aware, popularity-ranked, and rea
   site's seek/jump; remembered filters and panel state. An app-owned `eh_since`/`eh_until` range
   narrows a listing client-side, so counts are approximate.
 - **Tags**: namespace-aware autocomplete (quoted/exact/signed terms, `f:`/`a:` aliases, popularity
-  ranking, local usage learning) from an embedded core vocabulary; quick tags and filter chips flip
+  ranking, local usage learning, and word-initials abbreviations such as `bb` for `big breasts`)
+  from an embedded core vocabulary; quick tags and filter chips flip
   between include/exclude/optional without retyping. Clicking a gallery tag adds it to the search,
   `Alt+click` excludes it.
 - **Gallery**: parsed title hierarchy, grouped tags with actions and My Tags marks, rating and
@@ -35,13 +36,15 @@ Tag completion in the search bar — namespace-aware, popularity-ranked, and rea
   layout, right-to-left direction, prefetching with a live strip of each nearby page's image state
   (on by default, toggleable in settings), a loading panel while the visible image is still on the
   wire, `nl` retry, original-file fallback on deep zoom, keyboard and click zones, edge chevrons,
-  swipes and an optional timed slideshow.
+  swipes and an optional timed slideshow that skips pages whose images fail. Switching layout
+  keeps the page on screen, and prefetch waits while the tab is hidden.
 - **Account**: My Home overview; favorites folders (search, notes, ordering, bulk move/delete);
   ranked toplists; torrent index (search, status, only-mine, sortable); `/uconfig.php`; My Tags
   editing; and a settings panel with keybinding editor and JSON backup. `/archiver.php`,
   `/gallerytorrents.php` and `/news.php` also render in-app.
-- **Robust**: request priorities and caching, rate-limit purge with a banner, a Save-Data/2G gate
-  over the background vocabulary and prefetch, and a login gate instead of a broken page.
+- **Robust**: request priorities and caching, rate-limit purge with a banner and a prefetch pause
+  until a foreground request succeeds again, a Save-Data/2G gate over the background vocabulary
+  and prefetch, and a login gate instead of a broken page.
 - **Accessible**: keyboard paths, managed dialog focus, forced colors, reduced motion, coarse-pointer
   touch targets. The smoke gate runs axe with the WCAG A/AA rules, so a control that fails name,
   contrast or landmark checks fails CI.
