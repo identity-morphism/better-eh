@@ -105,9 +105,9 @@ async function main(): Promise<void> {
     fail(`built bundle reports @version ${built ?? "<missing>"}, expected ${next}`);
   }
 
-  git(["add", PACKAGE_PATH, DIST_PATH]);
+  git(["add", PACKAGE_PATH]);
   const staged = git(["diff", "--cached", "--name-only"]).split("\n").filter(Boolean);
-  const unexpected = staged.filter((path) => path !== PACKAGE_PATH && path !== DIST_PATH);
+  const unexpected = staged.filter((path) => path !== PACKAGE_PATH);
   if (unexpected.length > 0) {
     git(["reset"]);
     fail(`unexpected staged changes: ${unexpected.join(", ")}`);

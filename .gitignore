@@ -1,10 +1,9 @@
 # dependencies (bun install)
 node_modules
 
-# output (the userscript bundle is committed only by the release script)
+# output (the userscript bundle is a release artifact, never committed)
 out
-dist/*
-!dist/better-eh.user.js
+dist/
 *.tgz
 
 # code coverage

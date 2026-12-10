@@ -36,13 +36,12 @@ jobs:
           git fetch --no-tags origin master
           git merge-base --is-ancestor HEAD origin/master
       - run: bun run build
-      - name: Tag, package.json and committed dist agree
+      - name: Tag, package.json and built bundle agree
         run: |
           tag="$(git describe --tags --exact-match)"
           version="$(bun -p 'require("./package.json").version')"
           test "v$version" = "$tag"
           grep -Eq "^// @version[[:space:]]+$version$" dist/better-eh.user.js
-          git diff --exit-code dist/
       - name: Publish the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
