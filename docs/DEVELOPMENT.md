@@ -82,20 +82,17 @@ bun run verify:release  # after the repository is public and the tag is pushed
 ```
 
 The release script requires a clean tree and `master`, bumps `package.json`, builds the bundle to
-verify its header, commits `package.json` and the bundle, and tags `vX.Y.Z`; `--push` sends commit
+verify its header, commits `package.json`, and tags `vX.Y.Z`; `--push` sends commit
 and exact tag atomically. The tag starts `.github/workflows/release.yml`, which rebuilds from the
 tag, fails unless `package.json` and the bundle header agree, then creates the GitHub Release with
 `dist/better-eh.user.js` attached. `.github/release.yml` only groups generated notes. Rerun a failed
 publication with `gh workflow run release.yml --ref vX.Y.Z`.
 
-`dist/` is committed only by `bun run release`: the tracked copy is the update bridge for installs
-whose saved `@updateURL` is still the old raw-master path. Feature pull requests leave it alone (CI
-rejects a `dist/` diff), while CI builds it for `check:header`, `check:size` and the browser smoke
-gate. The release workflow verifies the committed bytes against the build it publishes, and the
-release asset is the canonical update source: installs and update checks read
-`https://github.com/identity-morphism/better-eh/releases/latest/download/better-eh.user.js`. Once a
-migration release has moved those installs onto the release asset, the tracked copy can be dropped
-and `dist/` ignored.
+`dist/` is never committed: the release workflow builds the bundle from the tag and attaches it to
+the GitHub Release, and that asset is the canonical update source: installs and update checks read
+`https://github.com/identity-morphism/better-eh/releases/latest/download/better-eh.user.js`. CI
+builds the bundle locally for `check:header`, `check:size` and the browser smoke gate, and uploads
+it as a workflow artifact.
 
 `bun run check:pr-version` fails a pull request that moves the version, and managers update only on
 a version change. `bun run check:release-tag` requires the newest merged `vX.Y.Z` tag to equal
