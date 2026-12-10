@@ -1,7 +1,7 @@
 import type { CommentTransports, GalleryActionDeps } from "../data/gallery-actions";
 import { voteTag } from "../data/gallery-actions";
 import type { MyTagChange } from "../data/my-tags";
-import { applyMyTag, lookupUserTag } from "../data/my-tags";
+import { applyMyTag, lookupUserTag, preloadUserTags, removeUserTag } from "../data/my-tags";
 import { clearResume, getResume } from "../data/resume";
 import type { DocumentOptions, HtmlResponse } from "../fetch/loader";
 import { loader } from "../fetch/loader";
@@ -16,6 +16,7 @@ import {
   subscribeSearchDraft,
 } from "../search-draft";
 import { isLoggedIn } from "../session";
+import { getSettings } from "../settings";
 import { SITE_PATHS } from "../site";
 import { toggleTagInSearch } from "../tags/model";
 import type { GalleryApiConfig, GalleryData, GalleryThumb } from "../types";
@@ -487,6 +488,18 @@ export function renderGallery(
       signal: ctx.signal,
     });
     showToast(result === "added" ? "Tag added to My Tags" : "My Tags updated");
+    // The menu just changed the saved state; repaint the chip's mark without a remount.
+    tagRow?.refresh();
+  };
+
+  const removeMyTag = async (tag: string): Promise<void> => {
+    await removeUserTag(tag, {
+      myTagsUrl: new URL(SITE_PATHS.myTags, data.url).href,
+      loadDocument: load,
+      signal: ctx.signal,
+    });
+    showToast("Tag removed from My Tags");
+    tagRow?.refresh();
   };
 
   const tagActions: TagRowActions = {
@@ -503,14 +516,32 @@ export function renderGallery(
     // Rejections stay with the caller: the tag menu reports them inline.
     vote: (tag, vote) => runTagVote(tag, vote),
     addTags: (tags) => runTagVoteBatch(tags),
-    watchTag: (tag) => runMyTag(tag, { watched: true }),
-    hideTag: (tag) => runMyTag(tag, { hidden: true }),
+    watchTag: (tag, watched) => runMyTag(tag, { watched }),
+    hideTag: (tag, hidden) => runMyTag(tag, { hidden }),
     colorTag: (tag, color) => runMyTag(tag, { color }),
+    removeTag: removeMyTag,
+    mark: (tag) => (getSettings().myTagMarks ? lookupUserTag(tag) : undefined),
     config,
     text: () => getSearchDraft().text,
   };
 
   tagRow = createTagRow(data, tagActions, ctx.signal);
+
+  // Marks arrive after the page: read My Tags in the background once per session, then repaint the
+  // chips the cache just answered for. The visible gallery never waits on this request.
+  if (config !== null && data.tags.length > 0 && getSettings().myTagMarks) {
+    void preloadUserTags({
+      myTagsUrl: new URL(SITE_PATHS.myTags, data.url).href,
+      loadDocument: load,
+    }).then(
+      () => {
+        if (!ctx.signal.aborted) {
+          tagRow?.refresh();
+        }
+      },
+      () => undefined,
+    );
+  }
 
   commentsNode = buildComments(data);
 

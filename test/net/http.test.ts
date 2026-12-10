@@ -78,4 +78,22 @@ describe("form posts", () => {
       ),
     ).rejects.toBeInstanceOf(LoginRequiredError);
   });
+
+  test("posts carry session credentials, including to the API subdomain", async () => {
+    reply.body = GALLERY_PAGE;
+    let init: RequestInit | undefined;
+    globalThis.fetch = ((_url: unknown, next?: RequestInit) => {
+      init = next;
+      return Promise.resolve(new Response(reply.body));
+    }) as unknown as typeof fetch;
+
+    await postForm(
+      "https://api.e-hentai.org/api.php",
+      new URLSearchParams({ method: "setusertag" }),
+      OPTIONS,
+    );
+
+    expect(init?.method).toBe("POST");
+    expect(init?.credentials).toBe("include");
+  });
 });

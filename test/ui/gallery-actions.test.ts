@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
 import { cacheUserTags, resetUserTagCache } from "../../src/data/my-tags";
+import { updateSettings } from "../../src/settings";
 import type { GalleryData } from "../../src/types";
 import type { ViewContext } from "../../src/views/context";
 import type { GalleryViewDeps } from "../../src/views/gallery";
@@ -34,6 +35,8 @@ describe("gallery parity actions", () => {
 
   beforeEach(async () => {
     resetUserTagCache();
+    // Marks have their own gallery test; keep this file's load counters to the actions under test.
+    updateSettings({ myTagMarks: false });
     ({ host, data } = await mountGallery({ fixture: "gallery-comments.html" }));
   });
 

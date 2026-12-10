@@ -59,7 +59,7 @@
 }
 
 .my-tags-row-head {
-  @apply flex flex-wrap items-baseline gap-2;
+  @apply flex flex-wrap items-center gap-2;
 }
 
 .my-tags-row-name {
@@ -74,6 +74,16 @@
 /* Both the add form and every row use this control block. */
 .my-tags-fields {
   @apply flex flex-wrap items-end gap-3 text-control text-fg;
+}
+
+/* A checkbox row shares the fields' 32px control height, so its label centres on the inputs it
+   sits beside; the box itself grows to 16px, never to the full control height. */
+.my-tags-fields .check {
+  @apply min-h-8;
+}
+
+.my-tags-fields .check input[type="checkbox"] {
+  @apply size-4;
 }
 
 .my-tags-weight-field {
@@ -91,6 +101,43 @@
 
 .my-tags-row-actions {
   @apply flex justify-end;
+}
+
+.my-tags-select {
+  @apply size-4 shrink-0 self-center;
+}
+
+.my-tags-bulk {
+  @apply flex flex-wrap items-center gap-2 text-control text-muted;
+}
+
+.my-tags-bulk-count {
+  @apply tabular-nums;
+}
+
+.my-tags-bulk-target {
+  @apply w-[180px] max-w-full;
+}
+
+.my-tags-bulk-error {
+  @apply basis-full;
+}
+
+.my-tags-tagset-color-row {
+  @apply flex items-center gap-2;
+}
+
+.my-tags-tagset-color {
+  @apply h-8 w-12 cursor-pointer rounded-control bg-canvas p-0.5;
+  border: 1px solid var(--color-field-line);
+}
+
+.my-tags-rename {
+  @apply flex flex-wrap items-center gap-1.5;
+}
+
+.my-tags-rename-input {
+  @apply w-[220px] max-w-full;
 }
 
 .my-tags-error,
