@@ -44,13 +44,34 @@ export function parseViewer(doc: Document | HTMLElement, viewerUrl: string): Pag
   const hrefMatching = (n: number): string | null =>
     anchorHrefs.find((href) => href?.match(new RegExp(`-(${n})(\\?|$)`))) ?? null;
 
+  // The native counter lives in the info bar; scan that first, then the whole document for the
+  // layouts that move it. On a real viewer page the first scope is a few nodes, not the sidebar.
+  const counterText = findCounter(doc.querySelector("#i2")) ?? findCounter(doc) ?? `${pageNum} / ?`;
+  const totalPages = Number.parseInt(/\/\s*(\d+)\s*$/.exec(counterText)?.[1] ?? "", 10);
+
   const nextHref = (() => {
+    // A known last page has no next page, whatever its image link does.
+    if (Number.isFinite(totalPages) && totalPages > 0 && pageNum >= totalPages) {
+      return null;
+    }
     const byNum = hrefMatching(pageNum + 1);
     if (byNum) {
       return byNum;
     }
+    // The `#i3` anchor wraps the page image: mid-gallery it points at the next page, but on the
+    // last page it points back at the gallery. Only a same-gallery viewer link for the next
+    // page counts as "next"; anything else would navigate out of the reader.
     const i3Href = anchorHref(doc.querySelector("#i3 a"), viewerUrl);
-    return i3Href && i3Href !== viewerUrl ? i3Href : null;
+    if (i3Href === null) {
+      return null;
+    }
+    let pathname: string;
+    try {
+      pathname = new URL(i3Href).pathname;
+    } catch {
+      return null;
+    }
+    return new RegExp(`/s/[^/]+/\\d+-${pageNum + 1}/?$`).test(pathname) ? i3Href : null;
   })();
 
   const prevHref =
@@ -60,10 +81,6 @@ export function parseViewer(doc: Document | HTMLElement, viewerUrl: string): Pag
         (pageHash && galleryId
           ? `${new URL(viewerUrl).origin}/s/${pageHash}/${galleryId}-${pageNum - 1}`
           : null));
-
-  // The native counter lives in the info bar; scan that first, then the whole document for the
-  // layouts that move it. On a real viewer page the first scope is a few nodes, not the sidebar.
-  const counterText = findCounter(doc.querySelector("#i2")) ?? findCounter(doc) ?? `${pageNum} / ?`;
 
   const fileInfo = (() => {
     for (const el of doc.querySelector("#i2")?.querySelectorAll("div, span") ?? []) {
@@ -77,7 +94,6 @@ export function parseViewer(doc: Document | HTMLElement, viewerUrl: string): Pag
 
   const galleryHref = anchorHref(doc.querySelector('a[href*="/g/"]'), viewerUrl) ?? "#";
 
-  const totalPages = Number.parseInt(/\/\s*(\d+)\s*$/.exec(counterText)?.[1] ?? "", 10);
   const lastByImage = [...doc.querySelectorAll<HTMLAnchorElement>("a")].find((anchor) =>
     anchor.querySelector("img")?.getAttribute("src")?.includes("/l.png"),
   );

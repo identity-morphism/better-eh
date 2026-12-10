@@ -55,8 +55,8 @@ Tag completion in the search bar — namespace-aware, popularity-ranked, and rea
 | `↓` / `S`             | Scroll down / pan down when zoomed |
 | `↑` / `W`             | Scroll up / pan up when zoomed     |
 | `F`                   | Toggle fit-height / natural-width  |
-| `Space`               | Scroll a screen, then next page    |
-| `Shift` + `Space`     | Scroll back, then previous page    |
+| `Space`               | Scroll a screen                    |
+| `Shift` + `Space`     | Scroll back a screen               |
 | `R`                   | Reload the current image           |
 | `Home` / `End`        | Jump to the first / last page      |
 | `Q` / `Esc`           | Return to the gallery              |

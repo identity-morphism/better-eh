@@ -932,23 +932,11 @@ export function mountViewer(host: HTMLElement, pageData: PageData, ctx: ViewCont
         event.preventDefault();
         goEnd("last");
       } else if (event.key === " ") {
-        // Native Space/Shift+Space: scroll most of a screen, then step at the edge.
+        // Native Space/Shift+Space: scroll most of a screen. The document edge clamps;
+        // Space never turns the page.
         event.preventDefault();
         const step = Math.round(window.innerHeight * 0.75);
-        if (event.shiftKey) {
-          if (window.scrollY <= 0) {
-            go("prev");
-          } else {
-            window.scrollBy(0, -step);
-          }
-        } else if (
-          window.innerHeight + window.scrollY >=
-          document.documentElement.scrollHeight - 2
-        ) {
-          go("next");
-        } else {
-          window.scrollBy(0, step);
-        }
+        window.scrollBy(0, event.shiftKey ? -step : step);
       } else if (isKey(event, "reload")) {
         reloadImage();
       } else if (isKey(event, "up")) {
