@@ -339,6 +339,7 @@ export function createContinuousAdapter(deps: ReaderAdapterDeps): ModeAdapter {
       rootMargin: "150% 0px",
       signal: options.signal,
       onChange: hud,
+      registerAdvance: options.registerPageAdvance,
       append: (items) => {
         for (const item of items) {
           appendPage(item);

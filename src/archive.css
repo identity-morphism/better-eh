@@ -13,6 +13,7 @@
 .archive-option {
   @apply flex flex-col gap-3 p-4 panel-surface;
   border: 1px solid var(--color-line-strong);
+  box-shadow: var(--shadow-card);
 }
 
 .archive-option-title {

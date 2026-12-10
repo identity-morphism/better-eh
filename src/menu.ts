@@ -3,7 +3,6 @@ import { getSettings, updateSetting } from "./settings";
 import type { BooleanKey } from "./settings-schema";
 import { clearTagCountsCache, loadTagCounts } from "./tags/counts";
 import { clearTagIndexCache, loadTagIndex } from "./tags/db";
-import { errorText } from "./ui/error-text";
 import { showToast } from "./ui/toast";
 
 interface ToggleCommand {
@@ -61,7 +60,7 @@ async function refreshTagData(): Promise<void> {
     await loadTagIndex(true);
     showToast("Tag data refreshed");
   } catch (error) {
-    showToast(errorText(error, "Could not refresh tag data."));
+    showToast(error instanceof Error ? error.message : "Could not refresh tag data.");
   }
 }
 

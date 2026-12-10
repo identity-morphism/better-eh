@@ -14,6 +14,12 @@
   min-height: 48px;
 }
 
+/* Keyboard focus shows the shared outline alone; the accent border stays the mouse cue, so
+   the autofocused note does not wear both at once. */
+.fav-menu .fav-note:focus-visible {
+  border-color: var(--color-field-line);
+}
+
 .fav-grid {
   @apply grid grid-cols-2 gap-1;
 }

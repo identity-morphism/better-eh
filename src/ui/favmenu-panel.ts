@@ -11,7 +11,6 @@ import { ParseMismatchError } from "../parse/errors";
 import { isLoggedIn } from "../session";
 import { galleryPopupUrl, SITE_PATHS, siteUrl } from "../site";
 import { buttonEl, el } from "./dom";
-import { errorText } from "./error-text";
 import type { FavoriteSnapshot, FavoriteState } from "./favorite-state";
 import { announceInto } from "./live-region";
 import { LOGIN_HREF } from "./login-gate";
@@ -270,7 +269,7 @@ export function openFavoriteMenu(options: FavoriteMenuOptions): void {
       // The panel's folder buttons are gone by now, so focus would fall back to <body>.
       anchor.focus();
     } catch (error) {
-      const message = errorText(error, "Favorite update failed.");
+      const message = error instanceof Error ? error.message : "Favorite update failed.";
       const retry = nativeLink("Retry in native dialog");
       content.replaceChildren(retry);
       status.announce(message);
@@ -310,7 +309,9 @@ export function openFavoriteMenu(options: FavoriteMenuOptions): void {
       const message =
         error instanceof ParseMismatchError
           ? "Could not load favorite folders."
-          : errorText(error, "Could not load favorite folders.");
+          : error instanceof Error
+            ? error.message
+            : "Could not load favorite folders.";
       const retry = nativeLink("Open native dialog");
       content.replaceChildren(retry);
       status.announce(message);

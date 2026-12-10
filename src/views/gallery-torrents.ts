@@ -1,12 +1,10 @@
 import type { TorrentInfo } from "../data/gallery-torrents";
 import { loadTorrentInfo } from "../data/gallery-torrents";
 import type { GalleryTorrent, GalleryTorrentsPage } from "../parse/gallery-torrents";
-import { buttonEl, el } from "../ui/dom";
-import { factRow } from "../ui/fact-row";
+import { buttonEl, countText, el, factRow } from "../ui/dom";
 import { galleryBackLink, pageScaffold } from "../ui/page-scaffold";
 import { createPendingAction } from "../ui/pending-action";
 import { nativeEmptyPanel } from "../ui/state-panel";
-import { countText } from "../ui/text";
 import type { ViewContext } from "./context";
 
 /** Loader the Details button uses; tests inject a fake, production posts through the site form. */

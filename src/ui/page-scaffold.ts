@@ -1,7 +1,22 @@
 import type { Child } from "./dom";
 import { el } from "./dom";
-import { listHeader } from "./list-header";
 import { siteNav } from "./site-nav";
+
+interface ListHeaderOptions {
+  title: string;
+  /** One summary line or several badges. */
+  summary: readonly Child[];
+}
+
+/** The shared heading row above every listing view. */
+export function listHeader({ title, summary }: ListHeaderOptions): HTMLElement {
+  return el(
+    "div",
+    { class: "list-header" },
+    el("div", { class: "list-heading" }, el("h1", { text: title })),
+    el("div", { class: "list-summary" }, ...summary),
+  );
+}
 
 interface PageScaffoldOptions {
   title: string;

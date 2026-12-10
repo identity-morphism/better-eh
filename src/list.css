@@ -22,9 +22,11 @@
 .card {
   @apply flex flex-col overflow-hidden rounded-card bg-panel;
   border: 1px solid var(--color-line);
+  box-shadow: var(--shadow-card);
   transition:
-    border-color 0.15s,
-    transform 0.15s;
+    border-color var(--motion-fast) var(--ease-out),
+    box-shadow var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
   /* Offscreen cards skip layout and paint; the estimate is a 250px column's cover
      (250 x 353) plus the body, and `auto` remembers each card's real box once measured. */
   content-visibility: auto;
@@ -33,7 +35,13 @@
 
 .card:hover {
   @apply border-line-strong;
+  box-shadow: var(--shadow-card-hover);
   transform: translateY(-2px);
+}
+
+/* The cover breathes a step under the pointer; the wrap clips it, so the card never grows. */
+.card:hover .card-cover img {
+  transform: scale(1.03);
 }
 
 /* A favorited card wears its folder's colour as an outline, so favorites read at a glance in a
@@ -62,6 +70,10 @@
   @apply block h-auto w-full;
 }
 
+.card-cover img {
+  transition: transform 0.35s var(--ease-out);
+}
+
 /* A long-strip thumbnail keeps its card at a sane height and shows its top edge; the alternative
    is one enormous card stretching a whole masonry column and leaving its neighbours blank. */
 .card-cover.is-tall-cover {
@@ -78,7 +90,13 @@
 /* A card without a usable thumbnail still owns its cover box, so the favourite/select controls
    cannot land on the title. */
 .card-cover.is-missing {
-  @apply grid aspect-[250/353] place-items-center bg-surface text-meta text-muted;
+  @apply grid aspect-[250/353] place-items-center text-meta text-muted;
+  background: radial-gradient(
+    circle at 50% 38%,
+    var(--color-panel-hover),
+    var(--color-surface) 75%
+  );
+  box-shadow: inset 0 0 0 1px var(--thumb-ring);
 }
 
 .card-cover-wrap .fav-btn {
@@ -87,7 +105,9 @@
   right: 8px;
   max-width: calc(100% - 16px);
   padding: 6px;
-  background: var(--scrim-control);
+  /* Lighter than the reader scrim: a translucent chip over the cover, not a black box. */
+  background: rgb(0 0 0 / 0.45);
+  backdrop-filter: blur(4px);
 }
 
 .card-cover-wrap .fav-label {
@@ -128,8 +148,8 @@
 
 .card-body {
   @apply flex flex-col;
-  gap: 4px;
-  padding: 10px 12px 12px;
+  gap: 6px;
+  padding: 12px 14px 14px;
 }
 
 .card-title {
@@ -190,7 +210,7 @@
 }
 
 .thumb {
-  @apply relative block overflow-hidden bg-canvas bg-no-repeat;
+  @apply relative block overflow-hidden rounded-row bg-canvas bg-no-repeat;
   background-position-y: 0;
   box-shadow: inset 0 0 0 1px var(--thumb-ring);
 }

@@ -48,6 +48,7 @@ export function viewContext(overrides: Partial<ViewContext> = {}): ViewContext {
     reload: () => undefined,
     invalidate: () => undefined,
     setLeaveGuard: () => undefined,
+    registerPageAdvance: () => () => undefined,
     ...overrides,
   };
 }

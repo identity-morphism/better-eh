@@ -2,11 +2,10 @@ import type { TorrentPage, TorrentRow, TorrentStatus } from "../parse/torrents";
 import { patchUrl } from "../parse/url";
 import { memberId } from "../session";
 import { SITE_PATHS } from "../site";
-import { buttonEl, el, searchInput } from "../ui/dom";
+import { buttonEl, countText, el, searchInput } from "../ui/dom";
 import { pageScaffold } from "../ui/page-scaffold";
 import { numberedPager } from "../ui/pager";
 import { nativePageAction, statePanel } from "../ui/state-panel";
-import { countText } from "../ui/text";
 import type { ViewContext } from "./context";
 
 const STATUS_OPTIONS: readonly { status: TorrentStatus; label: string }[] = [

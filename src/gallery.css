@@ -2,8 +2,9 @@
 /* ---------------------------------------------------------------- gallery */
 
 .gallery-header {
-  @apply mt-2 grid grid-cols-[250px_minmax(0,1fr)_auto] items-center gap-7 rounded-card bg-gradient-to-b from-panel to-surface p-5;
+  @apply mt-2 grid grid-cols-[250px_minmax(0,1fr)_auto] items-center gap-7 rounded-card bg-panel p-5;
   border: 1px solid var(--color-line);
+  box-shadow: var(--shadow-card);
 }
 
 /* Let a long translated title wrap instead of widening the header's middle column. */
@@ -22,6 +23,7 @@
 .gallery-cover {
   @apply w-[250px] overflow-hidden rounded-control bg-surface;
   border: 1px solid var(--color-line-strong);
+  box-shadow: var(--shadow-card-hover);
 }
 
 /* A long-strip cover is capped and top-cropped, mirroring the card treatment in list.css. */
@@ -38,6 +40,11 @@
 /* Same missing-cover ratio as the card placeholder (list.css), so the box cannot jump. */
 .gallery-cover.is-missing {
   @apply grid aspect-[250/353] place-items-center text-meta text-muted;
+  background: radial-gradient(
+    circle at 50% 38%,
+    var(--color-panel-hover),
+    var(--color-surface) 75%
+  );
 }
 
 /* The title fragment is phrasing content (the viewer puts it inside its <h1>), so its blocks are
@@ -267,9 +274,9 @@
   max-width: 100%;
   overflow-wrap: anywhere;
   transition:
-    color 0.15s,
-    background-color 0.15s,
-    border-color 0.15s;
+    color var(--motion-fast),
+    background-color var(--motion-fast),
+    border-color var(--motion-fast);
 }
 
 .tag-chip-wrap {

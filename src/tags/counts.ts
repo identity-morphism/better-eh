@@ -13,7 +13,7 @@ import { STORAGE_KEYS } from "../storage-keys";
 import { createStore, gmStorage } from "../store";
 import { ASSET_RETRY_MS, ASSET_TTL_MS, assetUrls, fetchAsset } from "./mirror";
 import type { CachedSnapshot } from "./snapshot";
-import { createAssetSnapshot } from "./snapshot";
+import { createSnapshot } from "./snapshot";
 import type { TagCounts } from "./text-codec";
 import { decodeTagCountsText } from "./text-codec";
 
@@ -80,7 +80,7 @@ async function fetchCounts(): Promise<CachedCounts> {
   };
 }
 
-const countsAsset = createAssetSnapshot<StoredCounts, CachedCounts>({
+const countsSnapshot = createSnapshot<StoredCounts, CachedCounts>({
   label: "tag counts",
   ttlMs: ASSET_TTL_MS,
   retryMs: ASSET_RETRY_MS,
@@ -91,7 +91,6 @@ const countsAsset = createAssetSnapshot<StoredCounts, CachedCounts>({
   updatedOf: (cached) => cached.updated,
   onError: "cached",
 });
-const countsSnapshot = countsAsset.snapshot;
 
 /** The best synchronous snapshot: only data downloaded and cached earlier. */
 export function getTagCounts(): TagCounts | null {
@@ -105,7 +104,7 @@ export function resetTagCounts(): void {
 
 /** Drop the downloaded popularity snapshot from memory and userscript storage. */
 export function clearTagCountsCache(): void {
-  countsAsset.clearCache();
+  countsSnapshot.clear();
 }
 
 /** Subscribe to a refreshed snapshot. Returns an unsubscribe function. */

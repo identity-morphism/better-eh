@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
-import { openPopup } from "../../src/ui/popup-window";
+import { openPopup } from "../../src/ui/dom";
 import { installDom } from "./dom";
 
 beforeEach(() => {

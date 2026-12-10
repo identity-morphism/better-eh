@@ -12,7 +12,6 @@ import { normalizeColor } from "../parse/my-tags";
 import { getSettings } from "../settings";
 import type { DocumentOptions, HtmlResponse } from "../transport/loader";
 import { buttonEl, el, textInput } from "../ui/dom";
-import { errorText } from "../ui/error-text";
 import { createPendingAction } from "../ui/pending-action";
 import { attachTagCombobox } from "../ui/tag-combobox";
 import { showToast } from "../ui/toast";
@@ -236,7 +235,7 @@ export function buildBulkBar(deps: BulkBarDeps): BulkBar {
       showToast(target === "0" ? "Tags removed from My Tags" : "Tags moved");
       deps.onDone();
     } catch (cause) {
-      bulkError.textContent = errorText(cause, "Could not update tags.");
+      bulkError.textContent = cause instanceof Error ? cause.message : "Could not update tags.";
       bulkError.hidden = false;
     } finally {
       busy = false;

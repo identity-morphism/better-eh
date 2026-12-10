@@ -10,7 +10,6 @@ import { documentTitle, siteLabel } from "./site";
 import { blockSiteAds } from "./site-ads";
 import { onStorageFailure } from "./store";
 import { loadTagIndex } from "./tags/db";
-import type { NavigatorLike } from "./transport/connection";
 import { shouldSaveData } from "./transport/connection";
 import {
   HttpError,
@@ -22,7 +21,6 @@ import {
 import { showBanner } from "./ui/banner";
 import { el } from "./ui/dom";
 import { loginGate } from "./ui/login-gate";
-import { advancePage } from "./ui/page-advance";
 import { restoreScrollWhenReady } from "./ui/scroll-restore";
 import { siteNav } from "./ui/site-nav";
 import { nativePageAction, statePanel } from "./ui/state-panel";
@@ -30,41 +28,6 @@ import { injectStyles, isAppStyle } from "./ui/styles";
 import { showToast } from "./ui/toast";
 import { createViewLifecycle } from "./view-lifecycle";
 import type { ViewContext } from "./views/context";
-
-/** The browser's own address surface, as the shell uses it. */
-export interface ShellLocation {
-  readonly href: string;
-  /** Leave the app for a different document. */
-  assign(url: string): void;
-  /** Replace the current document without adding an entry. */
-  replace(url: string): void;
-  reload(): void;
-}
-
-/** The history surface the shell reads and writes. */
-export interface ShellHistory {
-  readonly state: unknown;
-  pushState(data: unknown, title: string, url: string): void;
-  replaceState(data: unknown, title: string, url: string): void;
-}
-
-/**
- * Everything the shell reaches outside its own DOM. Production supplies the browser globals; tests
- * supply fakes, so two scenarios (or two shells) can live in one process.
- */
-export interface ShellEnvironment {
-  /** The current address; read it again after every history or location change. */
-  url(): string;
-  location: ShellLocation;
-  history: ShellHistory;
-  document: Document;
-  navigator: Pick<Navigator, "onLine"> & NavigatorLike;
-  window: Window;
-  /** Defer one call without depending on the global timer. */
-  setTimeout(handler: () => void, timeoutMs?: number): number;
-  /** Resolve and render an owned route. */
-  views: { routeView: (route: Route) => RouteView<unknown> };
-}
 
 export interface AppShell {
   /** Take over the current document when it is an owned route. */
@@ -95,16 +58,15 @@ export function isFragmentOnlyChange(current: string, next: string): boolean {
 }
 
 /**
- * Build the app shell around one environment.
+ * Build the app shell around the route table.
  *
- * Boot, navigation, popstate and error rendering share this closure's navigation state, so a test
- * (or a second document) can construct another shell instead of replacing process globals before
- * one import.
+ * Boot, navigation, popstate and error rendering share this closure's navigation state. The shell
+ * reads the browser globals directly, like every view; only the route table is injected, so tests
+ * can serve fixture pages instead of fetching.
  */
-export function createAppShell(env: ShellEnvironment): AppShell {
-  const doc = env.document;
-  const viewWindow = env.window;
-  const { routeView } = env.views;
+export function createAppShell(routeView: (route: Route) => RouteView<unknown>): AppShell {
+  const doc = document;
+  const viewWindow = window;
 
   let viewHost: HTMLElement | null = null;
   let navController: AbortController | null = null;
@@ -115,8 +77,20 @@ export function createAppShell(env: ShellEnvironment): AppShell {
   let stopSiteAds: (() => void) | null = null;
   let booted = false;
 
+  /** The mounted endless-scroll region's one-page fetch, registered through the view context. */
+  let pageAdvance: (() => Promise<boolean>) | null = null;
+
+  const registerPageAdvance = (next: () => Promise<boolean>): (() => void) => {
+    pageAdvance = next;
+    return () => {
+      if (pageAdvance === next) {
+        pageAdvance = null;
+      }
+    };
+  };
+
   function historyState(): ShellHistoryState {
-    const state = env.history.state;
+    const state: unknown = history.state;
     if (typeof state !== "object" || state === null) {
       return {};
     }
@@ -159,7 +133,7 @@ export function createAppShell(env: ShellEnvironment): AppShell {
     };
 
     stopRestore = restoreScrollWhenReady(y, {
-      advance: advancePage,
+      advance: () => pageAdvance?.() ?? Promise.resolve(false),
       scrollTo: (target) => viewWindow.scrollTo(0, target),
       scrollY: () => viewWindow.scrollY,
       scrollHeight: () => doc.documentElement.scrollHeight,
@@ -203,7 +177,7 @@ export function createAppShell(env: ShellEnvironment): AppShell {
       // document-start.
       // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
       if (!root) {
-        env.setTimeout(apply, 0);
+        setTimeout(apply, 0);
         return;
       }
       root.style.setProperty("visibility", "hidden", "important");
@@ -366,7 +340,7 @@ export function createAppShell(env: ShellEnvironment): AppShell {
     fail("startup failed", error);
     if (error instanceof ParseMismatchError) {
       revealDocument();
-      env.location.replace(nativeUrl(env.location.href));
+      location.replace(nativeUrl(location.href));
       return;
     }
     if (error instanceof LoginRequiredError) {
@@ -392,9 +366,9 @@ export function createAppShell(env: ShellEnvironment): AppShell {
       fromGallery: historyState().fromGallery === true,
       navigate,
       replaceHash: (hash) => {
-        const url = new URL(env.url());
+        const url = new URL(location.href);
         url.hash = hash;
-        env.history.replaceState({ ...historyState(), eh: true }, "", url.href);
+        history.replaceState({ ...historyState(), eh: true }, "", url.href);
       },
       reload: () => {
         void transition(route, viewWindow.scrollY, { fresh: true });
@@ -405,6 +379,7 @@ export function createAppShell(env: ShellEnvironment): AppShell {
       setLeaveGuard: (guard) => {
         lifecycle.setLeaveGuard(guard);
       },
+      registerPageAdvance,
     };
   }
 
@@ -452,7 +427,7 @@ export function createAppShell(env: ShellEnvironment): AppShell {
       message = "The site does not serve this page. It may have moved, or the link may be wrong.";
     } else if (error instanceof HttpError) {
       message = `The site answered with an error (HTTP ${error.status}).`;
-    } else if (!env.navigator.onLine) {
+    } else if (!navigator.onLine) {
       title = "You appear to be offline";
       message = "Check your connection, then retry.";
     } else {
@@ -495,7 +470,7 @@ export function createAppShell(env: ShellEnvironment): AppShell {
                 label: "Retry",
                 primary: true,
                 onClick: () => {
-                  void transition(parseRoute(env.location.href, env.url()), null);
+                  void transition(parseRoute(location.href, location.href), null);
                 },
               },
               nativePageAction(native),
@@ -507,10 +482,10 @@ export function createAppShell(env: ShellEnvironment): AppShell {
   }
 
   function saveScroll(): void {
-    env.history.replaceState(
+    history.replaceState(
       { ...historyState(), eh: true, scrollY: viewWindow.scrollY },
       "",
-      env.url(),
+      location.href,
     );
   }
 
@@ -539,7 +514,7 @@ export function createAppShell(env: ShellEnvironment): AppShell {
         // The owned view cannot trust this document. Replace the entry with the site's own page so
         // the back button cannot land on the owned URL and fall back again.
         fail("parse mismatch, opening the native page", error);
-        env.location.replace(nativeUrl(route.url));
+        location.replace(nativeUrl(route.url));
         return;
       }
       fail("navigation failed", error);
@@ -552,13 +527,13 @@ export function createAppShell(env: ShellEnvironment): AppShell {
   }
 
   function navigate(url: string, options: { replace?: boolean } = {}): void {
-    const route = parseRoute(url, env.url());
+    const route = parseRoute(url, location.href);
     if (!lifecycle.guard()) {
       return;
     }
 
     if (route.kind === "native") {
-      env.location.assign(url);
+      location.assign(url);
       return;
     }
 
@@ -571,9 +546,9 @@ export function createAppShell(env: ShellEnvironment): AppShell {
     saveScroll();
     const state = { eh: true, scrollY: 0, ...prepared.state };
     if (replace) {
-      env.history.replaceState(state, "", prepared.route.url);
+      history.replaceState(state, "", prepared.route.url);
     } else {
-      env.history.pushState(state, "", prepared.route.url);
+      history.pushState(state, "", prepared.route.url);
     }
 
     void transition(prepared.route, null);
@@ -581,27 +556,27 @@ export function createAppShell(env: ShellEnvironment): AppShell {
 
   function onPopState(event: PopStateEvent): void {
     const currentUrl = lifecycle.currentRoute()?.url ?? "";
-    const route = parseRoute(env.location.href, env.url());
+    const route = parseRoute(location.href, location.href);
     if (route.kind === "native") {
       // Back or forward onto an entry the app does not own would unload the document, so the
       // view's leave guard runs before the browser is allowed to reload it.
       if (!lifecycle.guard()) {
-        env.history.pushState(event.state, "", currentUrl);
+        history.pushState(event.state, "", currentUrl);
         return;
       }
-      env.location.reload();
+      location.reload();
       return;
     }
 
     // A `#section` jump fires popstate without changing the document. Re-rendering would refetch,
     // replace the section node and scroll back to the top.
-    if (isFragmentOnlyChange(currentUrl, env.location.href)) {
+    if (isFragmentOnlyChange(currentUrl, location.href)) {
       return;
     }
 
     // A view with unsaved state keeps the entry it already renders.
     if (!lifecycle.guard()) {
-      env.history.pushState(event.state, "", currentUrl);
+      history.pushState(event.state, "", currentUrl);
       return;
     }
 
@@ -610,8 +585,8 @@ export function createAppShell(env: ShellEnvironment): AppShell {
       replace: false,
       previousState: historyState(),
     });
-    if (prepared.route.url !== env.location.href) {
-      env.history.replaceState(event.state, "", prepared.route.url);
+    if (prepared.route.url !== location.href) {
+      history.replaceState(event.state, "", prepared.route.url);
     }
     void transition(prepared.route, historyState().scrollY ?? 0);
   }
@@ -625,7 +600,7 @@ export function createAppShell(env: ShellEnvironment): AppShell {
       idle.call(viewWindow, callback);
       return;
     }
-    env.setTimeout(callback, 0);
+    setTimeout(callback, 0);
   }
 
   function startOwned(initialRoute: Route): void {
@@ -642,7 +617,7 @@ export function createAppShell(env: ShellEnvironment): AppShell {
     // A host that does not serve this path hands us its own 404 page instead of an HTTP error.
     if (isNotFoundPage(doc)) {
       ensureShell();
-      errorView(new HttpError(404, env.location.href), initialRoute);
+      errorView(new HttpError(404, location.href), initialRoute);
       revealDocument();
       return;
     }
@@ -659,7 +634,7 @@ export function createAppShell(env: ShellEnvironment): AppShell {
       storageWarned = true;
       showToast("Browser storage rejected a save; changes may be lost.");
     });
-    env.history.replaceState({ eh: true, scrollY: 0 }, "", env.location.href);
+    history.replaceState({ eh: true, scrollY: 0 }, "", location.href);
     try {
       present(initialRoute, view, initial, 0, false);
     } catch (error) {
@@ -671,7 +646,7 @@ export function createAppShell(env: ShellEnvironment): AppShell {
     // The download is large, so it waits until the boot render has the browser's idle time, and a
     // metered connection keeps the embedded core instead.
     const settings = getSettings();
-    if (settings.tagSuggestions && !shouldSaveData(settings.dataSaver, env.navigator)) {
+    if (settings.tagSuggestions && !shouldSaveData(settings.dataSaver)) {
       whenIdle(() => {
         void loadTagIndex().catch((error: unknown) => log("tag index prefetch failed", error));
       });
@@ -684,7 +659,7 @@ export function createAppShell(env: ShellEnvironment): AppShell {
       if (booted) {
         return;
       }
-      const route = parseRoute(env.url(), env.url());
+      const route = parseRoute(location.href, location.href);
       if (route.kind === "native") {
         return;
       }
@@ -703,7 +678,7 @@ export function createAppShell(env: ShellEnvironment): AppShell {
         previousState: {},
       });
       if (prepared.bootUrl !== null) {
-        env.location.replace(prepared.bootUrl);
+        location.replace(prepared.bootUrl);
         return;
       }
 

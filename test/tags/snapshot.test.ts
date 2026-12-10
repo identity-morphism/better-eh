@@ -1,46 +1,105 @@
 import { describe, expect, test } from "bun:test";
 
+import { createStore } from "../../src/store";
+import type { Snapshot } from "../../src/tags/snapshot";
 import { createSnapshot } from "../../src/tags/snapshot";
+import { testStorage } from "../setup";
+
+interface StoredNumber {
+  readonly value: number | null;
+  readonly updated: number;
+}
+
+interface HarnessOptions {
+  ttlMs: number;
+  retryMs: number;
+  onError: "throw" | "cached";
+  download: () => Promise<number>;
+  seed?: StoredNumber | null;
+  onEncode?: (value: number) => void;
+  reads?: { count: number };
+}
+
+interface Harness {
+  snapshot: Snapshot<number>;
+  /** Write a stored record after creation, as another tab or a seeding test would. */
+  seedStored: (stored: StoredNumber) => void;
+}
+
+function numberSnapshot(options: HarnessOptions): Harness {
+  const store = createStore<StoredNumber>(
+    {
+      key: "test-snapshot",
+      version: 1,
+      empty: () => ({ value: null, updated: 0 }),
+      decode: (raw) =>
+        typeof raw === "object" && raw !== null && "value" in raw && "updated" in raw
+          ? (raw as StoredNumber)
+          : { value: null, updated: 0 },
+    },
+    testStorage(),
+  );
+  if (options.seed) {
+    store.write(options.seed);
+  }
+  const snapshot = createSnapshot<StoredNumber, number>({
+    label: "test",
+    ttlMs: options.ttlMs,
+    retryMs: options.retryMs,
+    onError: options.onError,
+    store,
+    decodeStored: (stored) => {
+      if (options.reads) {
+        options.reads.count++;
+      }
+      return stored.value === null ? null : { value: stored.value, updated: stored.updated };
+    },
+    encodeStored: (value, updated) => {
+      options.onEncode?.(value);
+      return { value, updated };
+    },
+    download: options.download,
+    updatedOf: () => Date.now(),
+  });
+  return {
+    snapshot,
+    seedStored: (stored) => {
+      store.write(stored);
+    },
+  };
+}
 
 describe("cached snapshots", () => {
   test("serves storage synchronously and re-reads until something is cached", () => {
-    let stored: number | null = null;
-    let reads = 0;
-    const snapshot = createSnapshot<number>({
-      label: "test",
+    const reads = { count: 0 };
+    const { snapshot, seedStored } = numberSnapshot({
       ttlMs: 60_000,
       retryMs: 60_000,
-      load: () => Promise.reject(new Error("unexpected download")),
-      readCache: () => {
-        reads++;
-        return stored === null ? null : { value: stored, updated: 1_000 };
-      },
-      writeCache: () => undefined,
       onError: "throw",
+      download: () => Promise.reject(new Error("unexpected download")),
+      reads,
     });
 
     // No cache yet: every read consults storage rather than memoizing the miss.
     expect(snapshot.get()).toBeNull();
-    stored = 7;
+    seedStored({ value: 7, updated: 1_000 });
     expect(snapshot.get()).toBe(7);
     expect(snapshot.get()).toBe(7);
     expect(snapshot.updated()).toBe(1_000);
-    expect(reads).toBe(2);
+    expect(reads.count).toBe(2);
   });
 
   test("serves a fresh cache without downloading", async () => {
     let downloads = 0;
-    const snapshot = createSnapshot<number>({
-      label: "test",
+    const { snapshot } = numberSnapshot({
       ttlMs: 60_000,
       retryMs: 60_000,
-      load: () => {
+      onError: "throw",
+      download: () => {
         downloads++;
         return Promise.resolve(2);
       },
-      readCache: () => ({ value: 1, updated: Date.now() }),
-      writeCache: () => undefined,
-      onError: "throw",
+      seed: { value: 1, updated: Date.now() },
     });
 
     await expect(snapshot.load()).resolves.toBe(1);
@@ -51,16 +110,15 @@ describe("cached snapshots", () => {
     const gate = Promise.withResolvers<number>();
     const stored = Promise.withResolvers<void>();
     const seen: number[] = [];
-    const snapshot = createSnapshot<number>({
-      label: "test",
+    const { snapshot } = numberSnapshot({
       ttlMs: 1_000,
       retryMs: 1_000,
-      load: () => gate.promise,
-      readCache: () => ({ value: 1, updated: 0 }),
-      writeCache: () => {
+      onError: "throw",
+      download: () => gate.promise,
+      seed: { value: 1, updated: 0 },
+      onEncode: () => {
         stored.resolve();
       },
-      onError: "throw",
     });
     snapshot.onChange((value) => {
       seen.push(value);
@@ -80,20 +138,18 @@ describe("cached snapshots", () => {
     const gate = Promise.withResolvers<number>();
     const stored = Promise.withResolvers<void>();
     let downloads = 0;
-    const snapshot = createSnapshot<number>({
-      label: "test",
-      // Always stale, so only the retry window can suppress the second attempt.
+    const { snapshot } = numberSnapshot({
       ttlMs: -1,
       retryMs: 60_000,
-      load: () => {
+      onError: "throw",
+      download: () => {
         downloads++;
         return gate.promise;
       },
-      readCache: () => ({ value: 1, updated: 0 }),
-      writeCache: () => {
+      seed: { value: 1, updated: 0 },
+      onEncode: () => {
         stored.resolve();
       },
-      onError: "throw",
     });
 
     await expect(snapshot.load()).resolves.toBe(1);
@@ -107,17 +163,14 @@ describe("cached snapshots", () => {
   test("shares one in-flight download", async () => {
     const gate = Promise.withResolvers<number>();
     let downloads = 0;
-    const snapshot = createSnapshot<number>({
-      label: "test",
+    const { snapshot } = numberSnapshot({
       ttlMs: 1_000,
       retryMs: 1_000,
-      load: () => {
+      onError: "throw",
+      download: () => {
         downloads++;
         return gate.promise;
       },
-      readCache: () => null,
-      writeCache: () => undefined,
-      onError: "throw",
     });
 
     const first = snapshot.load();
@@ -136,19 +189,17 @@ describe("cached snapshots", () => {
     const second = Promise.withResolvers<number>();
     const writes: number[] = [];
     let downloads = 0;
-    const snapshot = createSnapshot<number>({
-      label: "test",
+    const { snapshot } = numberSnapshot({
       ttlMs: 60_000,
       retryMs: 60_000,
-      load: () => {
+      onError: "throw",
+      download: () => {
         downloads++;
         return downloads === 1 ? first.promise : second.promise;
       },
-      readCache: () => null,
-      writeCache: (value) => {
+      onEncode: (value) => {
         writes.push(value);
       },
-      onError: "throw",
     });
 
     const superseded = snapshot.load(true);
@@ -165,17 +216,14 @@ describe("cached snapshots", () => {
 
   test("retries after a failed download when nothing is cached", async () => {
     let downloads = 0;
-    const snapshot = createSnapshot<number>({
-      label: "test",
+    const { snapshot } = numberSnapshot({
       ttlMs: 1_000,
       retryMs: 60_000,
-      load: () => {
+      onError: "throw",
+      download: () => {
         downloads++;
         return Promise.reject(new Error("mirrors down"));
       },
-      readCache: () => null,
-      writeCache: () => undefined,
-      onError: "throw",
     });
 
     await expect(snapshot.load()).rejects.toThrow("mirrors down");
@@ -185,40 +233,33 @@ describe("cached snapshots", () => {
   });
 
   test("honours the cached-error policy with and without a cache", async () => {
-    const cached = createSnapshot<number>({
-      label: "test",
+    const cached = numberSnapshot({
       ttlMs: 1_000,
       retryMs: 1_000,
-      load: () => Promise.reject(new Error("mirrors down")),
-      readCache: () => ({ value: 4, updated: 0 }),
-      writeCache: () => undefined,
       onError: "cached",
-    });
+      download: () => Promise.reject(new Error("mirrors down")),
+      seed: { value: 4, updated: 0 },
+    }).snapshot;
     await expect(cached.load(true)).resolves.toBe(4);
     expect(cached.get()).toBe(4);
 
-    const empty = createSnapshot<number>({
-      label: "test",
+    const empty = numberSnapshot({
       ttlMs: 1_000,
       retryMs: 1_000,
-      load: () => Promise.reject(new Error("mirrors down")),
-      readCache: () => null,
-      writeCache: () => undefined,
       onError: "cached",
-    });
+      download: () => Promise.reject(new Error("mirrors down")),
+    }).snapshot;
     await expect(empty.load()).resolves.toBeNull();
   });
 
   test("publishes a rebound value and notifies listeners once", () => {
     const seen: number[] = [];
-    const snapshot = createSnapshot<number>({
-      label: "test",
+    const { snapshot } = numberSnapshot({
       ttlMs: 60_000,
       retryMs: 60_000,
-      load: () => Promise.resolve(2),
-      readCache: () => ({ value: 1, updated: 1_000 }),
-      writeCache: () => undefined,
       onError: "throw",
+      download: () => Promise.resolve(2),
+      seed: { value: 1, updated: 1_000 },
     });
     const stop = snapshot.onChange((value) => {
       seen.push(value);

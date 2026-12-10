@@ -15,15 +15,15 @@ import { compareStrings, isRecord } from "../guards";
 import { log, warn } from "../log";
 import { STORAGE_KEYS } from "../storage-keys";
 import { createStore, gmStorage } from "../store";
-import { coreTagData, resetCoreTagData } from "./core";
+import { CORE_COUNTS_TEXT, CORE_VOCABULARY_TEXT } from "./core-vocabulary";
 import { getTagCounts, loadTagCounts, onTagCountsChange } from "./counts";
 import { ASSET_RETRY_MS, ASSET_TTL_MS, assetUrls, fetchAsset } from "./mirror";
 import type { NamespaceId, TagNamespace } from "./model";
 import { normaliseTagKey, TAG_NAMESPACES, tagIdentityFromFolded } from "./model";
 import type { CachedSnapshot } from "./snapshot";
-import { createAssetSnapshot } from "./snapshot";
+import { createSnapshot } from "./snapshot";
 import type { TagCounts } from "./text-codec";
-import { decodeTagVocabularyText } from "./text-codec";
+import { decodeTagCountsText, decodeTagVocabularyText } from "./text-codec";
 import { cleanTagKeys, vocabularyGroups } from "./vocabulary";
 
 const DOWNLOAD_TIMEOUT_MS = 12_000;
@@ -207,6 +207,43 @@ function decodeIndexCache(stored: StoredIndex): CachedSnapshot<BoundIndex> | nul
   return index ? { value: { index, counts }, updated: stored.updated } : null;
 }
 
+export interface CoreTagData {
+  readonly groups: ReadonlyMap<string, readonly string[]>;
+  /** The counts for the selected tags, or null when the generated payload is empty. */
+  readonly counts: TagCounts | null;
+}
+
+let coreData: CoreTagData | null | undefined;
+
+/** The embedded namespaces, keys and popularity, or null when a payload is corrupt. */
+export function coreTagData(): CoreTagData | null {
+  if (coreData !== undefined) {
+    return coreData;
+  }
+  let groups: ReadonlyMap<string, readonly string[]>;
+  try {
+    groups = decodeTagVocabularyText(CORE_VOCABULARY_TEXT).groups;
+  } catch {
+    coreData = null;
+    return null;
+  }
+  let counts: TagCounts | null = null;
+  if (CORE_COUNTS_TEXT !== "") {
+    try {
+      counts = decodeTagCountsText(CORE_COUNTS_TEXT).snapshot;
+    } catch {
+      counts = null;
+    }
+  }
+  coreData = { groups, counts };
+  return coreData;
+}
+
+/** Forget the decoded core; the next read decodes the embedded payloads again. */
+export function resetCoreTagData(): void {
+  coreData = undefined;
+}
+
 /** The embedded vocabulary and its generated popularity; built on first use, never persisted. */
 let core: TagIndex | null | undefined;
 let coreCounts: TagCounts | null = null;
@@ -233,7 +270,7 @@ async function fetchIndex(): Promise<BoundIndex> {
   return { index, counts };
 }
 
-const indexAsset = createAssetSnapshot<StoredIndex, BoundIndex>({
+const indexSnapshot = createSnapshot<StoredIndex, BoundIndex>({
   label: "tag index",
   ttlMs: ASSET_TTL_MS,
   retryMs: ASSET_RETRY_MS,
@@ -244,7 +281,6 @@ const indexAsset = createAssetSnapshot<StoredIndex, BoundIndex>({
   updatedOf: (bound) => bound.index.updated,
   onError: "throw",
 });
-const indexSnapshot = indexAsset.snapshot;
 
 /** The embedded core's own change channel; the full index has the snapshot's. */
 const coreChanges = createEmitter<void>();
@@ -305,7 +341,7 @@ export function resetTagIndex(): void {
 
 /** Drop the downloaded index from memory and userscript storage; the embedded core remains. */
 export function clearTagIndexCache(): void {
-  indexAsset.clearCache();
+  indexSnapshot.clear();
 }
 
 /**

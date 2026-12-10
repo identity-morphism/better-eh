@@ -5,12 +5,11 @@ import type {
   ToplistSection,
   ToplistTab,
 } from "../parse/toplist";
-import { el } from "../ui/dom";
+import { countText, el } from "../ui/dom";
 import { trackSectionRow } from "../ui/jump-row";
 import { pageScaffold } from "../ui/page-scaffold";
 import { numberedPager } from "../ui/pager";
 import { nativeEmptyPanel } from "../ui/state-panel";
-import { countText } from "../ui/text";
 import type { ViewContext } from "./context";
 
 /** Ranks at or above this get the accent treatment on their badge. */

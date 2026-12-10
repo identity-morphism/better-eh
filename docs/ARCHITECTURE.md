@@ -7,13 +7,15 @@ other address stays native, and `?eh_native=1` hands any owned page back to the 
 names the modules by responsibility; [Development](DEVELOPMENT.md) covers checks, releases and
 debugging, and the [README](../README.md) is the user manual.
 
-- **`src/main.ts` / `src/app.ts`**: the entry point boots the shell with the browser globals.
-  `app.ts` is the production adapter for the one injected `ShellEnvironment` (URL, location,
-  history, document, navigator, window, timer, route views) that `createAppShell` consumes;
-  tests build their own environment over the same seam.
-- **`src/app-shell.ts`**: boot, navigation, popstate and error rendering. It hides the document
-  until the shell is ready, strips the site's ad loader (`src/site-ads.ts`), warms the tag
-  vocabulary at idle, and reports refused storage writes once.
+- **`src/main.ts`**: the entry point boots the shell and installs the window error listeners.
+- **`src/app-shell.ts`**: boot, navigation, popstate and error rendering. It reads the browser
+  globals directly, like every view; only the route table is injected
+  (`createAppShell(routeView)`), so tests install their DOM, history and location fakes on the
+  globals and serve fixture pages through fake route views. The shell owns the page-advance slot:
+  views register their endless-scroll fetch through the view context, so a history restore can
+  pull pages one at a time. It hides the document until the shell is ready, strips the site's ad
+  loader (`src/site-ads.ts`), warms the tag vocabulary at idle, and reports refused storage
+  writes once.
 - **`src/view-lifecycle.ts`**: the one mount/teardown sequence — close panels, abort the previous
   view, reset view mode, dispose sticky tracking, clear the host, render, title, start sticky
   tracking, focus and scroll restore. Dependencies default from the host globals; scroll
@@ -36,8 +38,8 @@ debugging, and the [README](../README.md) is the user manual.
   a throttle phrase on a 2xx page purges queued speculation without rejecting the page, and only
   a non-2xx throttle rejects; the loader reads its login wall after the status and HTML checks.
   `errors` holds the typed failures and `isCancelled`. `connection` detects Save-Data/2G and
-  gates the idle vocabulary download and reader prefetch. `network-quality` is the one
-  link-quality factor, applied once to the prefetch byte budget. `loader` is the one page loader
+  gates the idle vocabulary download and reader prefetch; it also owns the one link-quality
+  factor, applied once to the prefetch byte budget (`networkByteBudget`). `loader` is the one page loader
   over transport and parser, with promote-on-access LRU caches (least-recently-used eviction),
   in-flight dedup for documents and viewer pages, dual-key viewer caching, stale-flag
   invalidation, and the one `DOMParser` seam (`parseHtml`) the data layer parses confirmation
@@ -83,12 +85,13 @@ debugging, and the [README](../README.md) is the user manual.
   sections; they never load the page themselves.
 - **`src/tags/`**: `model` (the search-expression grammar, toggling, the `TagSign` type),
   `db` (the compact index, popularity attachment, storage cache and download, with the generated
-  core as the synchronous fallback), `core` (the embedded slice and its selection counts),
-  `core-vocabulary` (generated plain text from `assets/`), `vocabulary` (the upstream payload
-  turned into the namespace-to-keys map the data workflows use), `counts`, `snapshot` (the shared
-  policy for a remotely downloaded value cached in userscript storage), `usage` (picked-tag
-  memory and confirmed prefix completions, pruned and persisted), `suggest` (ranking; usage ids
-  resolve by binary search over the key-sorted namespace arrays) and `suggest-aliases`. One
+  core decoded in-module as the synchronous fallback), `core-vocabulary` (generated plain text
+  from `assets/`), `vocabulary` (the upstream payload turned into the namespace-to-keys map the
+  data workflows use), `counts`, `snapshot` (the one shared policy for a remotely downloaded
+  value cached in userscript storage), `usage` (picked-tag memory and confirmed prefix
+  completions, pruned and persisted), `suggest` (ranking, with its language-alias and
+  maintenance-tag tables; usage ids resolve by binary search over the key-sorted namespace
+  arrays). One
   `text-codec` serves both remote assets: gzipped text with a `built=`/`source=` header; counts
   join by exact namespace+key identity, and the header's `built=` time becomes the stored cache
   stamp, judged against the fixed seven-day TTL — an asset built longer ago is stale on arrival.
@@ -124,7 +127,8 @@ debugging, and the [README](../README.md) is the user manual.
   account-mutating forms stay on the native page.
 - **`src/view-mode.ts`**: the one owner of body view-mode classes. Per-view CSS variables are set
   by the views that need them.
-- **`src/ui/`**: DOM helpers (`el`, the non-submitting `buttonEl`, inputs, icons); top bar and
+- **`src/ui/`**: DOM helpers (`el`, the non-submitting `buttonEl`, inputs, icons, `countText` and
+  `plural`, `factRow`, `openPopup`, `copyText`); top bar and
   site tabs (owned tabs stay internal, everything else is a plain link); the popover primitive
   every panel uses — top-layer placement, a dismissal stack that closes only the top panel,
   focus return, abort-signal teardown — tag combobox included; login gate; filter chips;
@@ -132,7 +136,7 @@ debugging, and the [README](../README.md) is the user manual.
   row/rating/comments/tag menu; the pending-action protocol (in-flight guard, busy marking,
   result/error paint, focus restore) behind archive downloads, torrent details, comment and
   rating actions, the tag menu and favorites bulk actions; banner/toast; result-card assembly;
-  fact rows; form-control and live-region helpers; the sign-presentation table every chip, menu
+  form-control and live-region helpers; the sign-presentation table every chip, menu
   and tooltip consumes; the settings draft; shared pager and paged-region (append registry,
   pager/sentinel swap, per-view infinite-scroll settings); page-cursor (sequential fetching,
   seen-key dedupe, visited-URL loop detection) under infinite scroll and continuous reading;
@@ -142,8 +146,10 @@ debugging, and the [README](../README.md) is the user manual.
   one stylesheet per feature (the import list in `src/tailwind.css` is the inventory). Shared
   recipes (interactive boxes, ghost icon buttons, tab/filter active treatment, uppercase
   eyebrows, scrolling-row fade, settings rows/fields, status lines) live in `app.css`; a feature
-  sheet adds only its differences. Components get utilities from `@apply`. Source scanning
-  stays on, so utility-shaped words in code also emit standalone utilities. The size budget in
+  sheet adds only its differences. Components get utilities from `@apply`. Class scanning is
+  explicit and limited to `src/` TypeScript and HTML (the generated tag vocabulary excluded), so
+  utility-shaped words in tests, docs and tag data emit nothing; words inside `src/` still emit
+  standalone utilities. The size budget in
   [Development](DEVELOPMENT.md#build-and-dev-server) bounds what the scan adds.
 - **`src/style.css`**: the reader sheet, compiled into the one app bundle in the final `reader`
   layer (declared last in `src/tailwind.css`), so layer order makes the reader outrank app

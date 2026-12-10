@@ -226,3 +226,72 @@ export function isEditableTarget(target: EventTarget | null): boolean {
     target instanceof HTMLSelectElement
   );
 }
+
+/** The noun form that matches `count`. */
+export function plural(count: number, singular: string, pluralForm = `${singular}s`): string {
+  return count === 1 ? singular : pluralForm;
+}
+
+/** `count` followed by its matching noun, e.g. `3 votes` or `1 gallery`. */
+export function countText(count: number, singular: string, pluralForm?: string): string {
+  return `${count} ${plural(count, singular, pluralForm)}`;
+}
+
+/**
+ * Open a site page in the small window the native popups use.
+ *
+ * The gallery's archive, torrent and rename dialogs are sized windows on the site, not full pages;
+ * opening them in a tab loses the gallery the user was reading. A blocked popup falls back to a
+ * normal navigation so the action still works.
+ */
+export function openPopup(url: string, width: number, height: number): void {
+  const features = `popup=yes,width=${width},height=${height},resizable=yes,scrollbars=yes`;
+  const opened = window.open(url, "_blank", features);
+  if (opened === null) {
+    location.href = url;
+  }
+}
+
+/**
+ * Copy text to the clipboard: async Clipboard API first, then the selection fallback for managers
+ * and contexts without it. Resolves whether the copy landed.
+ */
+export async function copyText(text: string): Promise<boolean> {
+  if (typeof navigator !== "undefined" && "clipboard" in navigator) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fall through to the selection path.
+    }
+  }
+  if (typeof document.execCommand !== "function") {
+    return false;
+  }
+  const area = el("textarea", { class: "sr-only", readonly: "" });
+  area.value = text;
+  document.body.append(area);
+  area.select();
+  try {
+    return document.execCommand("copy");
+  } catch {
+    return false;
+  } finally {
+    area.remove();
+  }
+}
+
+/**
+ * One label/value pair, e.g. an archive's size or a torrent's seed count.
+ *
+ * The base classes live in `app.css`; a feature sheet adds only the layout that makes its rows
+ * different. The value is wrapped so a link or a fallback notice keeps the same column.
+ */
+export function factRow(label: string, value: Child, className?: string): HTMLElement {
+  return el(
+    "div",
+    { class: className === undefined ? "fact-row" : `fact-row ${className}` },
+    el("span", { class: "fact-label", text: label }),
+    el("span", { class: "fact-value" }, value),
+  );
+}

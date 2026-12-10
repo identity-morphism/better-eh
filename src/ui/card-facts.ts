@@ -7,9 +7,8 @@
  */
 
 import type { ListItem } from "../types";
-import { el } from "./dom";
+import { countText, el } from "./dom";
 import { starRow } from "./stars";
-import { countText } from "./text";
 
 /** Category, rating, posted time and page count, in the order the site's own cards use. */
 export function cardFactRows(item: ListItem, posted: (text: string) => HTMLElement): HTMLElement[] {

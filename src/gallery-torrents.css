@@ -19,6 +19,7 @@
 .gallery-torrent-card {
   @apply p-3.5 panel-surface;
   border: 1px solid var(--color-line);
+  box-shadow: var(--shadow-card);
 }
 
 .gallery-torrent-head {
@@ -51,7 +52,7 @@ a.gallery-torrent-name:hover {
 }
 
 .gallery-torrent-meta-item .fact-value {
-  @apply text-meta font-normal text-fg tabular-nums;
+  @apply text-meta font-normal text-fg;
 }
 
 .gallery-torrent-details {

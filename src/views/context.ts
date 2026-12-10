@@ -27,4 +27,9 @@ export interface ViewContext {
    * the navigation; pass `null` to clear it.
    */
   setLeaveGuard: (guard: (() => boolean) | null) => void;
+  /**
+   * Register this view's endless-scroll fetch so a history restore can pull pages one at a time.
+   * Returns the unregister for leaving the view; only the latest registration advances.
+   */
+  registerPageAdvance: (next: () => Promise<boolean>) => () => void;
 }

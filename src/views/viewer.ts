@@ -14,14 +14,12 @@ import { createReaderNavigation } from "../reader-navigation";
 import { nativeUrl } from "../routes/identity";
 import { getSettings, onSettingsChange } from "../settings";
 import shellHtml from "../shell.html" with { type: "text" };
-import { shouldSaveData } from "../transport/connection";
+import { networkByteBudget, shouldSaveData } from "../transport/connection";
 import type { PageLoader } from "../transport/loader";
 import { loader } from "../transport/loader";
-import { networkByteBudget } from "../transport/network-quality";
 import { net } from "../transport/queue";
 import type { PageData } from "../types";
-import { copyText } from "../ui/clipboard";
-import { whenAborted } from "../ui/dom";
+import { copyText, whenAborted } from "../ui/dom";
 import { bindPageJump } from "../ui/page-jump";
 import { displayTitlePrimary, titleNodes } from "../ui/title";
 import { showToast } from "../ui/toast";
@@ -238,6 +236,7 @@ export function mountViewer(
     zoomLevel: () => zoom.getZoomLevel(),
     viewerPage,
     retryWithNl,
+    registerPageAdvance: ctx.registerPageAdvance,
   });
 
   const zoom = new ZoomController(

@@ -3,9 +3,14 @@
    app utilities (see style.css). */
 @layer theme, base, components, utilities, reader;
 
-/* Automatic source detection (no hand-maintained class list): a class used only in a TS or
-   HTML attribute would otherwise be silently missing from the bundle when the list drifted. */
-@import "tailwindcss";
+/* Explicit source registration (no hand-maintained class list): a class used only in a TS or
+   HTML attribute would otherwise be silently missing from the bundle when the list drifted.
+   Automatic detection is off so candidates in tests, docs and the generated tag vocabulary do
+   not emit utilities this sheet never applies; every runtime class lives in `src/` TS or HTML. */
+@import "tailwindcss" source(none);
+@source "./**/*.ts";
+@source "./**/*.html";
+@source not "./tags/core-vocabulary.ts";
 @import "./app.css" layer(components);
 @import "./search.css" layer(components);
 @import "./list.css" layer(components);
@@ -26,22 +31,26 @@
 @import "./news.css" layer(components);
 @import "./style.css" layer(reader);
 
-/* Scanning stays on for that reason. The extractor also matches utility-shaped words that are
-   not classes in the markup (`table`, `container`, `blur`, `!table`), so the bundle ships some
-   standalone utilities nobody uses. Components take their utilities from `@apply`, which
-   resolves without a scan. The bundle size budget bounds the waste. */
+/* The extractor also matches utility-shaped words that are not classes in the markup
+   (`table`, `container`, `blur`, `!table`), so the bundle ships some standalone utilities
+   nobody uses. Components take their utilities from `@apply`, which resolves without a scan.
+   The bundle size budget bounds the waste. */
 
 @theme {
-  /* Behind artwork the reader wants no tint at all. */
+  /* Behind artwork the reader wants no tint at all. The surface ladder steps canvas < surface <
+     panel < panel-hover so a raised card reads by tone alone; borders and shadows only confirm
+     the step, never carry it. `line` is a decorative hairline; anything that identifies a
+     control takes `field-line` or `line-strong`. */
   --color-void: #000;
-  --color-canvas: #34353b;
-  --color-surface: #3a3c42;
+  --color-canvas: #2e2f35;
+  --color-surface: #35373e;
   --color-panel: #40444c;
   --color-panel-hover: #4a4f58;
   --color-line: #4c5058;
   --color-line-strong: #5f646e;
-  /* The boundary of a field or a surface-identified control, not a decorative divider. 3:1 on
-     canvas, surface and panel, which 1.4.11 requires when the border is the only identifier. */
+  /* The boundary of a field or a surface-identified control, not a decorative divider. Clears
+     3:1 on canvas, surface and panel, which 1.4.11 requires when the border is the only
+     identifier. */
   --color-field-line: #8a909b;
   --color-fg: #f1f1f1;
   /* The single secondary text step. Clears 4.5:1 on `panel-hover`, the lightest surface it can
@@ -49,8 +58,8 @@
   --color-muted: #c0c4cc;
   --color-accent: #a8323a;
   --color-accent-hover: #c04149;
-  /* The accent as *foreground*: 6.0:1 on canvas, 4.8:1 on panel, 5.4:1 on surface. It does not
-     clear 4.5:1 on `panel-hover` (4.0:1), so hover fills must not carry it as text. */
+  /* The accent as *foreground*: it clears 4.5:1 on canvas, surface and panel. It does not
+     clear 4.5:1 on `panel-hover`, so hover fills must not carry it as text. */
   --color-accent-text: #f0a0a6;
   --color-star: #e8c46a;
   --color-torrent: #8fbf6a;
@@ -63,7 +72,12 @@
   --color-danger-text: #ffb3b3;
   --color-danger-surface: #3a1d1d;
   --color-danger-line: #7a2a2a;
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* System stack: the script ships no font files, so the reader's own sans is the honest
+     stack (and the one that keeps mixed-script titles, e.g. CJK toplist rows, on a matched
+     fallback). */
+  --font-sans:
+    ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace;
 
   /* Type scale. Every size in the app comes from these eight steps; a new literal is a bug. */
   --text-micro: 11px;
@@ -73,24 +87,29 @@
   --text-section: 15px;
   --text-title-2: 18px;
   --text-heading: 20px;
-  --text-display: 25px;
+  --text-display: 26px;
 
   /* The one phone breakpoint; `sm:` utilities elsewhere must mean the same width. */
   --breakpoint-sm: 720px;
 
-  /* Square by design: every component corner is zero; only semantic dots stay circular. */
-  --radius-card: 0px;
-  --radius-control: 0px;
-  --radius-row: 0px;
-  --radius-inline: 0px;
-  --radius-chip: 0px;
+  /* One soft-corner scale: cards take the largest step, controls a smaller one, rows less
+     again, and chips are full pills (progress bars and dots included, since a pill radius on a
+     hairline box is still a pill). */
+  --radius-card: 10px;
+  --radius-control: 8px;
+  --radius-row: 6px;
+  --radius-inline: 4px;
+  --radius-chip: 999px;
 
   /* The one control height used where a plain CSS rule needs it; compact rows use the 28px row. */
   --control-h: 32px;
   --row-h: 28px;
   --chip-h: 26px;
 
-  /* Floating surfaces: popovers, menus, the favourites bulk bar and the reader help panel. */
+  /* Resting elevation for cards and panels; `shadow-float` is for surfaces above the page
+     (popovers, menus, the favourites bulk bar and the reader help panel). */
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.28);
+  --shadow-card-hover: 0 2px 4px rgb(0 0 0 / 0.3), 0 12px 32px rgb(0 0 0 / 0.32);
   --shadow-float: 0 18px 50px rgb(0 0 0 / 0.55);
 
   /* Namespace colours, shared by tag chips, the tag menu and the viewer title. */
@@ -114,6 +133,10 @@
 /* Values that are not theme colours, kept as plain custom properties so no Tailwind utility is
    generated from them. One declaration per decision. */
 :root {
+  /* The one motion language: short colour/state fades on the shared ease, and a press step for
+     boxed controls. The reduced-motion kill switch in chrome.css overrides the durations. */
+  --ease-out: cubic-bezier(0.2, 0.7, 0.3, 1);
+  --motion-fast: 150ms;
   /* Stacking scale for fixed/sticky layers that plain rules position. The popover top layer
      (`popover` attribute) sits above all of these; everything here stacks under it. */
   --z-jump: 20;

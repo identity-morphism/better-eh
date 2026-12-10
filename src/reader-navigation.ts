@@ -49,6 +49,8 @@ export interface ReaderNavigationOptions {
   viewerPage?: (url: string, options?: ViewerPageOptions) => Promise<PageData>;
   /** No-limit retry loader; defaults to the shared loader singleton. */
   retryWithNl?: (page: PageData, options?: RetryWithNlOptions) => Promise<PageData | null>;
+  /** Register continuous mode's page fetch so a history restore can pull pages one at a time. */
+  registerPageAdvance?: (next: () => Promise<boolean>) => () => void;
 }
 
 export interface ReaderNavigation {

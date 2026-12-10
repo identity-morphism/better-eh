@@ -17,9 +17,8 @@ import {
 import type { MyTagsPage, UserTagState } from "../parse/my-tags";
 import type { DocumentOptions, PageLoader } from "../transport/loader";
 import { loader } from "../transport/loader";
-import { el, searchInput } from "../ui/dom";
+import { countText, el, searchInput } from "../ui/dom";
 import { pageScaffold } from "../ui/page-scaffold";
-import { countText } from "../ui/text";
 import { showToast } from "../ui/toast";
 import type { ViewContext } from "./context";
 import type { TagInputs } from "./my-tags-fields";

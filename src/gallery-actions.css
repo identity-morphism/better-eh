@@ -181,6 +181,11 @@
 .comment {
   @apply rounded-control bg-surface p-3;
   border: 1px solid var(--color-line);
+  transition: border-color var(--motion-fast) var(--ease-out);
+}
+
+.comment:hover {
+  @apply border-line-strong;
 }
 
 .comment.is-uploader {
@@ -196,7 +201,7 @@
 }
 
 .comment-badge {
-  @apply rounded-none text-micro text-star;
+  @apply rounded-chip text-micro text-star;
   padding: 1px 6px;
   border: 1px solid var(--color-accent);
 }
