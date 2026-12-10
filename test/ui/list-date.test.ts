@@ -178,6 +178,62 @@ describe("posted-date range in the filter panel", () => {
   });
 });
 
+describe("search-scope switches in the filter panel", () => {
+  function scopeBox(label: string): HTMLInputElement {
+    const box = [...host.querySelectorAll<HTMLLabelElement>("label.check")]
+      .find((candidate) => candidate.textContent.includes(label))
+      ?.querySelector<HTMLInputElement>("input");
+    if (!box) {
+      throw new Error(`missing scope checkbox: ${label}`);
+    }
+    return box;
+  }
+
+  test("renders every scope switch off and applies the checked ones", async () => {
+    const row = routedList(`${BASE}?f_search=dogs`, await listDocument({ dates: {} }));
+    render(row.data.page, `${BASE}?f_search=dogs`);
+
+    for (const label of [
+      "Search gallery name",
+      "Search gallery tags",
+      "Search gallery description",
+      "Search torrent filenames",
+      "Search low-power tags",
+      "Search downvoted tags",
+    ]) {
+      expect(scopeBox(label).hasAttribute("checked")).toBe(false);
+    }
+
+    scopeBox("Search gallery name").checked = true;
+    scopeBox("Search downvoted tags").checked = true;
+    host
+      .querySelector<HTMLFormElement>("form.filters-grid")
+      ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+
+    expect(navigations).toHaveLength(1);
+    const url = new URL(navigations[0] ?? "", BASE);
+    expect(url.searchParams.get("f_sname")).toBe("on");
+    expect(url.searchParams.get("f_sdt2")).toBe("on");
+    expect(url.searchParams.get("f_stags")).toBeNull();
+    expect(url.searchParams.get("f_sdesc")).toBeNull();
+    expect(url.searchParams.get("f_storr")).toBeNull();
+    expect(url.searchParams.get("f_sdt1")).toBeNull();
+    expect(url.searchParams.get("advsearch")).toBe("1");
+  });
+
+  test("a scoped address checks its box and names the active scope", async () => {
+    const scoped = `${BASE}?f_search=dogs&f_stags=on&f_sdt1=on`;
+    const row = routedList(scoped, await listDocument({ dates: {} }));
+    render(row.data.page, scoped);
+
+    expect(scopeBox("Search gallery tags").hasAttribute("checked")).toBe(true);
+    expect(scopeBox("Search low-power tags").hasAttribute("checked")).toBe(true);
+    expect(scopeBox("Search gallery name").hasAttribute("checked")).toBe(false);
+    expect(host.textContent).toContain("Gallery tag search");
+    expect(host.textContent).toContain("Low-power tag search");
+  });
+});
+
 describe("posted-date range policy", () => {
   test("the list row bounds page one and ends paging after crossing since", async () => {
     const row = routedList(

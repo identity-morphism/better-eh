@@ -42,6 +42,13 @@ export interface SearchFilters {
   disableLanguage: boolean;
   disableUploader: boolean;
   disableTags: boolean;
+  /** Search-scope switches the site honors by parameter but no longer renders in its form. */
+  searchName: boolean;
+  searchTags: boolean;
+  searchDescription: boolean;
+  searchTorrentFilenames: boolean;
+  searchLowPowerTags: boolean;
+  searchDownvotedTags: boolean;
 }
 
 export interface SearchQuery extends SearchFilters {
@@ -65,6 +72,12 @@ export function emptyAdvancedFilters(): Omit<SearchFilters, "cats"> {
     disableLanguage: false,
     disableUploader: false,
     disableTags: false,
+    searchName: false,
+    searchTags: false,
+    searchDescription: false,
+    searchTorrentFilenames: false,
+    searchLowPowerTags: false,
+    searchDownvotedTags: false,
   };
 }
 
@@ -93,6 +106,12 @@ export function parseSearchQuery(url: URL): SearchQuery {
     disableLanguage: params.has("f_sfl"),
     disableUploader: params.has("f_sfu"),
     disableTags: params.has("f_sft"),
+    searchName: params.has("f_sname"),
+    searchTags: params.has("f_stags"),
+    searchDescription: params.has("f_sdesc"),
+    searchTorrentFilenames: params.has("f_storr"),
+    searchLowPowerTags: params.has("f_sdt1"),
+    searchDownvotedTags: params.has("f_sdt2"),
   };
 }
 
@@ -108,7 +127,13 @@ function hasAdvancedFilters(query: SearchFilters): boolean {
     query.until.trim() !== "" ||
     query.disableLanguage ||
     query.disableUploader ||
-    query.disableTags
+    query.disableTags ||
+    query.searchName ||
+    query.searchTags ||
+    query.searchDescription ||
+    query.searchTorrentFilenames ||
+    query.searchLowPowerTags ||
+    query.searchDownvotedTags
   );
 }
 
@@ -150,6 +175,24 @@ export function writeSearchFilters(params: URLSearchParams, query: SearchFilters
   }
   if (query.disableTags) {
     params.set("f_sft", "on");
+  }
+  if (query.searchName) {
+    params.set("f_sname", "on");
+  }
+  if (query.searchTags) {
+    params.set("f_stags", "on");
+  }
+  if (query.searchDescription) {
+    params.set("f_sdesc", "on");
+  }
+  if (query.searchTorrentFilenames) {
+    params.set("f_storr", "on");
+  }
+  if (query.searchLowPowerTags) {
+    params.set("f_sdt1", "on");
+  }
+  if (query.searchDownvotedTags) {
+    params.set("f_sdt2", "on");
   }
   if (hasAdvancedFilters(query)) {
     params.set("advsearch", "1");

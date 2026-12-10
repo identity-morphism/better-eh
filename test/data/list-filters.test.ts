@@ -55,6 +55,22 @@ describe("remembered listing filters", () => {
     expect(search(ranged, "advsearch")).toBe("1");
   });
 
+  test("remembers search scopes and keeps an address that chose its own", () => {
+    saveListFilters({
+      ...emptySearchQuery(),
+      searchTags: true,
+      searchDownvotedTags: true,
+    });
+
+    const url = applyPersistedListFilters(listing()).url;
+    expect(search(url, "f_stags")).toBe("on");
+    expect(search(url, "f_sdt2")).toBe("on");
+    expect(search(url, "f_sname")).toBeNull();
+
+    const explicit = "https://e-hentai.org/?f_search=dogs&f_sname=on";
+    expect(applyPersistedListFilters(listing(explicit)).url).toBe(explicit);
+  });
+
   test("keeps an address that already chose its own posted-date range", () => {
     saveListFilters({ ...emptySearchQuery(), since: "2020-01-01", until: "2020-12-31" });
 
