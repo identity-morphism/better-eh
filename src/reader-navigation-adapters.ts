@@ -1,8 +1,8 @@
 /**
  * The three reader layout adapters: single page, two-page spread, and the continuous stack.
  *
- * Extracted from the navigation seam so each layout owns its surface, slot and scroll state; the
- * seam in `reader-navigation` keeps mode switching, HUD reporting and intent mapping.
+ * Each layout owns its surface, slot and scroll state; the seam in `reader-navigation` keeps mode
+ * switching, HUD reporting and intent mapping.
  */
 
 import { adoptImage, releaseElementImage } from "./fetch/images";

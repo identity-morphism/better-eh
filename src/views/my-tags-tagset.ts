@@ -26,11 +26,7 @@ function tagsetHref(pageUrl: string, id: string): string {
   return patchUrl(pageUrl, { set: { tagset: id } });
 }
 
-/**
- * The native tagset manager: every set as a switchable chip, then the selected set's name, enable
- * flag and default colour. The form posts its parsed fields back through the page, so a site field
- * the app does not understand survives the save.
- */
+/** Render every tagset as a switchable chip and edit the selected set. */
 export function tagsetPanel(
   data: MyTagsPage,
   tagset: TagsetState,

@@ -1,8 +1,8 @@
 /**
  * Picked-tag memory: usage counts and confirmed completions, pruned and persisted.
  *
- * Split from `db` so the index build and the user's own history have separate owners. Picked-tag
- * types live here, with the persistence that owns them.
+ * The index build and the user's own history have separate owners: this module owns the history,
+ * its picked-tag types and their persistence.
  */
 
 import { DAY_MS, isRecord } from "../guards";

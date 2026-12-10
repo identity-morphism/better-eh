@@ -1,8 +1,8 @@
 /**
  * The combobox portal panel: list, footer hints, exclude toggle and retry button.
  *
- * Extracted from the combobox closure so panel construction has one owner; the closure supplies the
- * toggle/retry reactions and the close cleanup.
+ * Panel construction has one owner here; the closure supplies the toggle/retry reactions and the
+ * close cleanup.
  */
 
 import { buttonEl, el } from "./dom";
@@ -98,7 +98,7 @@ export function buildComboboxPanel(deps: ComboboxPanelDeps): ComboboxPanel {
   });
   handle.element.id = deps.panelId;
   handle.element.append(footer);
-  // Keep presses inside the panel away from page-level handlers, as the manual panel did.
+  // Keep presses inside the panel away from page-level handlers.
   handle.element.addEventListener("pointerdown", (event) => {
     event.stopPropagation();
   });

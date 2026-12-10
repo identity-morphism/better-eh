@@ -2,8 +2,8 @@
  * The reader's slideshow: advance one page per interval, pause on the last page, and stop when the
  * configured interval goes away.
  *
- * Extracted from the viewer mount so the timer state machine has one owner; the viewer supplies the
- * button, the current-page probe and the step itself.
+ * The timer state machine has one owner here; the viewer supplies the button, the current-page
+ * probe and the step itself.
  */
 
 import { getSettings, onSettingsChange } from "../settings";

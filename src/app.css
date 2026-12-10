@@ -384,7 +384,7 @@ a {
 }
 
 /* A jump row scrolled away from its start also needs the leading edge hidden; at the end only the
-   leading edge remains. `trackJumpRow` publishes both attributes from its scroll listener. */
+   leading edge remains. `trackScrollEdges` publishes both attributes from its scroll listener. */
 .settings-jump[data-scrolled],
 .toplist-jump[data-scrolled],
 .search-filters[data-scrollable][data-scrolled] {

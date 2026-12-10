@@ -210,8 +210,8 @@ body.eh-viewer .meta-item {
     visibility 0.2s;
   z-index: var(--z-reader-chrome);
 }
-/* The scrim carries the contrast: a translucent pill over bright artwork used to swallow the
-   arrow, which is now the only thing inside it. */
+/* The scrim carries the contrast: a translucent pill over bright artwork would swallow the
+   arrow, so the arrow is the only thing inside it. */
 .page-nav-group {
   display: flex;
   gap: 8px;
@@ -333,8 +333,8 @@ body.hud-pinned #page-nav button {
   gap: 4px;
   pointer-events: none;
   opacity: 0;
-  /* Visibility, like the other HUD pieces: an opacity-only stack left its links invisible yet
-     tabbable and clickable over the artwork once the HUD idled out. */
+  /* Visibility, like the other HUD pieces: an opacity-only stack would leave its links
+     invisible yet tabbable and clickable over the artwork once the HUD idles out. */
   visibility: hidden;
   transition:
     opacity 0.2s,
@@ -908,8 +908,6 @@ body.fit-h.reader-continuous #reader {
   height: auto;
   overflow: visible;
 }
-
-/* ---------------------------------------------------------- forced colors */
 
 /* ------------------------------------------------------------ forced colors */
 

@@ -1,8 +1,7 @@
 /**
  * The combobox index loader: cached-first adoption, one in-flight download, retry on next open.
  *
- * Extracted from the combobox closure; the closure owns the index and load state this drives
- * through the callbacks.
+ * The combobox closure owns the index and load state this drives through the callbacks.
  */
 
 import type { TagIndex } from "../tags/db";

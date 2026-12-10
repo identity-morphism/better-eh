@@ -202,8 +202,8 @@
     overflow-wrap: anywhere;
   }
 
-  /* The full uploader name must survive truncation on phones too; its only other copy was a
-     `title` touch users cannot reach. */
+  /* The full uploader name must survive truncation on phones too; its only other copy is a
+     `title` attribute, which touch users cannot reach. */
   .torrent-uploader-text {
     @apply max-w-none;
     overflow-wrap: anywhere;

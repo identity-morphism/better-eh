@@ -1,7 +1,7 @@
 /**
  * Gallery comment parsing: the body segment engine (text and link runs, bare-URL linking) and the
- * per-comment field collection. Split from `gallery.ts` so the append path, which needs only
- * thumbnails and paging, does not pull the comment machinery into its module graph.
+ * per-comment field collection. The append path (thumbnails and paging only) stays free of the
+ * comment machinery.
  */
 
 import type { CommentSegment, GalleryComment } from "../types";
@@ -99,7 +99,7 @@ function appendTextRun(segments: CommentSegment[], text: string): void {
  *
  * Anchors the site rendered keep their href (only http(s) ones link; anything else degrades to its
  * text), `<br>` stays a newline, and a bare address in the words links the same way. Block markup
- * inside a comment flattens to its text, as the plain body always did.
+ * inside a comment flattens to its text.
  */
 function bodySegments(node: Node | null, url: string): CommentSegment[] {
   const segments: CommentSegment[] = [];
@@ -181,8 +181,8 @@ interface CommentFields {
 /**
  * The site prints Edit only on the signed-in author's comments, so its presence is the flag.
  *
- * Collection happens once for the document: a per-comment scan of anchors and buttons was the
- * dominant cost on galleries with many comments.
+ * Collection happens once for the document, not once per comment: galleries can carry many
+ * comments, and a per-comment scan of anchors and buttons would dominate the parse.
  */
 function collectEditableComments(doc: Document, ids: Map<Element, number>): Set<string> {
   const editable = new Set<string>();

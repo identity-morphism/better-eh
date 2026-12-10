@@ -10,7 +10,8 @@
  * texts). Per namespace, keys rank by popularity count descending and then key ascending; the kept
  * keys are sorted ascending again for the text encoder.
  *
- * Bun run update:core-vocabulary bun run update:core-vocabulary --check
+ * `bun run update:core-vocabulary` regenerates the core. `--check` verifies it against the
+ * checked-in assets without writing.
  */
 
 import { createHash } from "node:crypto";

@@ -7,7 +7,8 @@
  * The weekly workflow commits just the asset, so vocabulary refreshes do not require a userscript
  * release.
  *
- * Bun run update:tag-index bun run update:tag-index --check
+ * `bun run update:tag-index` refreshes the asset. `--check` re-encodes the upstream release and
+ * fails without writing when the checked-in asset differs.
  */
 
 import { join } from "node:path";

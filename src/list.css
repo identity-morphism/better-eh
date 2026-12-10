@@ -56,7 +56,7 @@
 }
 
 /* The site's list thumbnails already carry the gallery's own aspect; cropping them to 5:7
-   upscaled every landscape cover. */
+   would upscale every landscape cover. */
 .card-cover img,
 .gallery-cover img {
   @apply block h-auto w-full;
@@ -165,7 +165,8 @@
 }
 
 /* The site marks a favorited row by outlining its posted date in the folder's colour. A full
-   outline made the timestamp read as an input field, so the folder colour is a bar instead. */
+   outline would make the timestamp read as an input field, so the folder colour is a bar
+   instead. */
 .card-posted.is-favorite {
   padding-left: 6px;
   box-shadow: inset 2px 0 0 var(--fav-color, var(--color-accent));

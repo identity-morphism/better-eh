@@ -234,7 +234,7 @@
   border-color: var(--color-accent);
 }
 
-/* A downvote is destructive: the same gold as an upvote made the direction unreadable. */
+/* A downvote is destructive: sharing the upvote's gold would make the direction unreadable. */
 .comment-vote-down:hover,
 .comment-vote-down:focus-visible,
 .comment-vote-down[aria-pressed="true"] {

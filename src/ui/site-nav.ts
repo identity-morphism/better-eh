@@ -1,8 +1,7 @@
 /**
  * The shared site tab bar: the native sections in native order, with overflow behind More.
  *
- * Extracted from the topbar so the search header only renders the bar, and views without a search
- * form can mount the slim variant on its own.
+ * The topbar only renders the bar; views without a search form mount the slim variant on their own.
  */
 
 import { isLoggedIn } from "../session";
@@ -192,7 +191,7 @@ function navLink(tab: NavTab, className: string): HTMLAnchorElement {
 /**
  * Centre the current tab once the row is in the document and can be measured.
  *
- * A tab that is already fully visible stays put: centering a row that fits exactly walked the
+ * A tab that is already fully visible stays put: centering a row that fits exactly would walk the
  * leading tab off the left edge. The row's fade attributes follow the resulting scroll.
  */
 export function revealActiveTab(nav: HTMLElement, signal: AbortSignal): void {

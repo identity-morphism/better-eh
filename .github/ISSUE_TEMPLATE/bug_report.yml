@@ -88,7 +88,6 @@ body:
     attributes:
       label: Better EH version
       description: Shown in your manager's script list and in the settings page header.
-      placeholder: 1.0.1
     validations:
       required: true
 

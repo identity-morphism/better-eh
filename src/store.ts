@@ -1,9 +1,9 @@
 /**
  * One persistence seam for every small userscript store.
  *
- * A store owns the mechanics that used to be copied into each module: reading an unknown payload,
- * rejecting a record written by another version, decoding the payload, and swallowing storage
- * failures. Each module still owns its key, its domain shape, and the policy that decides what a
+ * A store owns the mechanics: reading an unknown payload, rejecting a record written by another
+ * version, decoding the payload, and reporting a refused write once while the in-memory value keeps
+ * working. Each module still owns its key, its domain shape, and the policy that decides what a
  * fresh value is.
  *
  * Records are written as `{ version, values }`. Only that envelope is read: a missing or outdated

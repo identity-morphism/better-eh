@@ -1,8 +1,8 @@
 /**
  * The favorite folder picker panel: loading, folder grid, note editing, and the save flow.
  *
- * Split from `favmenu` so the star button stays a small sync-and-toggle surface; this module owns
- * the one-open-menu state and everything the popover renders.
+ * The star button (`favmenu`) stays a small sync-and-toggle surface; this module owns the
+ * one-open-menu state and everything the popover renders.
  */
 
 import { getFavoriteNote, getFolders, setFavorite } from "../data/favorites";

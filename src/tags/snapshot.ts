@@ -219,8 +219,8 @@ export interface AssetSnapshot<T> {
 }
 
 /**
- * One stored-asset snapshot: the store reading, cache decode/encode and download wiring the tag
- * index and popularity adapters repeated around {@link createSnapshot}.
+ * One stored-asset snapshot: the store reading, cache decode/encode and download wiring shared by
+ * the tag index and popularity adapters around {@link createSnapshot}.
  */
 export function createAssetSnapshot<Stored, T>(
   options: AssetSnapshotOptions<Stored, T>,

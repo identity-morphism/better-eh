@@ -26,10 +26,10 @@
 @import "./news.css" layer(components);
 @import "./style.css" layer(reader);
 
-/* Scanning TS for utility-shaped words emitted 31 utilities of which three are real: the extractor
-   matches identifiers, class fragments and CSS property names (`table`, `container`, `blur`, `!table`).
-   Components get their utilities from `@apply`, which resolves without a candidate scan, so detection
-   is off and the only utilities the bundle ships are the three used as literal class names. */
+/* Scanning stays on for that reason. The extractor also matches utility-shaped words that are
+   not classes in the markup (`table`, `container`, `blur`, `!table`), so the bundle ships some
+   standalone utilities nobody uses. Components take their utilities from `@apply`, which
+   resolves without a scan. The bundle size budget bounds the waste. */
 
 @theme {
   /* Behind artwork the reader wants no tint at all. */

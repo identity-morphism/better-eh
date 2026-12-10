@@ -209,8 +209,8 @@ export function mountViewer(
     ui.elErrorNative.href = nativeUrl(page.viewerUrl);
     ui.elErrorNative.textContent = "Open native page";
     ui.elError.hidden = false;
-    // `role="alert"` announces but never moves focus; keyboard users still had to hunt for
-    // Retry, so focus it directly.
+    // `role="alert"` announces but never moves focus, so focus Retry directly instead of
+    // leaving keyboard users to hunt for it.
     ui.elErrorRetry.focus();
   };
 

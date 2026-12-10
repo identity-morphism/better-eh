@@ -4,7 +4,7 @@ import { anchorHref, cleanText, parseCounterTotal, parseNumber } from "./helpers
 import { parseTitle } from "./title";
 
 /**
- * The viewer's "Reload broken image" anchor calls `nl('39629-498785')`; older markup passed the
+ * The viewer's "Reload broken image" anchor calls `nl('39629-498785')`; some markup passes the
  * token unquoted. The token is not numeric, so matching `nl(\d+)` never finds it.
  */
 const NL_TOKEN = /\bnl\(\s*(?:'([^']*)'|"([^"]*)"|([^'")\s]+))\s*\)/u;

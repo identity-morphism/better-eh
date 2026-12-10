@@ -38,7 +38,8 @@
 }
 
 .term-chip.is-excluded .term-sign {
-  /* A 1.9:1 accent-hover sign was invisible; danger-text clears 4.5:1 on panel and panel-hover. */
+  /* accent-hover at 1.9:1 would be invisible here; danger-text clears 4.5:1 on panel and
+     panel-hover. */
   color: var(--color-danger-text);
 }
 
@@ -176,7 +177,7 @@
 }
 
 /* A deselected category is still an interactive label, so only its gradient dims (mixed toward
-   the canvas); the label never fades with element opacity, which dropped it under 4.5:1. */
+   the canvas); the label never fades with element opacity, which would drop it under 4.5:1. */
 .cat-chip[aria-pressed="false"] {
   background: linear-gradient(
     color-mix(

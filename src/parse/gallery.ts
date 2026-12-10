@@ -54,8 +54,7 @@ const SCRIPT_VALUE_NAMES = [
 /**
  * Every inline assignment the gallery parser reads, in one alternation.
  *
- * Scoping the names into a single pattern keeps document order: the first match for a name wins,
- * just as the previous per-name scan did.
+ * Scoping the names into a single pattern keeps document order: the first match for a name wins.
  */
 /** Scan the document's inline scripts once and cache every known assignment. */
 function scriptValues(doc: Document): ReadonlyMap<string, string | null> {
