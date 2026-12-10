@@ -45,7 +45,7 @@
 }
 
 .torrent-table thead th {
-  @apply bg-panel px-3 py-2 text-meta tracking-wide text-muted uppercase;
+  @apply bg-panel px-3 py-2 text-meta text-muted;
   border-bottom: 1px solid var(--color-line-strong);
   font-weight: 600;
 }

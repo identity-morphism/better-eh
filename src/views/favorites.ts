@@ -7,7 +7,7 @@ import { patchUrl } from "../parse/url";
 import { SITE_PATHS } from "../site";
 import type { ListItem } from "../types";
 import { createCardGrid } from "../ui/card-grid";
-import { buttonEl, el, plural, whenAborted } from "../ui/dom";
+import { buttonEl, countText, el, plural, whenAborted } from "../ui/dom";
 import { revealInRow, trackScrollEdges } from "../ui/jump-row";
 import { announceInto } from "../ui/live-region";
 import { pageScaffold } from "../ui/page-scaffold";
@@ -100,10 +100,10 @@ function pageStart(data: FavoritesPage, total: number, count: number): number | 
  */
 function summaryText(data: FavoritesPage): string {
   if (data.search !== "") {
-    return data.summary ?? `${data.items.length} ${plural(data.items.length, "match", "matches")}`;
+    return data.summary ?? countText(data.items.length, "match", "matches");
   }
   const count = data.items.length;
-  const items = `${count} ${plural(count, "favorite", "favorites")}`;
+  const items = countText(count, "favorite", "favorites");
   const total = folderTotal(data);
   if (total === null || total < count || count === 0) {
     return data.summary ?? items;
@@ -112,7 +112,7 @@ function summaryText(data: FavoritesPage): string {
   const noun = plural(total, "favorite", "favorites");
   const start = pageStart(data, total, count);
   return start === null
-    ? `Showing ${count} of ${total} ${noun}`
+    ? `Showing ${count.toLocaleString("en-US")} of ${total.toLocaleString("en-US")} ${noun}`
     : formatPageRange({ start, end: start + count - 1, total, suffix: ` ${noun}` });
 }
 
@@ -145,7 +145,7 @@ function folderTab(label: string, count: number, href: string, active: boolean):
       "aria-current": active ? "page" : null,
     },
     el("span", { class: "favorites-tab-name", text: label }),
-    el("span", { class: "favorites-tab-count", text: String(count) }),
+    el("span", { class: "favorites-tab-count", text: count.toLocaleString("en-US") }),
   );
 }
 

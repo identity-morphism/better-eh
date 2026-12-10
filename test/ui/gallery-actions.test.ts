@@ -68,10 +68,7 @@ describe("gallery parity actions", () => {
     expect(halves).toHaveLength(10);
     halves[5]?.click();
     halves[5]?.click();
-    await until(
-      () => host.querySelector(".rating-label")?.textContent === "Thanks for rating!",
-      50,
-    );
+    await until(() => host.querySelector(".rating-label")?.textContent === "Thanks for rating", 50);
 
     expect(api.calls).toHaveLength(1);
     expect(api.calls[0]?.url).toBe("https://api.e-hentai.org/api.php");
@@ -83,7 +80,7 @@ describe("gallery parity actions", () => {
       token: "abcdef1234",
       rating: 6,
     });
-    expect(host.querySelector(".rating-label")?.textContent).toBe("Thanks for rating!");
+    expect(host.querySelector(".rating-label")?.textContent).toBe("Thanks for rating");
     expect(host.querySelector(".rating-count")?.textContent).toBe("10 votes");
     expect(host.querySelectorAll(".rating-half.is-on")).toHaveLength(10);
     expect(count()).toBe(1);
@@ -109,7 +106,7 @@ describe("gallery parity actions", () => {
 
       stars[3]?.click();
       await until(
-        () => host.querySelector(".rating-label")?.textContent === "Thanks for rating!",
+        () => host.querySelector(".rating-label")?.textContent === "Thanks for rating",
         50,
       );
 

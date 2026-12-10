@@ -145,8 +145,8 @@ debugging, and the [README](../README.md) is the user manual.
   restoration; append-stable card grid; view scaling; the Continue-reading popover.
 - **`src/tailwind.css` / `src/app.css`**: Tailwind v4 theme and utilities, shared components, and
   one stylesheet per feature (the import list in `src/tailwind.css` is the inventory). Shared
-  recipes (interactive boxes, ghost icon buttons, tab/filter active treatment, uppercase
-  eyebrows, scrolling-row fade, settings rows/fields, status lines) live in `app.css`; a feature
+  recipes (interactive boxes, ghost icon buttons, tab/filter active treatment, section
+  labels, scrolling-row fade, settings rows/fields, status lines) live in `app.css`; a feature
   sheet adds only its differences. Components get utilities from `@apply`. Class scanning is
   explicit and limited to `src/` TypeScript and HTML (the generated tag vocabulary excluded), so
   utility-shaped words in tests, docs and tag data emit nothing; words inside `src/` still emit

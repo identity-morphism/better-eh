@@ -70,7 +70,7 @@ describe("parseListPage", () => {
   });
 
   test("parses the result summary and resolves next/previous links", () => {
-    expect(data.resultText).toBe("Found 1,234 results.");
+    expect(data.resultText).toBe("Found 1,234 results");
     expect(data.nextHref).toBe("https://e-hentai.org/?f_search=foo&p=1");
     expect(data.prevHref).toBe("https://e-hentai.org/?f_search=foo&p=0");
   });
@@ -148,7 +148,7 @@ describe("parseListPage favorite marks", () => {
 describe("parseListPage thumbnail fallback", () => {
   test("parses .gl1t items, summary and missing pager links", () => {
     expect(thumbs.items.map((item) => item.gid)).toEqual(["333", "444"]);
-    expect(thumbs.resultText).toBe("Found 2 results.");
+    expect(thumbs.resultText).toBe("Found 2 results");
     expect(thumbs.nextHref).toBeNull();
     expect(thumbs.prevHref).toBeNull();
     expect(thumbs.items[0]).toEqual({
@@ -216,7 +216,7 @@ describe("parseListPage uploader layout", () => {
   });
 
   test("reads the result line and the cursor pager", () => {
-    expect(uploader.resultText).toBe("Found 1,651 results.");
+    expect(uploader.resultText).toBe("Found 1,651 results");
     expect(uploader.nextHref).toBe("https://e-hentai.org/uploader/lasthm?next=4280000");
     expect(uploader.prevHref).toBeNull();
   });

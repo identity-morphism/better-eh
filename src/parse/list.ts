@@ -254,7 +254,7 @@ function resultSummary(doc: Document): string | null {
   const raw = textOf(doc.querySelector(".searchtext p"));
   const match = /^(?:Found|Showing)\b[^.]*\./i.exec(raw);
   if (match?.[0]) {
-    return match[0];
+    return match[0].slice(0, -1);
   }
   const notice = textOf(doc.querySelector("p.ip strong"));
   if (notice) {
