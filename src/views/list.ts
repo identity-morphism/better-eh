@@ -172,6 +172,12 @@ const LIST_FILTERS: readonly ListFilter[] = [
   { active: (query) => query.disableLanguage, label: () => "Language filter off", relaxed: true },
   { active: (query) => query.disableUploader, label: () => "Uploader filter off", relaxed: true },
   { active: (query) => query.disableTags, label: () => "Tag filter off", relaxed: true },
+  { active: (query) => query.searchName, label: () => "Gallery name search" },
+  { active: (query) => query.searchTags, label: () => "Gallery tag search" },
+  { active: (query) => query.searchDescription, label: () => "Description search" },
+  { active: (query) => query.searchTorrentFilenames, label: () => "Torrent filename search" },
+  { active: (query) => query.searchLowPowerTags, label: () => "Low-power tag search" },
+  { active: (query) => query.searchDownvotedTags, label: () => "Downvoted tag search" },
 ];
 
 /** The filters a query currently carries, with the labels the collapsed panel shows. */
@@ -253,6 +259,12 @@ function advancedPanel(query: SearchQuery, ctx: ViewContext): HTMLElement {
   const disableLanguage = checkbox("Disable language filter", query.disableLanguage);
   const disableUploader = checkbox("Disable uploader filter", query.disableUploader);
   const disableTags = checkbox("Disable tag filter", query.disableTags);
+  const searchName = checkbox("Search gallery name", query.searchName);
+  const searchTags = checkbox("Search gallery tags", query.searchTags);
+  const searchDescription = checkbox("Search gallery description", query.searchDescription);
+  const searchTorrentFilenames = checkbox("Search torrent filenames", query.searchTorrentFilenames);
+  const searchLowPowerTags = checkbox("Search low-power tags", query.searchLowPowerTags);
+  const searchDownvotedTags = checkbox("Search downvoted tags", query.searchDownvotedTags);
 
   const apply = (): void => {
     const next = {
@@ -267,6 +279,12 @@ function advancedPanel(query: SearchQuery, ctx: ViewContext): HTMLElement {
       disableLanguage: disableLanguage.input.checked,
       disableUploader: disableUploader.input.checked,
       disableTags: disableTags.input.checked,
+      searchName: searchName.input.checked,
+      searchTags: searchTags.input.checked,
+      searchDescription: searchDescription.input.checked,
+      searchTorrentFilenames: searchTorrentFilenames.input.checked,
+      searchLowPowerTags: searchLowPowerTags.input.checked,
+      searchDownvotedTags: searchDownvotedTags.input.checked,
     };
     saveListFilters(next);
     ctx.navigate(buildSearchUrl(next));
@@ -308,6 +326,20 @@ function advancedPanel(query: SearchQuery, ctx: ViewContext): HTMLElement {
       disableLanguage.wrapper,
       disableUploader.wrapper,
       disableTags.wrapper,
+    ),
+    el(
+      "div",
+      { class: "check-row" },
+      searchName.wrapper,
+      searchTags.wrapper,
+      searchDescription.wrapper,
+    ),
+    el(
+      "div",
+      { class: "check-row" },
+      searchTorrentFilenames.wrapper,
+      searchLowPowerTags.wrapper,
+      searchDownvotedTags.wrapper,
     ),
     el(
       "div",

@@ -23,6 +23,12 @@ const EMPTY: SearchQuery = {
   disableLanguage: false,
   disableUploader: false,
   disableTags: false,
+  searchName: false,
+  searchTags: false,
+  searchDescription: false,
+  searchTorrentFilenames: false,
+  searchLowPowerTags: false,
+  searchDownvotedTags: false,
 };
 
 describe("search query serialization", () => {
@@ -40,6 +46,12 @@ describe("search query serialization", () => {
       disableLanguage: true,
       disableUploader: false,
       disableTags: true,
+      searchName: false,
+      searchTags: false,
+      searchDescription: false,
+      searchTorrentFilenames: false,
+      searchLowPowerTags: false,
+      searchDownvotedTags: false,
     };
 
     const built = buildSearchUrl(query);
@@ -52,6 +64,25 @@ describe("search query serialization", () => {
     expect(
       buildSearchUrl(parseSearchQuery(new URL("/?f_search=dogs&f_srdd=2&advsearch=1", BASE))),
     ).toBe("/?f_search=dogs&f_srdd=2&advsearch=1");
+  });
+
+  test("round-trips every search-scope switch", () => {
+    const query: SearchQuery = {
+      ...EMPTY,
+      text: "dogs",
+      searchName: true,
+      searchTags: true,
+      searchDescription: true,
+      searchTorrentFilenames: true,
+      searchLowPowerTags: true,
+      searchDownvotedTags: true,
+    };
+
+    const built = buildSearchUrl(query);
+    expect(built).toBe(
+      "/?f_search=dogs&f_sname=on&f_stags=on&f_sdesc=on&f_storr=on&f_sdt1=on&f_sdt2=on&advsearch=1",
+    );
+    expect(parseSearchQuery(new URL(built, BASE))).toEqual(query);
   });
 
   test("builds a bare URL when every field is empty", () => {
