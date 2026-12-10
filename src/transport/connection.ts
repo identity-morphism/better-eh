@@ -20,7 +20,7 @@ export interface NetworkConnectionInfo {
 
 /** The slice of `Navigator` this module reads. */
 export interface NavigatorLike {
-  readonly connection?: NetworkConnectionInfo;
+  readonly connection?: NetworkConnectionInfo | undefined;
 }
 
 /** The browser's connection snapshot, or undefined when the API is absent. */

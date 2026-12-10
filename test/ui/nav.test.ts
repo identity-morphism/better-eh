@@ -157,7 +157,7 @@ describe("topbar navigation", () => {
   });
 
   test("marks exactly one tab active for its own path", () => {
-    const cases: readonly [pathname: string, marker: string, menuLabel?: string][] = [
+    const cases: ReadonlyArray<[pathname: string, marker: string, menuLabel?: string]> = [
       ["/", "Front Page"],
       ["/watched", "Watched"],
       ["/watched/", "Watched"],

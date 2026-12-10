@@ -10,7 +10,7 @@ import { showToast } from "./toast";
 interface RatingControlOptions {
   config: GalleryApiConfig;
   rating: GalleryRating;
-  post?: GalleryPost;
+  post?: GalleryPost | undefined;
   signal: AbortSignal;
   /** Called after the server accepts a rating, so the cached gallery can be refreshed. */
   onRated?: () => void;
@@ -56,7 +56,7 @@ export function ratingControl(options: RatingControlOptions): HTMLElement {
   /** One half cell per point on the scale, painted as filled or empty. */
   const cells: HTMLElement[] = [];
   /** Buttons and the half-cell range each one owns; coarse pointers own two cells per button. */
-  const targets: { button: HTMLButtonElement; last: number }[] = [];
+  const targets: Array<{ button: HTMLButtonElement; last: number }> = [];
   const ratingAction = createPendingAction();
   let resetTimer: number | undefined;
   let current = rating.user;

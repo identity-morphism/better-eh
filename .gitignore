@@ -2,35 +2,14 @@
 node_modules
 
 # output (the userscript bundle is a release artifact, never committed)
-out
 dist/
-*.tgz
 
 # code coverage
-coverage
-*.lcov
-
-# logs
-logs
-_.log
-report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
-
-# dotenv environment variable files
-.env
-.env.development.local
-.env.test.local
-.env.production.local
-.env.local
+coverage/
 
 # caches
-.cache
+.cache/
 *.tsbuildinfo
-
-# IntelliJ based IDEs
-.idea
-
-# Finder (MacOS) folder config
-.DS_Store
 
 # agent worktrees
 .worktrees/

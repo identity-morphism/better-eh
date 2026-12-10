@@ -159,7 +159,7 @@ describe("favorite menu status region", () => {
     document.cookie = "ipb_member_id=1";
     const anchor = document.createElement("button");
     document.body.append(anchor);
-    const writes: { slot: number | null; note: string }[] = [];
+    const writes: Array<{ slot: number | null; note: string }> = [];
 
     openFavoriteMenu({
       anchor,
@@ -193,7 +193,7 @@ describe("favorite menu status region", () => {
     document.cookie = "ipb_member_id=1";
     const anchor = document.createElement("button");
     document.body.append(anchor);
-    const writes: { slot: number | null; note: string }[] = [];
+    const writes: Array<{ slot: number | null; note: string }> = [];
 
     openFavoriteMenu({
       anchor,

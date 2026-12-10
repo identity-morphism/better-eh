@@ -50,10 +50,10 @@ function pageHref(baseUrl: string, page: number, param: string): string {
 }
 
 /** Page numbers to show: the ends, the current page and one neighbour either side. */
-function pageWindow(current: number, total: number): readonly (number | null)[] {
+function pageWindow(current: number, total: number): ReadonlyArray<number | null> {
   const wanted = new Set<number>([1, total, current - 1, current, current + 1]);
   const pages = [...wanted].filter((page) => page >= 1 && page <= total).sort((a, b) => a - b);
-  const out: (number | null)[] = [];
+  const out: Array<number | null> = [];
   let previous = 0;
   for (const page of pages) {
     if (previous !== 0 && page - previous > 1) {

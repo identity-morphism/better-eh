@@ -17,7 +17,7 @@ interface SelectOptions {
   disabled?: boolean;
   /** The option to select; the first option when no option carries it. */
   value: string;
-  options: readonly { value: string; label: string; disabled?: boolean }[];
+  options: ReadonlyArray<{ value: string; label: string; disabled?: boolean }>;
 }
 
 export interface SelectControl {
@@ -101,9 +101,9 @@ interface ChoiceSpec {
   type: "radio" | "checkbox";
   value: string;
   checked: boolean;
-  id?: string;
-  name?: string;
-  disabled?: boolean;
+  id?: string | undefined;
+  name?: string | undefined;
+  disabled?: boolean | undefined;
 }
 
 export interface CheckedControl {

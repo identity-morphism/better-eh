@@ -21,9 +21,9 @@ interface InfiniteScrollOptions<T> extends PageFeedOptions<T> {
   /** Pages one scroll gesture may chain before showing Load more. */
   maxChainedPages?: number;
   /** Called after an append, a failure, or the end so the view can re-sync its own chrome. */
-  onChange?: () => void;
+  onChange?: (() => void) | undefined;
   /** Register `loadNext` so a history restore can pull one page at a time past the chain cap. */
-  registerAdvance?: (next: () => Promise<boolean>) => () => void;
+  registerAdvance?: ((next: () => Promise<boolean>) => () => void) | undefined;
   /** View lifetime; aborts observation and in-flight loads. */
   signal: AbortSignal;
 }
@@ -257,7 +257,7 @@ interface PagedRegionOptions<T> {
   /** After a mode switch or appended page, e.g. re-sync a "N of M" label. */
   onSync?: () => void;
   /** Register the sentinel's fetch so a history restore can pull pages one at a time. */
-  registerAdvance?: (next: () => Promise<boolean>) => () => void;
+  registerAdvance?: ((next: () => Promise<boolean>) => () => void) | undefined;
 }
 
 /**

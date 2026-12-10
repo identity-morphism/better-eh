@@ -89,6 +89,6 @@ export function bindContextMenu(
       event.preventDefault();
       open();
     },
-    { signal },
+    signal === undefined ? undefined : { signal },
   );
 }

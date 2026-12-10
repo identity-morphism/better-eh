@@ -48,7 +48,7 @@ export const USERSCRIPT_SETTINGS_SECTION_ID = "settings-userscript";
 
 interface SettingsPanelDeps {
   /** Called after a keymap edit, an import or a draft reset/rebase, so the view can refresh. */
-  onChange?: () => void;
+  onChange?: (() => void) | undefined;
   /** Replace file writing in tests. */
   exportFile?: (filename: string, contents: string) => void;
   /** Replace the clipboard write in tests; `false` exercises the download fallback. */

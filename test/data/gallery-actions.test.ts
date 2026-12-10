@@ -7,7 +7,7 @@ import { parseDocument } from "../parse-dom";
 
 Object.assign(globalThis, { location: new URL("https://e-hentai.org/g/123456/abcdef1234/") });
 
-const calls: { url: string; body: unknown }[] = [];
+const calls: Array<{ url: string; body: unknown }> = [];
 
 interface RequestInitWithBody extends RequestInit {
   body: string;

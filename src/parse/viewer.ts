@@ -64,7 +64,7 @@ export function parsePageFileInfo(label: string): PageFileInfo {
 }
 
 export function parseViewer(doc: Document | HTMLElement, viewerUrl: string): PageData {
-  const urlMatch = viewerUrl.match(/\/s\/([^/]+)\/(\d+)-(\d+)/);
+  const urlMatch = /\/s\/([^/]+)\/(\d+)-(\d+)/.exec(viewerUrl);
   if (urlMatch === null) {
     throw new ParseMismatchError(`the viewer URL does not name a page: ${viewerUrl}`);
   }

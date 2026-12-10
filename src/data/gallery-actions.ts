@@ -32,9 +32,9 @@ export type GalleryPost = (url: string, body: unknown, signal?: AbortSignal) => 
 
 /** Optional transport overrides for gallery mutations. */
 export interface GalleryActionDeps {
-  post?: GalleryPost;
+  post?: GalleryPost | undefined;
   /** View lifetime; threaded to the transport so a superseded mutation aborts. */
-  signal?: AbortSignal;
+  signal?: AbortSignal | undefined;
 }
 
 /** Comment transports; the view passes overrides and the UI resolves the site defaults. */
@@ -43,18 +43,18 @@ export interface CommentTransports extends GalleryActionDeps {
    * Submit the native comment form; defaults to the real endpoint. Resolves with the gallery page
    * the POST answers with, or `undefined` when the body is not a usable page.
    */
-  postComment?: (
-    url: string,
-    text: string,
-    signal?: AbortSignal,
-  ) => Promise<HtmlResponse | undefined>;
+  postComment?:
+    | ((url: string, text: string, signal?: AbortSignal) => Promise<HtmlResponse | undefined>)
+    | undefined;
   /** Save an edited comment; same response contract as {@link postComment}. */
-  editComment?: (
-    url: string,
-    commentId: number,
-    text: string,
-    signal?: AbortSignal,
-  ) => Promise<HtmlResponse | undefined>;
+  editComment?:
+    | ((
+        url: string,
+        commentId: number,
+        text: string,
+        signal?: AbortSignal,
+      ) => Promise<HtmlResponse | undefined>)
+    | undefined;
 }
 
 /** Vote and batch-add actions the per-tag menu runs. */

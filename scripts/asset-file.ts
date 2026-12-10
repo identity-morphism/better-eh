@@ -12,19 +12,6 @@ export function bodySha12(body: string): string {
   return createHash("sha256").update(body).digest("hex").slice(0, 12);
 }
 
-/** Whether two byte arrays hold exactly the same bytes. */
-function bytesEqual(left: Uint8Array, right: Uint8Array): boolean {
-  if (left.length !== right.length) {
-    return false;
-  }
-  for (let index = 0; index < left.length; index++) {
-    if (left[index] !== right[index]) {
-      return false;
-    }
-  }
-  return true;
-}
-
 /** The body of an encoded text asset: everything after its header line. */
 export function assetBody(text: string): string {
   const newline = text.indexOf("\n");
@@ -94,7 +81,7 @@ export async function writeAssetIfChanged(
 ): Promise<"unchanged" | "outdated" | "written"> {
   const bytes = typeof content === "string" ? new TextEncoder().encode(content) : content;
   const existing = await readExistingAsset(path);
-  if (existing !== null && bytesEqual(existing, bytes)) {
+  if (existing !== null && Buffer.compare(existing, bytes) === 0) {
     return "unchanged";
   }
   if (options.check === true) {

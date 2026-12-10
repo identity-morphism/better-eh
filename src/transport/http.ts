@@ -8,7 +8,7 @@ export interface FormPostOptions {
   /** Sentence the failure message starts with, e.g. `"Favorite request failed"`. */
   failure: string;
   /** View lifetime; aborts a queued or in-flight request. */
-  signal?: AbortSignal;
+  signal?: AbortSignal | undefined;
 }
 
 /** What one POST came back with. `url` is the response's final address (after redirects). */

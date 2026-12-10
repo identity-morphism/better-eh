@@ -169,7 +169,7 @@ async function submitJump(text: string): Promise<void> {
   // microtasks. Stop as soon as the jump lands (editor closed) or names its error (shown).
   for (let turn = 0; turn < 25; turn++) {
     await flushMicrotasks(4);
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await Bun.sleep(0);
     const error = host.querySelector<HTMLElement>(".page-jump-error");
     if (host.querySelector("form.page-jump-edit") === null || (error !== null && !error.hidden)) {
       return;

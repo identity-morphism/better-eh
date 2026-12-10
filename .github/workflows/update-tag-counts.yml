@@ -32,7 +32,7 @@ jobs:
       - run: git checkout -B master origin/master
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: 1.4.4
+          bun-version: 1.4.5
       - run: bun install --frozen-lockfile
       - run: bun run update:tag-counts
       - run: bun run update:core-vocabulary

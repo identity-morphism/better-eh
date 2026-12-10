@@ -51,7 +51,7 @@ export function pageOrThrow(page: PageData | null): PageData {
 export function makeSurface(
   element: HTMLElement,
   primary: PageImageSlot<HTMLImageElement>,
-  visible: readonly PageImageSlot<HTMLImageElement>[],
+  visible: ReadonlyArray<PageImageSlot<HTMLImageElement>>,
 ): ReaderSurface {
   return {
     element,
@@ -149,7 +149,7 @@ export function createSpreadAdapter(deps: ReaderAdapterDeps): ModeAdapter {
     options.spreadWrap.classList.toggle("is-single", single);
   };
 
-  const visibleSlots = (): PageImageSlot<HTMLImageElement>[] => {
+  const visibleSlots = (): Array<PageImageSlot<HTMLImageElement>> => {
     if (mainSlot === null) {
       return [];
     }

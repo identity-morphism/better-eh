@@ -11,7 +11,7 @@ interface Harness {
   lifecycle: ViewLifecycle;
   calls: string[];
   scrolls: number[];
-  scheduled: (() => void)[];
+  scheduled: Array<() => void>;
   tracked: HTMLElement[];
 }
 
@@ -21,7 +21,7 @@ function harness(
 ): Harness {
   const calls: string[] = [];
   const scrolls: number[] = [];
-  const scheduled: (() => void)[] = [];
+  const scheduled: Array<() => void> = [];
   const tracked: HTMLElement[] = [];
   const lifecycle = createViewLifecycle({
     host,
@@ -63,7 +63,7 @@ beforeEach(() => {
 describe("view lifecycle", () => {
   test("clears the host, renders the view, titles the document and records the route", () => {
     const h = harness(() => host);
-    const rendered: { host: HTMLElement; signal: AbortSignal }[] = [];
+    const rendered: Array<{ host: HTMLElement; signal: AbortSignal }> = [];
 
     const signal = h.lifecycle.mount({
       route: ROUTE,

@@ -25,7 +25,7 @@ export interface DraftBinding<T = unknown> {
 interface SettingsDraftOptions {
   bindings: readonly DraftBinding[];
   /** Called after reset and rebase, once the controls have been repainted. */
-  onChange?: () => void;
+  onChange?: (() => void) | undefined;
 }
 
 export interface SettingsDraft {

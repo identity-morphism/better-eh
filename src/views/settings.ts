@@ -73,7 +73,7 @@ function fieldText(
 function radioGroup(
   field: Extract<UconfigField, { kind: "radio" }>,
   id: string,
-  bindings: DraftBinding<string>[],
+  bindings: Array<DraftBinding<string>>,
 ): HTMLElement {
   const choices: CheckedControl[] = [];
   const options = field.options.map((option, index) => {
@@ -117,7 +117,7 @@ function radioGroup(
 function checkboxItem(
   field: Extract<UconfigField, { kind: "checkbox" }>,
   id: string,
-  bindings: DraftBinding<string>[],
+  bindings: Array<DraftBinding<string>>,
 ): HTMLElement {
   const control = createCheckbox({
     id,
@@ -131,9 +131,9 @@ function checkboxItem(
 }
 
 function checkboxGroup(
-  group: readonly { field: Extract<UconfigField, { kind: "checkbox" }>; index: number }[],
+  group: ReadonlyArray<{ field: Extract<UconfigField, { kind: "checkbox" }>; index: number }>,
   sectionIndex: number,
-  bindings: DraftBinding<string>[],
+  bindings: Array<DraftBinding<string>>,
 ): HTMLElement {
   const items = group.map(({ field, index }) =>
     checkboxItem(field, fieldId(sectionIndex, index), bindings),
@@ -153,7 +153,7 @@ function checkboxGroup(
 function selectField(
   field: Extract<UconfigField, { kind: "select" }>,
   id: string,
-  bindings: DraftBinding<string>[],
+  bindings: Array<DraftBinding<string>>,
   sectionTitle: string,
 ): HTMLElement {
   const control = createSelect({
@@ -176,7 +176,7 @@ function selectField(
 function textField(
   field: Extract<UconfigField, { kind: "text" }>,
   id: string,
-  bindings: DraftBinding<string>[],
+  bindings: Array<DraftBinding<string>>,
   sectionTitle: string,
 ): HTMLElement {
   const input = el("input", {
@@ -205,7 +205,7 @@ function textField(
 function textareaField(
   field: Extract<UconfigField, { kind: "textarea" }>,
   id: string,
-  bindings: DraftBinding<string>[],
+  bindings: Array<DraftBinding<string>>,
   sectionTitle: string,
 ): HTMLElement {
   const textarea = el("textarea", {
@@ -230,7 +230,7 @@ function textareaField(
 
 function hiddenField(
   field: Extract<UconfigField, { kind: "hidden" }>,
-  bindings: DraftBinding<string>[],
+  bindings: Array<DraftBinding<string>>,
 ): HTMLInputElement {
   const input = el("input", { type: "hidden", name: field.name, value: field.value });
   bindValue(
@@ -248,7 +248,7 @@ function renderField(
   field: UconfigField,
   sectionIndex: number,
   fieldIndex: number,
-  bindings: DraftBinding<string>[],
+  bindings: Array<DraftBinding<string>>,
   sectionTitle: string,
 ): HTMLElement {
   const id = fieldId(sectionIndex, fieldIndex);
@@ -277,9 +277,9 @@ function renderField(
  * binding, repaints the chip and lets the event notify the shared draft.
  */
 function categoryChips(
-  entries: readonly { field: Extract<UconfigField, { kind: "hidden" }>; index: number }[],
+  entries: ReadonlyArray<{ field: Extract<UconfigField, { kind: "hidden" }>; index: number }>,
   sectionIndex: number,
-  bindings: DraftBinding<string>[],
+  bindings: Array<DraftBinding<string>>,
 ): HTMLElement {
   const row = el("div", { class: "settings-cat-chips" });
   for (const { field } of entries) {
@@ -336,7 +336,7 @@ function renderSection(
   section: UconfigSection,
   sectionIndex: number,
   id: string,
-  bindings: DraftBinding<string>[],
+  bindings: Array<DraftBinding<string>>,
 ): HTMLElement {
   const children: Child[] = [];
   const categoryEntries = section.fields.flatMap((field, fieldIndex) =>
@@ -364,7 +364,7 @@ function renderSection(
       continue;
     }
 
-    const group: { field: Extract<UconfigField, { kind: "checkbox" }>; index: number }[] = [
+    const group: Array<{ field: Extract<UconfigField, { kind: "checkbox" }>; index: number }> = [
       { field, index },
     ];
     let next = index + 1;
@@ -407,7 +407,7 @@ export function renderSettings(
   deps?: SettingsDeps,
 ): void {
   const ids = sectionIds(sections);
-  const uconfigBindings: DraftBinding<string>[] = [];
+  const uconfigBindings: Array<DraftBinding<string>> = [];
   const sectionNodes: HTMLElement[] = [];
   const jumpLinks: HTMLElement[] = [];
   let markCurrent: ((index: number) => void) | null = null;

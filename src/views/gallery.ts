@@ -60,7 +60,7 @@ export interface GalleryViewDeps extends GalleryActionDeps, CommentTransports {
    */
   loadDocument?: (url: string, options: DocumentOptions) => Promise<HtmlResponse>;
   /** Route-owned next-page source for appended thumbnail pages. */
-  pageSource?: PageSource<GalleryThumb>;
+  pageSource?: PageSource<GalleryThumb> | undefined;
 }
 
 /** Probe an image URL without inserting it, reporting the failure through `onError`. */

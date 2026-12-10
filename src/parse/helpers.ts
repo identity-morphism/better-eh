@@ -317,7 +317,7 @@ export function buildFormBody(
   overrides: ReadonlyMap<string, string>,
   options: {
     appendUnseenOverrides?: boolean;
-    trailing?: readonly (readonly [string, string])[];
+    trailing?: ReadonlyArray<readonly [string, string]>;
   } = {},
 ): URLSearchParams {
   const body = new URLSearchParams();

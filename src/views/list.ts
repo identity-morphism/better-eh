@@ -40,7 +40,7 @@ import type { ViewContext } from "./context";
 
 /** Optional route-owned page source so tests can drive appended pages without the network. */
 interface ListViewDeps {
-  pageSource?: PageSource<ListItem>;
+  pageSource?: PageSource<ListItem> | undefined;
 }
 
 /** The two names a listing wears: the heading above the grid and the tab title. */
@@ -134,7 +134,7 @@ function categoryChips(query: SearchQuery, ctx: ViewContext): HTMLElement {
 interface ListFilter {
   active: (query: SearchQuery) => boolean;
   label: (query: SearchQuery) => string;
-  relaxed?: boolean;
+  relaxed?: boolean | undefined;
 }
 
 /**
@@ -146,7 +146,7 @@ interface BooleanFilterRow {
   key: BooleanFilterKey;
   checkbox: string;
   summary: string;
-  relaxed?: boolean;
+  relaxed?: boolean | undefined;
 }
 
 const BOOLEAN_FILTERS: readonly BooleanFilterRow[] = [
@@ -228,7 +228,7 @@ const LIST_FILTERS: readonly ListFilter[] = [
 ];
 
 /** The filters a query currently carries, with the labels the collapsed panel shows. */
-function activeFilters(query: SearchQuery): { label: string; relaxed: boolean }[] {
+function activeFilters(query: SearchQuery): Array<{ label: string; relaxed: boolean }> {
   return LIST_FILTERS.filter((filter) => filter.active(query)).map((filter) => ({
     label: filter.label(query),
     relaxed: filter.relaxed === true,

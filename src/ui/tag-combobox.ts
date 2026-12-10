@@ -42,7 +42,7 @@ export interface TagComboboxOptions {
   input: HTMLInputElement;
   signal: AbortSignal;
   /** Called after a tag is inserted or removed, once the input holds a committed term. */
-  onCommit?: () => void;
+  onCommit?: (() => void) | undefined;
   deps?: Partial<TagComboboxDeps>;
 }
 

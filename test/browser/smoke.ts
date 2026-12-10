@@ -355,12 +355,12 @@ async function runFull(browser: Browser): Promise<void> {
   await expectAccessible(reader.page, "reader");
   await reader.context.close();
 
-  const views: readonly {
+  const views: ReadonlyArray<{
     path: string;
     selector: string;
     label: string;
     count?: number;
-  }[] = [
+  }> = [
     { path: "/favorites.php", selector: ".favorites-tabs", label: "favorites" },
     { path: "/toplist.php", selector: ".toplist-section", label: "toplist" },
     { path: "/torrents.php", selector: ".torrent-row", label: "torrents", count: 3 },

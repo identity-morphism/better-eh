@@ -4,8 +4,12 @@
 
 - [Bun](https://bun.sh/) bundles, type-checks, lints, formats and serves. The exact canary is pinned
   twice in `package.json` (`packageManager` and the `bun` devDependency); every script that runs
-  JavaScript goes through `./node_modules/.bin/bun`, and CI bootstraps with released 1.4.4 only to
-  install that binary. `prek` runs the pinned `bun lint --fix` and `bun fmt --no-script`. Every
+  JavaScript goes through `./node_modules/.bin/bun`, and CI bootstraps with released 1.4.5 only to
+  install that binary. Dependabot ignores the `bun` pin, so bump it by hand — both places together,
+  then `bun run check && bun run test` — roughly quarterly, or when stable Bun ships `lint` and the
+  canary pin can go away entirely. A bump only lands when the gates pass on the new binary.
+  `prek` runs the pinned `bun lint --fix` and `bun fmt --no-script` (install the hooks once per
+  clone with `prek install`; there is no package script for it). Every
   script invokes the pinned
   binary directly (`./node_modules/.bin/bun lint --no-script`), so the stable bootstrap Bun never
   interprets a subcommand it lacks; the canary provides `lint`, `fmt` and `check` itself.
@@ -56,7 +60,7 @@ unreadable with the shell: add the row to `src/routes/index.ts` and a `load`/`pa
 ## Static checks
 
 ```bash
-bun run check            # format check + lint + type check
+bun run check            # format check + lint + type check + dependency audit
 bun run test             # fixtures across parse, data, tags, transport, fetch, routes, viewer, ui and scripts; one global per file
 bun run test:coverage    # the same suite, then the src/ line-coverage floor CI enforces
 bun run test:browser     # built userscript smoke gate (Playwright, local fixtures, axe)
@@ -66,6 +70,7 @@ bun run lint             # pinned bun lint
 bun run lint:fix         # bun lint --no-script --fix
 bun run format           # bun fmt
 bun run format:check     # bun fmt --check
+bun run audit            # dependency vulnerabilities at moderate severity and up (CI also runs this)
 bun run check:pr-version # fails when a pull request moves the release version (CI passes the PR base SHA; a bare run defaults to origin/master and skips when that ref does not resolve)
 ```
 

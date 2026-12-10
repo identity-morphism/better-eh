@@ -154,7 +154,7 @@ interface ResultCardOptions {
   /** Show the favorite button and keep the posted-date mark in step (default true). */
   favorite?: boolean;
   /** Extra line under the meta row, e.g. a favorites note. */
-  note?: string;
+  note?: string | undefined;
   /** Extra class on the article (base is `card`). */
   className?: string;
   /**

@@ -3,8 +3,8 @@ import { el } from "./dom";
 export interface CoverImageOptions {
   src: string;
   /** Declared size, when the site pins one, so the box keeps the image's aspect. */
-  width?: number;
-  height?: number;
+  width?: number | undefined;
+  height?: number | undefined;
   className?: string;
   /** Fetch at high priority (the gallery's own cover). */
   priority?: boolean;

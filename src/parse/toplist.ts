@@ -241,7 +241,7 @@ function userEntries(doc: Document, url: string): ToplistEntry[] {
   for (const row of doc.querySelectorAll("table.itg tr")) {
     const ranks: Element[] = [];
     const scores: Element[] = [];
-    const links: (Element | null)[] = [];
+    const links: Array<Element | null> = [];
     for (const cell of tdCells(row)) {
       if (cell.classList.contains("dr")) {
         ranks.push(cell);

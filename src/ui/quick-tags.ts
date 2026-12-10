@@ -28,13 +28,13 @@ export interface QuickTagsHandle {
 export function renderQuickTags(options: QuickTagsOptions): QuickTagsHandle {
   const { signal } = options;
   let tags = quickTags();
-  const entries: {
+  const entries: Array<{
     tag: QuickTag;
     node: HTMLButtonElement;
     /** The tag's expression terms, parsed once; every one must be present to press it. */
     keys: string[];
     on?: boolean;
-  }[] = [];
+  }> = [];
   const row = el("div", { class: "quick-tags", role: "group", "aria-label": "Quick tags" });
 
   const refresh = (next?: string): void => {

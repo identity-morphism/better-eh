@@ -32,7 +32,7 @@ export interface PopoverRequest {
   /** Move focus into the panel on open. */
   autoFocus?: boolean;
   /** Close the panel when this signal aborts, as view teardown does. */
-  signal?: AbortSignal;
+  signal?: AbortSignal | undefined;
   onClose?: () => void;
 }
 

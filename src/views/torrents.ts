@@ -8,7 +8,7 @@ import { numberedPager } from "../ui/pager";
 import { nativePageAction, statePanel } from "../ui/state-panel";
 import type { ViewContext } from "./context";
 
-const STATUS_OPTIONS: readonly { status: TorrentStatus; label: string }[] = [
+const STATUS_OPTIONS: ReadonlyArray<{ status: TorrentStatus; label: string }> = [
   { status: "all", label: "All" },
   { status: "seeded", label: "Seeded" },
   { status: "unseeded", label: "Unseeded" },
@@ -180,7 +180,7 @@ function filterBar(data: TorrentPage, ctx: ViewContext): HTMLElement {
 function tableHead(data: TorrentPage): HTMLTableSectionElement {
   const row = el("tr");
   // `null` sorts by the site's default (newest first); the other keys are the site's own `o` values.
-  const columns: readonly [string, string, string | null | undefined][] = [
+  const columns: ReadonlyArray<[string, string, string | null | undefined]> = [
     ["Added", "torrent-added", null],
     ["Torrent Name", "torrent-name", undefined],
     ["Gallery", "is-right torrent-gallery", undefined],

@@ -9,12 +9,12 @@ import type { Suggestion } from "../tags/suggest";
 import { el, nsClass } from "./dom";
 
 /** Wrap the matched slice of `text` in `<mark>`; the rest stays plain text nodes. */
-export function highlight(text: string, start: number, length: number): (Node | string)[] {
+export function highlight(text: string, start: number, length: number): Array<Node | string> {
   if (start < 0 || length <= 0) {
     return [text];
   }
   const end = start + length;
-  const nodes: (Node | string)[] = [
+  const nodes: Array<Node | string> = [
     text.slice(0, start),
     el("mark", { text: text.slice(start, end) }),
   ];

@@ -3,11 +3,11 @@ export type Child = Node | string | number | null | undefined | false;
 type EventHandler = (event: Event) => void;
 
 interface Props {
-  onclick?(event: MouseEvent): void;
-  onpointerdown?(event: PointerEvent): void;
-  onpointerenter?(event: PointerEvent): void;
-  onpointermove?(event: PointerEvent): void;
-  onfocusin?(event: FocusEvent): void;
+  onclick?: ((event: MouseEvent) => void) | undefined;
+  onpointerdown?: ((event: PointerEvent) => void) | undefined;
+  onpointerenter?: ((event: PointerEvent) => void) | undefined;
+  onpointermove?: ((event: PointerEvent) => void) | undefined;
+  onfocusin?: ((event: FocusEvent) => void) | undefined;
   [key: string]:
     | string
     | number
@@ -19,14 +19,6 @@ interface Props {
     | ((event: PointerEvent) => void)
     | ((event: FocusEvent) => void);
 }
-
-const EXPLICIT_EVENT_NAMES: Readonly<Record<string, string>> = {
-  onclick: "click",
-  onpointerdown: "pointerdown",
-  onpointerenter: "pointerenter",
-  onpointermove: "pointermove",
-  onfocusin: "focusin",
-};
 
 /**
  * Create an element with attributes, events, and children.
@@ -52,8 +44,6 @@ export function el<K extends keyof HTMLElementTagNameMap>(
       node.textContent = String(value);
     } else if (key === "style") {
       node.style.cssText = String(value);
-    } else if (typeof value === "function" && key in EXPLICIT_EVENT_NAMES) {
-      node.addEventListener(EXPLICIT_EVENT_NAMES[key] as string, value as EventHandler);
     } else if (key.startsWith("on") && typeof value === "function") {
       node.addEventListener(key.slice(2).toLowerCase(), value as EventHandler);
     } else {

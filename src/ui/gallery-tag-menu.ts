@@ -15,7 +15,7 @@ export interface TagMenuHandlers extends TagVoteTransports, MyTagTransports {
   /** Exact-match search token for this tag, if the page carried one. */
   token: string | null;
   /** The saved My Tags state for this tag, when the marks cache has it. */
-  mark?: (tag: string) => UserTagState | undefined;
+  mark?: ((tag: string) => UserTagState | undefined) | undefined;
 }
 
 function wikiHref(tag: string): string {
