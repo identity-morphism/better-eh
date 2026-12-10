@@ -24,6 +24,8 @@ interface PagedRegionOptions<T> {
   placeSentinel: (node: HTMLElement) => void;
   /** After a mode switch or appended page, e.g. re-sync a "N of M" label. */
   onSync?: () => void;
+  /** Register the sentinel's fetch so a history restore can pull pages one at a time. */
+  registerAdvance?: (next: () => Promise<boolean>) => () => void;
 }
 
 /**
@@ -48,6 +50,7 @@ export function createPagedRegion<T>({
   append,
   placeSentinel,
   onSync,
+  registerAdvance,
 }: PagedRegionOptions<T>): void {
   const fillSlot = (node: HTMLElement | null): void => {
     slot.replaceChildren(...(node === null ? [] : [node]));
@@ -87,6 +90,7 @@ export function createPagedRegion<T>({
       // Forward fail/end syncs too: the sentinel's onChange covers append, failure and end,
       // where the append wrapper alone only ever saw successful pages.
       onChange: onSync,
+      registerAdvance,
     });
     placeSentinel(scroll.element);
     onSync?.();

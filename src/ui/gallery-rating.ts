@@ -1,10 +1,9 @@
 import type { GalleryPost } from "../data/gallery-actions";
 import { rateGallery } from "../data/gallery-actions";
 import type { GalleryApiConfig, GalleryRating } from "../types";
-import { buttonEl, el, whenAborted } from "./dom";
+import { buttonEl, countText, el, whenAborted } from "./dom";
 import { createPendingAction } from "./pending-action";
 import { HALF_STEPS, halfClass, litHalves, starGlyphs } from "./stars";
-import { countText } from "./text";
 import { showToast } from "./toast";
 
 /** Inputs for {@link ratingControl}. */

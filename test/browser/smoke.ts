@@ -335,6 +335,16 @@ async function runFull(browser: Browser): Promise<void> {
   }
   await expectAccessible(reader.page, "reader shortcuts via button");
   await reader.page.keyboard.press("Escape");
+  // The jump editor closes on Escape without tearing down twice: detaching the focused
+  // field fires focusout synchronously, which must not re-enter the removal (pageerror).
+  await reader.page.keyboard.press("g");
+  await reader.page.waitForSelector(".page-jump-input", { timeout: 15_000 });
+  await reader.page.keyboard.press("Escape");
+  await reader.page.waitForFunction(
+    () => document.querySelector(".page-jump-input") === null,
+    undefined,
+    { timeout: 15_000 },
+  );
   await reader.page.keyboard.press("ArrowRight");
   await reader.page.waitForURL(/-3\/?$/u, { timeout: 15_000 });
   await reader.page.waitForFunction(
@@ -457,6 +467,18 @@ async function runMobile(browser: Browser): Promise<void> {
   if (!(await list.page.evaluate(() => matchMedia("(pointer: coarse)").matches))) {
     fail("phone context did not report a coarse pointer");
   }
+  // Category chips scroll on one row at phone widths instead of wrapping over the covers.
+  const chipTops = await list.page.evaluate(
+    () =>
+      new Set(
+        [...document.querySelectorAll<HTMLElement>(".cat-chip")].map((chip) =>
+          Math.round(chip.getBoundingClientRect().top),
+        ),
+      ).size,
+  );
+  if (chipTops !== 1) {
+    fail(`mobile category chips wrapped onto ${chipTops} rows`);
+  }
   await expectAccessible(list.page, "mobile list");
   await list.context.close();
 
@@ -470,6 +492,47 @@ async function runMobile(browser: Browser): Promise<void> {
 
   const reader = await open({ path: "/s/hash123/987654-2/", browser, mobile: true });
   await reader.page.waitForSelector("#reader", { timeout: 15_000 });
+  // At phone widths the centered page counter must clear the bottom-right page links.
+  const counterOverlapsLinks = await reader.page.evaluate(() => {
+    const counter = document.querySelector("#hud-counter")?.getBoundingClientRect();
+    if (counter === undefined) {
+      return false;
+    }
+    return [...document.querySelectorAll<HTMLAnchorElement>("#page-links a")]
+      .filter((link) => !link.hidden)
+      .some((link) => {
+        const rect = link.getBoundingClientRect();
+        return (
+          counter.left < rect.right &&
+          rect.left < counter.right &&
+          counter.top < rect.bottom &&
+          rect.top < counter.bottom
+        );
+      });
+  });
+  if (counterOverlapsLinks) {
+    fail("mobile reader page counter overlaps the page links");
+  }
+  // The HUD title clamps to two lines, and the painted chevron pill keeps its full target.
+  const hud = await reader.page.evaluate(() => {
+    const title = document.querySelector("#hud-title")?.getBoundingClientRect();
+    const first = document.querySelector("#hud-first")?.getBoundingClientRect();
+    return {
+      titleHeight: title?.height ?? 0,
+      firstWidth: first?.width ?? 0,
+      firstHeight: first?.height ?? 0,
+    };
+  });
+  if (hud.titleHeight > 64) {
+    fail(
+      `mobile reader HUD title is ${Math.round(hud.titleHeight)}px tall, expected a two-line clamp`,
+    );
+  }
+  if (hud.firstWidth < 44 || hud.firstHeight < 44) {
+    fail(
+      `mobile reader chevron target shrank to ${Math.round(hud.firstWidth)}x${Math.round(hud.firstHeight)}`,
+    );
+  }
   await expectAccessible(reader.page, "mobile reader");
   await reader.context.close();
 

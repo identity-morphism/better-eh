@@ -338,4 +338,31 @@ describe("gallery infinite scroll", () => {
     );
     expect(host.querySelectorAll(".gallery-paging .pager-btn").length).toBeGreaterThan(0);
   });
+
+  test("registers loadNext for the shell and unregisters on stop", async () => {
+    const appended: string[][] = [];
+    const registered: { advance: (() => Promise<boolean>) | null } = { advance: null };
+    let unregistered = false;
+    const controller = infiniteScroll<string>({
+      next: "/p1",
+      key: (value) => value,
+      noun: "items",
+      signal: new AbortController().signal,
+      load: (url) =>
+        Promise.resolve(url === "/p1" ? { items: ["one"], next: null } : { items: [], next: null }),
+      append: (items) => appended.push([...items]),
+      registerAdvance: (next) => {
+        registered.advance = next;
+        return () => {
+          unregistered = true;
+        };
+      },
+    });
+
+    expect(await registered.advance?.()).toBe(true);
+    expect(appended).toEqual([["one"]]);
+
+    controller.stop();
+    expect(unregistered).toBe(true);
+  });
 });

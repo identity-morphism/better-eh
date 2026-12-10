@@ -29,8 +29,9 @@
 }
 
 .eh-banner {
-  @apply flex w-full max-w-[760px] items-start gap-2.5 rounded-control bg-danger-surface px-3 py-2.5 text-control leading-relaxed text-danger-text shadow-float;
+  @apply flex w-full max-w-[760px] items-start gap-2.5 rounded-control bg-danger-surface px-3 py-2.5 text-control leading-relaxed text-danger-text;
   border: 1px solid var(--color-danger-line);
+  box-shadow: var(--shadow-float);
 }
 
 .eh-banner svg {
@@ -55,7 +56,9 @@
 }
 
 .eh-toast {
-  @apply fixed bottom-[26px] left-1/2 rounded-chip bg-panel px-4 py-2 text-control text-fg opacity-0 shadow-float;
+  @apply fixed left-1/2 rounded-chip bg-panel px-4 py-2 text-control text-fg opacity-0;
+  box-shadow: var(--shadow-float);
+  bottom: max(26px, calc(env(safe-area-inset-bottom, 0px) + 12px));
   z-index: var(--z-toast);
   border: 1px solid var(--color-line-strong);
   pointer-events: none;
@@ -102,6 +105,14 @@ body.is-loading .eh-loading {
 .error-view {
   @apply mx-auto my-16 max-w-[560px] rounded-card bg-panel p-8 text-center;
   border: 1px solid var(--color-line-strong);
+  box-shadow: var(--shadow-card-hover);
+}
+
+/* The neutral panel carries the accent hairline the error panel gets from its icon. */
+.empty-state {
+  box-shadow:
+    inset 0 2px 0 color-mix(in srgb, var(--color-accent) 55%, transparent),
+    var(--shadow-card-hover);
 }
 
 .state-icon {

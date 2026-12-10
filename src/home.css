@@ -5,13 +5,13 @@
 }
 
 .home-nav-link {
-  @apply rounded-none bg-panel text-meta text-muted no-underline;
+  @apply rounded-chip bg-panel text-meta text-muted no-underline;
   padding: 4px 8px;
   border: 1px solid var(--color-line-strong);
   transition:
-    color 0.15s,
-    background-color 0.15s,
-    border-color 0.15s;
+    color var(--motion-fast),
+    background-color var(--motion-fast),
+    border-color var(--motion-fast);
 }
 
 .home-nav-link:hover {
@@ -29,6 +29,7 @@
 .home-section {
   @apply flex min-w-0 flex-col gap-2 p-4 panel-surface;
   border: 1px solid var(--color-line);
+  box-shadow: var(--shadow-card);
 }
 
 .home-section-title {
@@ -58,7 +59,7 @@
 }
 
 .home-fact dd {
-  @apply m-0 shrink-0 text-fg tabular-nums;
+  @apply m-0 shrink-0 text-fg;
   font-weight: 600;
 }
 

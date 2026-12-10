@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
 import { createAppShell, isFragmentOnlyChange } from "../../src/app-shell";
-import type { ShellEnvironment } from "../../src/app-shell";
 import { parseRoute } from "../../src/router";
 import { createRouteViews } from "../../src/routes";
 import { nativeUrl } from "../../src/routes/identity";
@@ -76,13 +75,22 @@ function construct(): Harness {
       return;
     }
     current = new URL(String(next), current.href);
-    // UI modules still resolve relative links and the site label through the global.
-    globals.location = current;
   };
 
-  const location = {
+  // The shell and the views read `location` and `history` as globals; install the fakes there so
+  // every module sees the same address surface.
+  globals.location = {
     get href() {
       return current.href;
+    },
+    get hostname() {
+      return current.hostname;
+    },
+    get origin() {
+      return current.origin;
+    },
+    get pathname() {
+      return current.pathname;
     },
     assign: moveTo,
     replace: moveTo,
@@ -99,6 +107,7 @@ function construct(): Harness {
       moveTo(nextUrl);
     },
   };
+  globals.history = history;
 
   Object.assign(view, {
     scrollTo: () => undefined,
@@ -124,6 +133,11 @@ function construct(): Harness {
 
   const loads: string[] = [];
   const navigatorState = { onLine: true, connection: undefined };
+  Object.defineProperty(globals, "navigator", {
+    value: navigatorState,
+    configurable: true,
+    writable: true,
+  });
   let active: Respond = respond;
   const views = createRouteViews({
     document: (requestUrl: string, _options?: DocumentOptions) => {
@@ -137,21 +151,7 @@ function construct(): Harness {
     retryWithNl: () => Promise.resolve(null),
   });
 
-  const env: ShellEnvironment = {
-    url: () => current.href,
-    location,
-    history,
-    document,
-    navigator: navigatorState,
-    window: view,
-    // The shell only defers until <html> exists, which linkedom always provides.
-    setTimeout: (handler) => {
-      handler();
-      return 0;
-    },
-    views,
-  };
-  createAppShell(env).boot();
+  createAppShell((route) => views.routeView(route)).boot();
 
   const host = requireNode<HTMLElement>(document, "#eh-view");
   return {
@@ -228,7 +228,7 @@ beforeEach(() => {
 });
 
 describe("boot shell", () => {
-  test("boots the shell from one injected environment and leaves the site's page behind", () => {
+  test("boots the shell on the installed globals and leaves the site's page behind", () => {
     const { document, view, host } = construct();
 
     expect(requireNode(document, "a.eh-skip").getAttribute("href")).toBe("#eh-view");
@@ -321,7 +321,7 @@ describe("boot shell", () => {
     expect(host.querySelector(".error-view")).toBeNull();
   });
 
-  test("reports an offline connection from the injected navigator", async () => {
+  test("reports an offline connection from the navigator global", async () => {
     const harness = construct();
     const { document, host } = harness;
     harness.setOnline(false);
@@ -413,7 +413,7 @@ describe("boot shell", () => {
     );
   });
 
-  test("back and forward move through the injected history", async () => {
+  test("back and forward move through the history global", async () => {
     const harness = construct();
     const { document, host } = harness;
     harness.setRespond((requested) =>

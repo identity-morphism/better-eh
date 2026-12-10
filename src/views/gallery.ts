@@ -30,7 +30,7 @@ import type { GalleryApiConfig, GalleryData, GalleryThumb } from "../types";
 import type { ActionMenuItem } from "../ui/action-menu";
 import { bindContextMenu, openActionMenu } from "../ui/action-menu";
 import { coverImg } from "../ui/cover-image";
-import { appendChildren, buttonEl, el, icon, whenAborted } from "../ui/dom";
+import { appendChildren, buttonEl, countText, el, icon, openPopup, whenAborted } from "../ui/dom";
 import { favoriteButton } from "../ui/favmenu";
 import { createFavoriteState } from "../ui/favorite-state";
 import { commentsSection } from "../ui/gallery-comments";
@@ -41,10 +41,8 @@ import type { TagRow, TagRowActions } from "../ui/gallery-tag-row";
 import type { PageSource } from "../ui/page-cursor";
 import { createPagedRegion } from "../ui/paged-region";
 import { pager } from "../ui/pager";
-import { openPopup } from "../ui/popup-window";
 import { starRow } from "../ui/stars";
 import { nativeEmptyPanel, nativePageAction } from "../ui/state-panel";
-import { countText } from "../ui/text";
 import { displayTitlePrimary, titleNodes } from "../ui/title";
 import { showToast } from "../ui/toast";
 import { renderTopbar } from "../ui/topbar";
@@ -683,6 +681,7 @@ export function renderGallery(
   if (emptyThumbs === null) {
     createPagedRegion<GalleryThumb>({
       signal: ctx.signal,
+      registerAdvance: ctx.registerPageAdvance,
       next: data.nextHref,
       initial: data.thumbs,
       key: (thumb) => String(thumb.label),

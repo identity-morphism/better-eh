@@ -8,6 +8,7 @@ body {
 html {
   background: var(--color-canvas);
   color-scheme: dark;
+  scrollbar-color: var(--color-line-strong) transparent;
 }
 
 body.eh-body {
@@ -103,9 +104,22 @@ a {
   background: var(--color-panel);
   color: var(--color-fg);
   transition:
-    color 0.15s,
-    background-color 0.15s,
-    border-color 0.15s;
+    color var(--motion-fast),
+    background-color var(--motion-fast),
+    border-color var(--motion-fast),
+    box-shadow var(--motion-fast),
+    transform var(--motion-fast);
+}
+
+/* The press step: a boxed control answers the pointer before its action lands. */
+.btn:active,
+.icon-btn:active,
+.pager-btn:active,
+.pager-num:active,
+.fav-btn:active,
+.comment-vote:active,
+.settings-key-capture:active {
+  transform: translateY(1px);
 }
 
 .icon-btn:hover,
@@ -164,8 +178,8 @@ a {
   @apply inline-grid cursor-pointer place-items-center border-0 bg-transparent p-0;
   color: var(--color-muted);
   transition:
-    color 0.15s,
-    background-color 0.15s;
+    color var(--motion-fast),
+    background-color var(--motion-fast);
 }
 
 /* Rows clip their content, so their focus ring sits inside the border. */
@@ -183,9 +197,15 @@ a {
   height: var(--chip-h);
   font-weight: 600;
   transition:
-    color 0.15s,
-    background-color 0.15s,
-    border-color 0.15s;
+    color var(--motion-fast),
+    background-color var(--motion-fast),
+    border-color var(--motion-fast),
+    transform var(--motion-fast);
+}
+
+.cat-chip:active,
+.quick-tag:active {
+  transform: translateY(1px);
 }
 
 /* A clickable row: menu item, tab, rail link, sort filter. One shape and one hover. Current
@@ -210,9 +230,9 @@ a {
   gap: 4px;
   padding-inline: 8px;
   transition:
-    color 0.15s,
-    background-color 0.15s,
-    border-color 0.15s;
+    color var(--motion-fast),
+    background-color var(--motion-fast),
+    border-color var(--motion-fast);
 }
 
 .topbar-clear:hover,
@@ -366,10 +386,12 @@ a {
   display: none;
 }
 
-/* `.favorites-tabs` wraps on wide screens, so it only fades once the media query makes it scroll. */
-.settings-jump,
-.toplist-jump,
-.topbar-tabs,
+/* A row fades only while `syncScrollEdges` says it actually overflows; at rest a mask slices
+   the last label for no reason. `.favorites-tabs` wraps on wide screens, so it only fades once
+   the media query in favorites.css makes it scroll. */
+.settings-jump[data-scrollable],
+.toplist-jump[data-scrollable],
+.topbar-tabs[data-scrollable],
 .search-filters[data-scrollable] {
   mask-image: var(--scroll-fade);
 }
@@ -423,6 +445,31 @@ input[type="radio"] {
   color: var(--color-danger-text);
 }
 
+/* Numeric columns share tabular figures as one plain declaration. The utility would repeat its
+   long variable-composition fallback list at every site; the property alone is the same step. */
+.list-summary,
+.favorites-tab-count,
+.favorites-move-count,
+.rating-count,
+.comment-posted,
+.gallery-meta,
+.gallery-torrent-meta-item .fact-value,
+.home-fact dd,
+.card-meta,
+.my-tags-count,
+.my-tags-row-state,
+.my-tags-bulk-count,
+.pager-num,
+.toplist-rank,
+.toplist-score,
+.torrent-gallery,
+.torrent-size,
+.torrent-seeds,
+.torrent-peers,
+.torrent-downloads {
+  font-variant-numeric: tabular-nums;
+}
+
 /* ---------------------------------------------------------------- top bar */
 
 .topbar {
@@ -435,7 +482,11 @@ input[type="radio"] {
   gap: 6px;
   margin: 0 -28px;
   padding: 14px 28px 10px;
-  background: linear-gradient(var(--color-canvas) 82%, transparent);
+  /* A solid, blurred bar: covers scrolling under it instead of letting rows ghost through a
+     gradient, with one hairline to say where the chrome ends. */
+  border-bottom: 1px solid color-mix(in srgb, var(--color-line) 55%, transparent);
+  background: color-mix(in srgb, var(--color-canvas) 88%, transparent);
+  backdrop-filter: blur(12px);
 }
 
 .topbar-main {
@@ -460,6 +511,7 @@ input[type="radio"] {
   @apply inline-flex shrink-0 items-center rounded-control bg-parchment text-control font-extrabold tracking-[0.08em] text-burgundy no-underline;
   height: var(--control-h);
   padding-inline: 12px;
+  box-shadow: var(--shadow-card);
 }
 
 .topbar-search {
@@ -467,16 +519,19 @@ input[type="radio"] {
   height: var(--control-h);
   padding-left: 10px;
   border: 1px solid var(--color-line-strong);
+  box-shadow: var(--shadow-card);
   transition:
-    color 0.15s,
-    background-color 0.15s,
-    border-color 0.15s;
+    color var(--motion-fast),
+    background-color var(--motion-fast),
+    border-color var(--motion-fast),
+    box-shadow var(--motion-fast);
 }
 
 .topbar-search:focus-within {
-  /* The focus border is the sole mouse-focus indicator, so it takes the 3:1-clearing step. */
+  /* The focus border is the sole mouse-focus indicator, so it takes the 3:1-clearing step; the
+     ring around it stays a soft link-colour halo rather than a second hard outline. */
   @apply border-accent-text;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 55%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-link) 22%, transparent);
 }
 
 .topbar-search-icon {
@@ -535,8 +590,8 @@ input[type="radio"] {
   padding-inline: 10px;
   font-weight: 600;
   transition:
-    color 0.15s,
-    background-color 0.15s;
+    color var(--motion-fast),
+    background-color var(--motion-fast);
 }
 
 .topbar-clear,

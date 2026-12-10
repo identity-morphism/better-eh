@@ -85,6 +85,10 @@
   border-bottom: 1px solid var(--color-line);
 }
 
+.torrent-table tbody tr:hover .torrent-cell {
+  background: color-mix(in srgb, var(--color-panel-hover) 45%, transparent);
+}
+
 .torrent-table tbody tr:last-child .torrent-cell {
   @apply border-b-0;
 }
@@ -114,7 +118,7 @@
 .torrent-seeds,
 .torrent-peers,
 .torrent-downloads {
-  @apply whitespace-nowrap tabular-nums;
+  @apply whitespace-nowrap;
 }
 
 /* Truncation has to happen on an inline-block inside the cell; `max-width` on a <td> is ignored by

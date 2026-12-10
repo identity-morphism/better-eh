@@ -23,11 +23,11 @@
 }
 
 .my-tags-count {
-  @apply text-control text-muted tabular-nums;
+  @apply text-control text-muted;
 }
 
 .my-tags-readonly {
-  @apply m-0 bg-panel px-3 py-2 text-control text-muted;
+  @apply m-0 rounded-row bg-panel px-3 py-2 text-control text-muted;
   border: 1px solid var(--color-line);
 }
 
@@ -37,8 +37,9 @@
 
 .my-tags-add,
 .my-tags-row {
-  @apply flex flex-col gap-2 bg-panel p-3;
+  @apply flex flex-col gap-2 rounded-card bg-panel p-3;
   border: 1px solid var(--color-line);
+  box-shadow: var(--shadow-card);
 }
 
 .my-tags-add-title {
@@ -68,7 +69,7 @@
 }
 
 .my-tags-row-state {
-  @apply text-meta text-muted tabular-nums;
+  @apply text-meta text-muted;
 }
 
 /* Both the add form and every row use this control block. */
@@ -109,10 +110,6 @@
 
 .my-tags-bulk {
   @apply flex flex-wrap items-center gap-2 text-control text-muted;
-}
-
-.my-tags-bulk-count {
-  @apply tabular-nums;
 }
 
 .my-tags-bulk-target {

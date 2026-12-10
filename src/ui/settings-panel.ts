@@ -18,8 +18,7 @@ import {
   SELECT_FIELDS,
 } from "../settings-schema";
 import type { UserSettings } from "../types";
-import { copyText } from "./clipboard";
-import { buttonEl, el } from "./dom";
+import { buttonEl, copyText, el } from "./dom";
 import { createCheckbox, createSelect } from "./form-controls";
 import { announceInto } from "./live-region";
 import type { DraftBinding } from "./settings-draft";

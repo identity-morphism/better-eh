@@ -18,9 +18,9 @@
   padding-inline: 12px;
   border: 1px solid var(--color-line);
   transition:
-    color 0.15s,
-    background-color 0.15s,
-    border-color 0.15s;
+    color var(--motion-fast),
+    background-color var(--motion-fast),
+    border-color var(--motion-fast);
 }
 
 .favorites-tab:hover {
@@ -38,7 +38,7 @@
 }
 
 .favorites-tab-count {
-  @apply text-meta text-muted tabular-nums;
+  @apply text-meta text-muted;
 }
 
 /* The active tab sits on the lighter hover surface, which costs a step of contrast. */
@@ -72,7 +72,7 @@
 @media (hover: hover) {
   .favorites-select {
     opacity: 0;
-    transition: opacity 0.15s;
+    transition: opacity var(--motion-fast);
   }
 
   .favorites-card:hover .favorites-select,
@@ -93,7 +93,8 @@
 }
 
 .favorites-bulk {
-  @apply fixed left-1/2 flex max-w-[calc(100vw-2rem)] flex-wrap items-center gap-2 rounded-card bg-panel px-3 py-2 shadow-float;
+  @apply fixed left-1/2 flex max-w-[calc(100vw-2rem)] flex-wrap items-center gap-2 rounded-card bg-panel px-3 py-2;
+  box-shadow: var(--shadow-float);
   z-index: var(--z-bulk);
   bottom: max(1rem, env(safe-area-inset-bottom));
   border: 1px solid var(--color-line-strong);
@@ -126,7 +127,7 @@
 }
 
 .favorites-move-count {
-  @apply shrink-0 text-meta text-muted tabular-nums;
+  @apply shrink-0 text-meta text-muted;
 }
 
 .favorites-move-empty {

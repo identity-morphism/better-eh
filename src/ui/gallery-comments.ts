@@ -8,7 +8,6 @@ import { isSiteHost } from "../site";
 import type { HtmlResponse } from "../transport/loader";
 import type { GalleryApiConfig, GalleryComment, GalleryData } from "../types";
 import { appendChildren, buttonEl, el } from "./dom";
-import { errorText } from "./error-text";
 import { createPendingAction } from "./pending-action";
 import { showToast } from "./toast";
 
@@ -262,7 +261,7 @@ function commentCard(
                   await deps.refresh(page);
                 } catch (error) {
                   if (!aborted()) {
-                    showToast(errorText(error));
+                    showToast(error instanceof Error ? error.message : "Something went wrong.");
                   }
                 }
               },
@@ -369,7 +368,7 @@ export function commentsSection(options: CommentSectionOptions): HTMLElement {
       // The post succeeded but the page did not refresh: put focus on the recovery action so the
       // failure is actionable without hunting for it.
       status.querySelector<HTMLElement>(".comment-retry")?.focus();
-      showToast(errorText(error));
+      showToast(error instanceof Error ? error.message : "Something went wrong.");
     }
   };
 

@@ -12,6 +12,7 @@
   @apply bg-surface;
   padding: 12px 16px;
   border: 1px solid var(--color-line);
+  box-shadow: var(--shadow-card);
   /* The sticky topbar and the sticky jump row own the top of the viewport. */
   scroll-margin-top: var(--sticky-reading-line, 96px);
   border-radius: var(--radius-card);
@@ -54,12 +55,17 @@
   gap: 8px;
   padding: 4px 8px;
   transition:
-    color 0.15s,
-    background-color 0.15s,
-    border-color 0.15s;
+    color var(--motion-fast),
+    background-color var(--motion-fast),
+    border-color var(--motion-fast);
 }
 
 .settings-row:hover {
+  @apply bg-panel-hover text-fg;
+}
+
+/* Keyboard focus inside a row lifts the whole row, matching the hover step. */
+.settings-row:focus-within {
   @apply bg-panel-hover text-fg;
 }
 
@@ -115,10 +121,12 @@
 /* Sticky action bar */
 
 .settings-actions {
-  @apply sticky bottom-0 mt-2 flex flex-wrap items-center gap-2 bg-canvas;
+  @apply sticky bottom-0 mt-2 flex flex-wrap items-center gap-2;
   z-index: var(--z-sticky-bar);
   padding: 12px 4px;
   border-top: 1px solid var(--color-line);
+  background: color-mix(in srgb, var(--color-canvas) 88%, transparent);
+  backdrop-filter: blur(12px);
 }
 
 .settings-action-buttons {
@@ -181,7 +189,7 @@
 
 .settings-key-name {
   font-weight: 600;
-  font-family: ui-monospace, monospace;
+  font-family: var(--font-mono);
 }
 
 .settings-key-remove {

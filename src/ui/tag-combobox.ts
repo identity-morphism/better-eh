@@ -16,7 +16,7 @@ import { buildSuggestions, effectiveSign, suggestionInsertion } from "../tags/su
 import type { Suggestion, SuggestResult } from "../tags/suggest";
 import type { TagCompletion, TagCompletionInput, TagUsage } from "../tags/usage";
 import { recordTagCompletion, recordTagUse, tagCompletions, tagUsage } from "../tags/usage";
-import { el, whenAborted } from "./dom";
+import { countText, el, whenAborted } from "./dom";
 import type { FrameHandle } from "./frame";
 import { cancelFrame, requestFrame } from "./frame";
 import type { Popover } from "./popover";
@@ -24,7 +24,6 @@ import type { LoadState } from "./tag-combobox-loader";
 import { createComboboxLoader } from "./tag-combobox-loader";
 import { buildComboboxPanel } from "./tag-combobox-panel";
 import { buildSuggestionRow, countsRevision } from "./tag-combobox-render";
-import { countText } from "./text";
 
 const LIMIT = 64;
 

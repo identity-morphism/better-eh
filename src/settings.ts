@@ -11,7 +11,6 @@ import {
 } from "./settings-schema";
 import { STORAGE_KEYS } from "./storage-keys";
 import { createStore, gmStorage } from "./store";
-import type { StoreOptions } from "./store";
 import type { UserSettings } from "./types";
 
 const VERSION = 2;
@@ -30,23 +29,22 @@ function decodeStoredValues(value: unknown): StoredSettingsPatch {
   return isRecord(value) ? value : {};
 }
 
-/** Store options: a missing or outdated record starts from the schema defaults. */
-function settingsOptions(): StoreOptions<StoredSettingsPatch> {
-  return {
-    key: STORAGE_KEYS.settings,
-    version: VERSION,
-    empty: () => ({}),
-    decode: decodeStoredValues,
-  };
-}
-
 function applyStoredScalars(target: UserSettings, values: StoredSettingsPatch): void {
   for (const key of SCALAR_KEYS) {
     applyScalar(target, key, values[key]);
   }
 }
 
-const store = createStore(settingsOptions(), gm);
+/** A missing or outdated record starts from the schema defaults. */
+const store = createStore<StoredSettingsPatch>(
+  {
+    key: STORAGE_KEYS.settings,
+    version: VERSION,
+    empty: () => ({}),
+    decode: decodeStoredValues,
+  },
+  gm,
+);
 
 /** Merge one stored patch over the defaults, salvaging each scalar through the schema. */
 export function settingsFromStored(values: StoredSettingsPatch): Readonly<UserSettings> {

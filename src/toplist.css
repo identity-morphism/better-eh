@@ -3,6 +3,7 @@
 .toplist-tabs {
   @apply sticky z-30 mb-5 grid grid-cols-2 gap-x-4 gap-y-3 rounded-card bg-surface p-4;
   border: 1px solid var(--color-line);
+  box-shadow: var(--shadow-card);
   top: var(--topbar-h, 0px);
 }
 
@@ -27,6 +28,7 @@
 .toplist-section {
   @apply min-w-0 p-3 panel-surface;
   border: 1px solid var(--color-line);
+  box-shadow: var(--shadow-card);
   scroll-margin-top: var(--sticky-reading-line, 96px);
 }
 
@@ -45,9 +47,9 @@
   gap: 8px;
   padding: 2px 6px;
   transition:
-    color 0.15s,
-    background-color 0.15s,
-    border-color 0.15s;
+    color var(--motion-fast),
+    background-color var(--motion-fast),
+    border-color var(--motion-fast);
 }
 
 .toplist-row:hover {
@@ -55,7 +57,7 @@
 }
 
 .toplist-rank {
-  @apply w-7 shrink-0 text-right text-meta text-muted tabular-nums;
+  @apply w-7 shrink-0 text-right text-meta text-muted;
   font-weight: 600;
 }
 
@@ -68,7 +70,7 @@
 }
 
 .toplist-score {
-  @apply ml-auto shrink-0 text-meta text-muted tabular-nums;
+  @apply ml-auto shrink-0 text-meta text-muted;
 }
 
 .toplist-row.is-gallery .toplist-label {

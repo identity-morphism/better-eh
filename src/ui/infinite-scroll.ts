@@ -1,6 +1,4 @@
 import { buttonEl, el, whenAborted } from "./dom";
-import { registerPageAdvance } from "./page-advance";
-import type { UnregisterPageAdvance } from "./page-advance";
 import type { PageCursorState, PageFeedOptions } from "./page-cursor";
 import { createPageCursor } from "./page-cursor";
 
@@ -22,6 +20,8 @@ interface InfiniteScrollOptions<T> extends PageFeedOptions<T> {
   maxChainedPages?: number;
   /** Called after an append, a failure, or the end so the view can re-sync its own chrome. */
   onChange?: () => void;
+  /** Register `loadNext` so a history restore can pull one page at a time past the chain cap. */
+  registerAdvance?: (next: () => Promise<boolean>) => () => void;
   /** View lifetime; aborts observation and in-flight loads. */
   signal: AbortSignal;
 }
@@ -60,6 +60,7 @@ export function infiniteScroll<T>({
   rootMargin = DEFAULT_ROOT_MARGIN,
   maxChainedPages = DEFAULT_MAX_CHAINED_PAGES,
   onChange,
+  registerAdvance,
   signal,
 }: InfiniteScrollOptions<T>): InfiniteScrollHandle {
   const status = el("p", { class: "infinite-status", role: "status" });
@@ -196,7 +197,7 @@ export function infiniteScroll<T>({
     return fetchNext();
   };
 
-  let unregisterAdvance: UnregisterPageAdvance | null = null;
+  let unregisterAdvance: (() => void) | null = null;
 
   const stop = (): void => {
     if (stopped) {
@@ -223,7 +224,7 @@ export function infiniteScroll<T>({
   }
 
   // One page per call, so a history restore can pull as far down as the saved position needs.
-  unregisterAdvance = registerPageAdvance(loadNext);
+  unregisterAdvance = registerAdvance?.(loadNext) ?? null;
 
   return {
     element,

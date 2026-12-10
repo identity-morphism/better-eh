@@ -174,9 +174,13 @@ export function bindPageJump(anchor: HTMLElement, deps: PageJumpDeps): PageJumpC
     if (edit === null) {
       return;
     }
-    edit.remove();
+    // Clear the slot before removing: detaching the focused field fires `focusout`
+    // synchronously, whose handler re-enters close(); with `edit` already null the
+    // inner call returns instead of removing the same form twice, which throws.
+    const form = edit;
     edit = null;
     submitting = false;
+    form.remove();
     anchor.hidden = false;
     anchor.setAttribute("aria-expanded", "false");
     // The controlled form is gone; a dangling `aria-controls` would name nothing.

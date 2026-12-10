@@ -1,5 +1,3 @@
-import { errorText } from "./error-text";
-
 /**
  * One mutation's inputs: the request, how the control marks itself busy, what a success and a
  * failure paint, and where focus goes when a failure replaced the control's content.
@@ -62,7 +60,9 @@ export function createPendingAction(): PendingAction {
           if (hooks.signal.aborted) {
             return false;
           }
-          hooks.failed?.(errorText(error, hooks.failure ?? "The action failed."));
+          hooks.failed?.(
+            error instanceof Error ? error.message : (hooks.failure ?? "The action failed."),
+          );
           recover = true;
           return false;
         }

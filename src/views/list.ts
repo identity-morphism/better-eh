@@ -25,17 +25,16 @@ import {
 import { FRONT_PATH } from "../site";
 import type { ListItem, ListPageData } from "../types";
 import { createCardGrid } from "../ui/card-grid";
-import { buttonEl, el, icon, whenAborted } from "../ui/dom";
+import { buttonEl, countText, el, icon, plural, whenAborted } from "../ui/dom";
 import { createSelect } from "../ui/form-controls";
-import { listHeader } from "../ui/list-header";
 import type { PageSource } from "../ui/page-cursor";
+import { listHeader } from "../ui/page-scaffold";
 import { createPagedRegion } from "../ui/paged-region";
 import { pager } from "../ui/pager";
 import { renderQuickTags } from "../ui/quick-tags";
 import type { QuickTagsHandle } from "../ui/quick-tags";
 import { resultCard } from "../ui/result-card";
 import { nativePageAction, statePanel } from "../ui/state-panel";
-import { countText, plural } from "../ui/text";
 import { renderTopbar } from "../ui/topbar";
 import type { ViewContext } from "./context";
 
@@ -340,7 +339,7 @@ function advancedPanel(query: SearchQuery, ctx: ViewContext): HTMLElement {
   };
 
   const applyButton = buttonEl({
-    class: "btn btn-small",
+    class: "btn btn-primary btn-small",
     type: "submit",
     text: "Apply",
   });
@@ -592,6 +591,7 @@ export function renderList(
   if (empty === null) {
     createPagedRegion<ListItem>({
       signal: ctx.signal,
+      registerAdvance: ctx.registerPageAdvance,
       next: nextHref,
       initial: shownItems,
       key: (item) => item.gid,

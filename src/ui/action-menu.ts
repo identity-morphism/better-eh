@@ -1,7 +1,6 @@
-import { buttonEl, el } from "./dom";
+import { buttonEl, el, openPopup } from "./dom";
 import type { PopoverBinding } from "./popover";
 import { bindPopover, closePopovers } from "./popover";
-import { openPopup } from "./popup-window";
 
 /** One row of an {@link openActionMenu} panel. */
 export type ActionMenuItem =

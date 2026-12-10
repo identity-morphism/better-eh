@@ -2,9 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
 
-import { coreTagData } from "../../src/tags/core";
 import { resetTagCounts } from "../../src/tags/counts";
-import { getTagIndex, loadTagIndex, resetTagIndex } from "../../src/tags/db";
+import { coreTagData, getTagIndex, loadTagIndex, resetTagIndex } from "../../src/tags/db";
 import type { TagEntry, TagIndex } from "../../src/tags/db";
 import type { NamespaceId } from "../../src/tags/model";
 import { TAG_NAMESPACES, tagId } from "../../src/tags/model";
