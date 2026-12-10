@@ -227,9 +227,11 @@ body.eh-viewer .meta-item {
 body:not(.no-cursor) #hud,
 body:not(.no-cursor) #page-info,
 body:not(.no-cursor) #page-nav,
+body:not(.no-cursor) #hud-counter,
 body.hud-pinned #hud,
 body.hud-pinned #page-info,
-body.hud-pinned #page-nav {
+body.hud-pinned #page-nav,
+body.hud-pinned #hud-counter {
   opacity: 1;
   /* Visibility also decides whether a hidden control can take keyboard focus. */
   visibility: visible;
@@ -247,7 +249,8 @@ body.hud-pinned #page-nav button {
 @media (hover: none) {
   #hud,
   #page-info,
-  #page-nav {
+  #page-nav,
+  #hud-counter {
     opacity: 1;
     visibility: visible;
   }
@@ -275,6 +278,17 @@ body.hud-pinned #page-nav button {
 }
 
 #hud-counter {
+  /* The counter owns the bottom-center edge, clear of the file-info stack in the corner. */
+  position: fixed;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  z-index: 10;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.2s,
+    visibility 0.2s;
   font-size: var(--text-section);
   color: var(--color-fg);
   font-weight: 500;
@@ -302,7 +316,7 @@ body.hud-pinned #page-nav button {
   /* Centered like a find bar, outside the HUD stack so the idle-cursor fade cannot hide it. */
   position: fixed;
   left: 50%;
-  bottom: 10px;
+  bottom: 12px;
   transform: translateX(-50%);
   z-index: 30;
   padding: 6px 8px;
