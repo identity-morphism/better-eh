@@ -4,7 +4,25 @@
  * environment.
  */
 
+import { compareStrings } from "../guards";
 import { cleanTagKey, tagNamespace } from "./model";
+
+/**
+ * Clean a key list the one way every index source does: clean each key, drop empties and
+ * duplicates. Order is preserved; producers that need sorted keys sort afterwards.
+ */
+export function cleanTagKeys(keys: readonly string[]): string[] {
+  const cleaned: string[] = [];
+  const seen = new Set<string>();
+  for (const key of keys) {
+    const value = cleanTagKey(key);
+    if (value !== "" && !seen.has(value)) {
+      seen.add(value);
+      cleaned.push(value);
+    }
+  }
+  return cleaned;
+}
 
 /** Reject malformed payloads instead of building a partial index. */
 export function vocabularyGroups(raw: unknown): Map<string, readonly string[]> {
@@ -30,20 +48,18 @@ export function vocabularyGroups(raw: unknown): Map<string, readonly string[]> {
       keys = new Set<string>();
       groups.set(namespace.id, keys);
     }
-    for (const key of Object.keys(tagData)) {
-      const cleaned = cleanTagKey(key);
-      if (cleaned !== "") {
-        keys.add(cleaned);
-      }
+    for (const cleaned of cleanTagKeys(Object.keys(tagData))) {
+      keys.add(cleaned);
     }
   }
 
   const sorted = new Map<string, readonly string[]>();
-  for (const [id, keys] of [...groups.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1))) {
-    sorted.set(
-      id,
-      [...keys].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
-    );
+  for (const [id, keys] of [...groups.entries()].sort((a, b) => compareStrings(a[0], b[0]))) {
+    // A group whose keys all cleaned away carries no vocabulary; drop it rather than encode an
+    // empty group the decoder would reject whole.
+    if (keys.size > 0) {
+      sorted.set(id, [...keys].sort(compareStrings));
+    }
   }
   if (sorted.size === 0) {
     throw new Error("Tag database is empty");

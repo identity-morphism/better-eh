@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { parseTagCountsCsv } from "../../scripts/update-tag-counts";
+import { tagIdentity } from "../../src/tags/model";
 
 const CSV = [
   "tag_name,len",
@@ -19,17 +20,20 @@ const CSV = [
 ].join("\n");
 
 describe("tag count source", () => {
-  test("filters by count, keeps small namespaces, and merges tags", () => {
+  test("filters by count, keeps small namespaces, and splits namespaces", () => {
     const counts = parseTagCountsCsv(CSV, 1000);
 
-    expect(counts.get("english")).toBe(800000);
-    expect(counts.get("latin")).toBe(50);
-    expect(counts.get("entry")).toBe(17000);
-    expect(counts.get("big brevity")).toBe(25000);
-    expect(counts.get("pokemon")).toBe(1200);
-    expect(counts.has("en")).toBe(false);
-    expect(counts.has("low")).toBe(false);
-    expect(counts.has("thing")).toBe(false);
+    expect(counts.get(tagIdentity("language", "english"))).toBe(800000);
+    expect(counts.get(tagIdentity("language", "latin"))).toBe(50);
+    expect(counts.get(tagIdentity("female", "entry"))).toBe(15000);
+    expect(counts.get(tagIdentity("male", "entry"))).toBe(2000);
+    expect(counts.get(tagIdentity("female", "big brevity"))).toBe(20000);
+    expect(counts.get(tagIdentity("male", "big brevity"))).toBe(5000);
+    expect(counts.get(tagIdentity("female", "pokemon"))).toBe(1200);
+    expect(counts.has(tagIdentity("artist", "en"))).toBe(false);
+    expect(counts.has(tagIdentity("group", "en"))).toBe(false);
+    expect(counts.has(tagIdentity("female", "low"))).toBe(false);
+    expect(counts.has(tagIdentity("unknown", "thing"))).toBe(false);
 
     expect(() => parseTagCountsCsv("tag_name,len")).toThrow();
   });

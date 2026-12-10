@@ -8,18 +8,26 @@ import {
   HTMLTextAreaElement,
 } from "linkedom";
 
-import { getResume } from "../../src/data/resume";
+import { getLibraryEntry, liveLastPage } from "../../src/data/library";
 import { isImageCached, preloadImage, resetImages } from "../../src/fetch/images";
 import type { PrefetchSlot } from "../../src/fetch/prefetch";
-import { prefetchPolicy } from "../../src/fetch/prefetch-policy";
+import { parsePageFileInfo } from "../../src/parse/viewer";
 import { DEFAULT_SETTINGS, getSettings, updateSetting, updateSettings } from "../../src/settings";
 import type { PageData } from "../../src/types";
 import { resetPageJumpCache } from "../../src/ui/page-jump";
 import type { ViewContext } from "../../src/views/context";
-import { loadFixture } from "../dom";
-import { flushMicrotasks } from "../ui/async";
+import { loadFixture } from "../parse-dom";
+import { dispatchClick, dispatchKey, flushMicrotasks } from "../ui/async";
 import { installDom, mountHost, requireNode, viewContext } from "../ui/dom";
+import { pageData as page } from "../ui/fixtures";
 import { installTestObservers, TestResizeObserver } from "../ui/observers";
+
+function imageSrc(data: PageData): string {
+  if (data.imgSrc === null) {
+    throw new Error("viewer fixture page has no image");
+  }
+  return data.imgSrc;
+}
 
 const GALLERY = "https://e-hentai.org/g/123456/abcdef1234/";
 const VIEWER = "https://e-hentai.org/s/hash/123456-2";
@@ -51,7 +59,7 @@ const state = {
   documentResponse: null as null | (() => Promise<{ doc: Document; url: string }>),
 };
 
-void mock.module("../../src/fetch/loader", () => ({
+void mock.module("../../src/transport/loader", () => ({
   loader: {
     viewerPage: (url: string, options?: unknown) => {
       state.viewerCalls.push({ url, options });
@@ -99,7 +107,8 @@ void mock.module("../../src/ui/toast", () => ({
 
 // The loader, prefetcher and toast mocks must be registered before viewer.ts is evaluated, so this
 // import cannot be static.
-const { mountViewer, resetPrefetchMemory } = await import("../../src/views/viewer");
+const { mountViewer } = await import("../../src/views/viewer");
+const { resetPrefetchMemory } = await import("../../src/views/viewer-strip");
 
 /** Stand-in for the detached `new Image()` probe the original upgrade loads. */
 class TestProbeImage {
@@ -116,32 +125,6 @@ class TestProbeImage {
   constructor() {
     TestProbeImage.instances.push(this);
   }
-}
-
-function page(overrides: Partial<PageData> = {}): PageData {
-  return {
-    viewerUrl: VIEWER,
-    pageNum: 2,
-    counterText: "2 / 5",
-    galleryTitle: {
-      leading: [{ text: "[Circle]", type: "artist" }],
-      primary: "A Viewer Title",
-      secondary: "Subtitle",
-      trailing: [{ text: "[English]", type: "lang" }],
-    },
-    imgSrc: "https://img.example/pages/2.jpg",
-    originalHref: "https://img.example/original/2.png",
-    nextHref: NEXT,
-    prevHref: "https://e-hentai.org/s/hash/123456-1",
-    firstHref: "https://e-hentai.org/s/hash/123456-1",
-    lastHref: "https://e-hentai.org/s/hash/123456-5",
-    fileInfo: "1,234 KB :: 800 x 1200",
-    galleryHref: GALLERY,
-    nlToken: "777",
-    forumHref: "https://forums.e-hentai.org/index.php?showtopic=123",
-    searchHref: "https://e-hentai.org/?f_shash=abc123",
-    ...overrides,
-  };
 }
 
 interface Harness {
@@ -163,44 +146,6 @@ function harness(): Harness {
       },
     }),
   };
-}
-
-function click(node: Element): void {
-  const event = new Event("click", { bubbles: true, cancelable: true });
-  Object.assign(event, {
-    button: 0,
-    metaKey: false,
-    ctrlKey: false,
-    shiftKey: false,
-    altKey: false,
-  });
-  node.dispatchEvent(event);
-}
-
-function clickAt(node: Element, clientX: number): void {
-  const event = new Event("click", { bubbles: true, cancelable: true });
-  Object.assign(event, {
-    button: 0,
-    clientX,
-    metaKey: false,
-    ctrlKey: false,
-    shiftKey: false,
-    altKey: false,
-  });
-  node.dispatchEvent(event);
-}
-
-function press(key: string, shiftKey = false): void {
-  const event = new Event("keydown", { bubbles: true, cancelable: true });
-  Object.defineProperty(event, "key", { value: key });
-  Object.assign(event, { shiftKey });
-  document.dispatchEvent(event);
-}
-
-function ctrlPress(key: string): void {
-  const event = new Event("keydown", { bubbles: true, cancelable: true });
-  Object.assign(event, { key, ctrlKey: true, metaKey: false });
-  document.dispatchEvent(event);
 }
 
 /** The parsed gallery fixture the page-jump fetch resolves against (pages 1–3 of 60). */
@@ -242,7 +187,6 @@ beforeEach(() => {
   host = mountHost(document);
   active = null;
   historyBacks = 0;
-  prefetchPolicy.reset();
   resetPrefetchMemory();
   resetImages();
   state.pages.clear();
@@ -298,7 +242,6 @@ beforeEach(() => {
     undefined;
 
   updateSettings(DEFAULT_SETTINGS);
-  GM_setValue("eh:resume:v1", {});
 });
 
 afterEach(() => {
@@ -339,18 +282,18 @@ describe("mountViewer", () => {
 
   test("an in-flight adopted page image survives teardown in the cache", () => {
     const data = page();
-    const warmed = preloadImage(data.imgSrc);
+    const warmed = preloadImage(imageSrc(data));
     active = harness();
     mountViewer(host, data, active.ctx);
     expect(requireNode<HTMLImageElement>(host, "#main-img")).toBe(warmed);
 
     active.controller.abort();
-    expect(isImageCached(data.imgSrc)).toBe(true);
+    expect(isImageCached(imageSrc(data))).toBe(true);
   });
 
   test("a prefetched page image is moved into the reader instead of decoded twice", () => {
     const data = page();
-    const warmed = preloadImage(data.imgSrc);
+    const warmed = preloadImage(imageSrc(data));
     active = harness();
     mountViewer(host, data, active.ctx);
 
@@ -465,7 +408,7 @@ describe("mountViewer", () => {
     active = harness();
     mountViewer(host, data, active.ctx);
 
-    const cached = preloadImage(pageFour.imgSrc);
+    const cached = preloadImage(imageSrc(pageFour));
     Object.defineProperty(cached, "complete", { value: true });
     Object.defineProperty(cached, "naturalWidth", { value: 800 });
     state.emitPrefetch([
@@ -493,39 +436,29 @@ describe("mountViewer", () => {
     expect(slot.textContent).toBe("4");
   });
 
-  test("the strip hides pages outside the measured prefetch plan", () => {
-    const make = (num: number): PageData =>
-      page({
-        viewerUrl: `https://e-hentai.org/s/hash/123456-${num}`,
-        pageNum: num,
-        counterText: `${num} / 5`,
-        imgSrc: `https://img.example/pages/${num}.jpg`,
-        prevHref: num > 1 ? `https://e-hentai.org/s/hash/123456-${num - 1}` : null,
-        nextHref: num < 5 ? `https://e-hentai.org/s/hash/123456-${num + 1}` : null,
-      });
-
-    for (const num of [1, 2]) {
-      active = harness();
-      mountViewer(host, make(num), active.ctx);
-      active.controller.abort();
-      state.prefetchSlots = [];
-    }
+  test("the strip window follows the measured prefetch plan", () => {
+    updateSetting("prefetchCount", 1);
+    const data = page({
+      viewerUrl: "https://e-hentai.org/s/hash/123456-3",
+      pageNum: 3,
+      counterText: "3 / 5",
+      imgSrc: "https://img.example/pages/3.jpg",
+    });
     active = harness();
-    mountViewer(host, make(3), active.ctx);
+    mountViewer(host, data, active.ctx);
 
     const strip = requireNode<HTMLElement>(host, "#prefetch-strip");
-    expect(requireNode<HTMLElement>(strip, ".prefetch-slot[data-offset='-2']").dataset.state).toBe(
-      "empty",
-    );
-    expect(
-      requireNode<HTMLElement>(strip, ".prefetch-slot[data-offset='1']").dataset.state,
-    ).not.toBe("empty");
+    const slots = [...strip.querySelectorAll<HTMLElement>(".prefetch-slot")];
+    // A first mount plans symmetrically at the configured ceiling: one cell each way, and no
+    // reserved cells beyond the plan.
+    expect(slots.map((slot) => slot.dataset.offset)).toEqual(["-1", "0", "1"]);
+    expect(slots.map((slot) => slot.dataset.state)).toEqual(["queued", "current", "queued"]);
   });
 
   test("continuous mode gives the cached page to the stack instead of the empty main image", () => {
     updateSetting("readerMode", "continuous");
     const data = page();
-    const warmed = preloadImage(data.imgSrc);
+    const warmed = preloadImage(imageSrc(data));
     Object.defineProperty(warmed, "complete", { value: true });
     Object.defineProperty(warmed, "naturalWidth", { value: 800 });
 
@@ -547,7 +480,7 @@ describe("mountViewer", () => {
       imgSrc: "https://img.example/pages/3.jpg",
     });
     state.pages.set(NEXT, facing);
-    const warmed = preloadImage(facing.imgSrc);
+    const warmed = preloadImage(imageSrc(facing));
     Object.defineProperty(warmed, "complete", { value: true });
     Object.defineProperty(warmed, "naturalWidth", { value: 800 });
 
@@ -557,13 +490,13 @@ describe("mountViewer", () => {
     expect(host.querySelector("#spread-img")).toBe(warmed);
 
     active.controller.abort();
-    expect(isImageCached(facing.imgSrc)).toBe(true);
+    expect(isImageCached(imageSrc(facing))).toBe(true);
   });
 
   test("aborting continuous mode returns the stack images to the cache", () => {
     updateSetting("readerMode", "continuous");
     const data = page();
-    const warmed = preloadImage(data.imgSrc);
+    const warmed = preloadImage(imageSrc(data));
     Object.defineProperty(warmed, "complete", { value: true });
     Object.defineProperty(warmed, "naturalWidth", { value: 800 });
 
@@ -573,7 +506,7 @@ describe("mountViewer", () => {
 
     active.controller.abort();
     expect(warmed.parentElement?.id).not.toBe("reader");
-    expect(isImageCached(data.imgSrc)).toBe(true);
+    expect(isImageCached(imageSrc(data))).toBe(true);
   });
 
   test("the strip shows a budget-skipped page distinctly", () => {
@@ -656,10 +589,10 @@ describe("mountViewer", () => {
     active = harness();
     mountViewer(host, data, active.ctx);
 
-    click(requireNode(host, "#hud-next"));
-    click(requireNode(host, "#hud-prev"));
-    click(requireNode(host, "#hud-first"));
-    click(requireNode(host, "#hud-last"));
+    dispatchClick(requireNode(host, "#hud-next"));
+    dispatchClick(requireNode(host, "#hud-prev"));
+    dispatchClick(requireNode(host, "#hud-first"));
+    dispatchClick(requireNode(host, "#hud-last"));
 
     expect(active.navigations).toEqual([
       { url: NEXT, options: { replace: true } },
@@ -675,10 +608,10 @@ describe("mountViewer", () => {
     mountViewer(host, edge, active.ctx);
     state.toasts.length = 0;
 
-    click(requireNode(host, "#hud-next"));
-    click(requireNode(host, "#hud-prev"));
-    click(requireNode(host, "#hud-first"));
-    click(requireNode(host, "#hud-last"));
+    dispatchClick(requireNode(host, "#hud-next"));
+    dispatchClick(requireNode(host, "#hud-prev"));
+    dispatchClick(requireNode(host, "#hud-first"));
+    dispatchClick(requireNode(host, "#hud-last"));
 
     expect(state.toasts).toEqual(["Last page", "First page", "First page", "Last page"]);
     expect(active.navigations).toEqual([]);
@@ -690,7 +623,7 @@ describe("mountViewer", () => {
     mountViewer(host, data, active.ctx);
     const button = requireNode<HTMLButtonElement>(host, "#hud-slideshow");
 
-    click(button);
+    dispatchClick(button);
     expect(state.toasts).toContain("Set a slideshow interval in Settings");
     expect(button.getAttribute("aria-label")).toBe("Start slideshow");
 
@@ -711,14 +644,14 @@ describe("mountViewer", () => {
       },
     });
     try {
-      click(button);
+      dispatchClick(button);
       expect(button.getAttribute("aria-label")).toBe("Pause slideshow");
       expect(callbacks).toHaveLength(1);
 
       callbacks[0]?.();
       expect(active.navigations.at(-1)?.url).toBe(NEXT);
 
-      click(button);
+      dispatchClick(button);
       expect(button.getAttribute("aria-label")).toBe("Start slideshow");
       // The turn before the pause scheduled a fresh timer; stopping must clear that handle.
       expect(cleared.at(-1)).toBe(callbacks.length);
@@ -736,40 +669,59 @@ describe("mountViewer", () => {
 
     const help = requireNode<HTMLElement>(host, "#hud-help");
     expect(help.hidden).toBe(true);
-    press("?");
+    dispatchKey(document, "keydown", "?");
     expect(help.hidden).toBe(false);
-    press("?");
+    dispatchKey(document, "keydown", "?");
     expect(help.hidden).toBe(true);
 
-    press("f");
+    dispatchKey(document, "keydown", "f");
     expect(getSettings().fitHeight).toBe(false);
 
-    press("ArrowRight");
-    press("ArrowLeft");
+    dispatchKey(document, "keydown", "ArrowRight");
+    dispatchKey(document, "keydown", "ArrowLeft");
     expect(active.navigations).toEqual([
       { url: NEXT, options: { replace: true } },
       { url: data.prevHref ?? "", options: { replace: true } },
     ]);
 
     const img = requireNode<HTMLImageElement>(host, "#main-img");
-    press("r");
+    dispatchKey(document, "keydown", "r");
     expect(img.getAttribute("src")).toContain("nl=777");
     expect(state.toasts).toContain("Reloading image");
 
-    press("Home");
-    press("End");
+    dispatchKey(document, "keydown", "Home");
+    dispatchKey(document, "keydown", "End");
     expect(active.navigations.slice(-2)).toEqual([
       { url: data.firstHref ?? "", options: { replace: true } },
       { url: data.lastHref ?? "", options: { replace: true } },
     ]);
 
-    press("?");
-    press("Escape");
+    dispatchKey(document, "keydown", "?");
+    dispatchKey(document, "keydown", "Escape");
     expect(help.hidden).toBe(true);
     expect(active.navigations).toHaveLength(4);
 
-    press("Escape");
+    dispatchKey(document, "keydown", "Escape");
     expect(active.navigations.at(-1)?.url).toBe(GALLERY);
+  });
+
+  test("the help panel lists live bindings for every action in a group, with glyph labels", () => {
+    updateSettings({
+      keymap: { ...DEFAULT_SETTINGS.keymap, next: ["P"], prev: ["ARROWLEFT"] },
+    });
+    const data = page();
+    active = harness();
+    mountViewer(host, data, active.ctx);
+
+    const help = requireNode<HTMLElement>(host, "#hud-help");
+    const turnGroup = help.querySelector<HTMLElement>('[data-action="prev next"]');
+    expect(turnGroup?.textContent).toContain("←");
+    expect(turnGroup?.textContent).toContain("P");
+    expect(turnGroup?.textContent).not.toContain("ARROWLEFT");
+    const jumpGroup = help.querySelector<HTMLElement>('[data-action="reload first last"]');
+    expect(jumpGroup?.textContent).toContain("R");
+    expect(jumpGroup?.textContent).toContain("Home");
+    expect(jumpGroup?.textContent).toContain("End");
   });
 
   test("click zones navigate and the middle pins the chrome", () => {
@@ -778,15 +730,15 @@ describe("mountViewer", () => {
     mountViewer(host, data, active.ctx);
 
     const reader = requireNode(host, "#reader");
-    clickAt(reader, 900);
+    dispatchClick(reader, { clientX: 900 });
     expect(active.navigations.at(-1)?.url).toBe(NEXT);
 
-    clickAt(reader, 100);
+    dispatchClick(reader, { clientX: 100 });
     expect(active.navigations.at(-1)?.url).toBe(data.prevHref ?? "");
 
-    clickAt(reader, 500);
+    dispatchClick(reader, { clientX: 500 });
     expect(document.body.classList.contains("hud-pinned")).toBe(true);
-    clickAt(reader, 500);
+    dispatchClick(reader, { clientX: 500 });
     expect(document.body.classList.contains("hud-pinned")).toBe(false);
   });
 
@@ -812,7 +764,7 @@ describe("mountViewer", () => {
     expect(spread.getAttribute("src")).toBe(companion.imgSrc);
     expect(requireNode(host, "#img-wrap").classList.contains("is-single")).toBe(false);
 
-    click(requireNode(host, "#hud-next"));
+    dispatchClick(requireNode(host, "#hud-next"));
     expect(active.navigations).toEqual([{ url: NEXT_NEXT, options: { replace: true } }]);
   });
 
@@ -836,7 +788,7 @@ describe("mountViewer", () => {
     mountViewer(host, page(), active.ctx);
     await flushMicrotasks(12);
 
-    click(requireNode(host, "#hud-prev"));
+    dispatchClick(requireNode(host, "#hud-prev"));
     await flushMicrotasks(12);
 
     expect(state.toasts).toEqual([]);
@@ -853,7 +805,7 @@ describe("mountViewer", () => {
     button.type = "button";
     continuous.append(button);
     // Centre of the viewport: without the exclusion this click toggles the HUD.
-    clickAt(button, 500);
+    dispatchClick(button, { clientX: 500 });
 
     expect(active.navigations).toEqual([]);
     expect(state.toasts).toEqual([]);
@@ -925,7 +877,7 @@ describe("mountViewer", () => {
     // At the first page of the stack there is nowhere to step back, even mid-gallery.
     expect(requireNode<HTMLButtonElement>(host, "#hud-prev").disabled).toBe(true);
 
-    click(requireNode(host, "#hud-next"));
+    dispatchClick(requireNode(host, "#hud-next"));
     await flushMicrotasks(12);
 
     const images = [...host.querySelectorAll<HTMLImageElement>("#continuous .reader-page-img")];
@@ -934,7 +886,7 @@ describe("mountViewer", () => {
     expect(requireNode<HTMLButtonElement>(host, "#hud-prev").disabled).toBe(false);
 
     // R refreshes only the page currently in view, using that page's native token.
-    press("r");
+    dispatchKey(document, "keydown", "r");
     expect(images[1]?.getAttribute("src")).toContain("nl=888");
     expect(images[0]?.getAttribute("src")).not.toContain("nl=");
   });
@@ -946,7 +898,7 @@ describe("mountViewer", () => {
       pageNum: 3,
       counterText: "3 / 5",
       imgSrc: "https://img.example/pages/3.jpg",
-      fileInfo: "2,345 KB :: 1200 x 800",
+      fileInfo: parsePageFileInfo("2,345 KB :: 1200 x 800"),
       prevHref: VIEWER,
       nextHref: NEXT_NEXT,
     });
@@ -995,7 +947,7 @@ describe("mountViewer", () => {
       });
     }
 
-    click(requireNode(host, "#hud-next"));
+    dispatchClick(requireNode(host, "#hud-next"));
     await flushMicrotasks(16);
 
     // The append's onChange reports the same page and flags as the mounted frame, so only the
@@ -1007,7 +959,7 @@ describe("mountViewer", () => {
     expect(disabledWrites.get("#hud-next")).toBe(0);
     expect(disabledWrites.get("#hud-last")).toBe(0);
     expect(counter.textContent).toBe("3 / 5");
-    expect(fileInfo.textContent).toBe(next.fileInfo);
+    expect(fileInfo.textContent).toBe(next.fileInfo.label);
     for (const id of ["#hud-first", "#hud-prev", "#hud-next", "#hud-last"]) {
       expect(requireNode<HTMLButtonElement>(host, id).disabled).toBe(false);
     }
@@ -1035,7 +987,7 @@ describe("mountViewer", () => {
 
     const fixed = page({ imgSrc: "https://img.example/pages/fixed.jpg" });
     state.retry = fixed;
-    click(requireNode(host, "#img-error-retry"));
+    dispatchClick(requireNode(host, "#img-error-retry"));
     await flushMicrotasks(12);
 
     expect(requireNode<HTMLImageElement>(host, "#main-img").getAttribute("src")).toBe(fixed.imgSrc);
@@ -1056,7 +1008,7 @@ describe("mountViewer", () => {
 
     // The loader has nothing to offer (no token, or the refetch failed): Retry must still act.
     state.retry = null;
-    click(requireNode(host, "#img-error-retry"));
+    dispatchClick(requireNode(host, "#img-error-retry"));
     await flushMicrotasks(12);
 
     expect(error.hidden).toBe(true);
@@ -1072,7 +1024,7 @@ describe("mountViewer", () => {
 
     active.controller.abort();
 
-    expect(getResume(GALLERY)?.pageNum).toBe(2);
+    expect(liveLastPage(getLibraryEntry(GALLERY))?.num).toBe(2);
     // Released page images move to the hidden cache, so the shell may no longer hold them.
     const main = host.querySelector("#main-img");
     expect(main?.hasAttribute("src") ?? false).toBe(false);
@@ -1085,10 +1037,9 @@ describe("mountViewer", () => {
   test("the gallery link uses history when the reader came from the gallery", () => {
     const data = page();
     active = harness();
-    (history.state as Record<string, unknown>).fromGallery = true;
-    mountViewer(host, data, active.ctx);
+    mountViewer(host, data, { ...active.ctx, fromGallery: true });
 
-    click(requireNode(host, "#hud-gallery"));
+    dispatchClick(requireNode(host, "#hud-gallery"));
 
     expect(historyBacks).toBe(1);
     expect(active.navigations).toEqual([]);
@@ -1137,7 +1088,7 @@ describe("mountViewer", () => {
 
     // The served copy runs out at 1200 / 400 = 3; past that the controller asks for originals.
     for (let step = 0; step < 21; step++) {
-      ctrlPress("=");
+      dispatchKey(document, "keydown", "=", { ctrlKey: true });
     }
 
     expect(TestProbeImage.instances).toHaveLength(2);
@@ -1167,7 +1118,7 @@ describe("mountViewer", () => {
 
     active = harness();
     mountViewer(host, data, active.ctx);
-    click(requireNode(host, "#hud-next"));
+    dispatchClick(requireNode(host, "#hud-next"));
     await flushMicrotasks(12);
 
     const images = [...host.querySelectorAll<HTMLImageElement>("#continuous .reader-page-img")];
@@ -1180,7 +1131,7 @@ describe("mountViewer", () => {
     Object.defineProperty(img, "naturalWidth", { value: 800, configurable: true });
 
     for (let step = 0; step < 21; step++) {
-      ctrlPress("=");
+      dispatchKey(document, "keydown", "=", { ctrlKey: true });
     }
 
     expect(TestProbeImage.instances).toHaveLength(1);
@@ -1194,7 +1145,7 @@ describe("mountViewer", () => {
     active = harness();
     mountViewer(host, data, active.ctx);
 
-    click(requireNode(host, "#hud-next"));
+    dispatchClick(requireNode(host, "#hud-next"));
     await flushMicrotasks(12);
 
     const retry = requireNode<HTMLButtonElement>(
@@ -1243,8 +1194,8 @@ describe("mountViewer", () => {
 
     expect(requireNode<HTMLButtonElement>(host, "#hud-next").disabled).toBe(true);
 
-    press("ArrowRight");
-    clickAt(requireNode(host, "#reader"), 900);
+    dispatchKey(document, "keydown", "ArrowRight");
+    dispatchClick(requireNode(host, "#reader"), { clientX: 900 });
     await flushMicrotasks(12);
 
     expect(active.navigations).toEqual([]);
@@ -1259,9 +1210,9 @@ describe("mountViewer", () => {
 
     // The test viewport is 800px of a 2000px document; 1200 puts the page at its bottom.
     Object.defineProperty(window, "scrollY", { value: 1200, configurable: true });
-    press(" ");
+    dispatchKey(document, "keydown", " ");
     Object.defineProperty(window, "scrollY", { value: 0, configurable: true });
-    press(" ", true);
+    dispatchKey(document, "keydown", " ", { shiftKey: true });
 
     expect(active.navigations).toEqual([]);
     expect(state.toasts).toEqual([]);
@@ -1276,7 +1227,7 @@ describe("mountViewer", () => {
     const counter = requireNode<HTMLButtonElement>(host, "#hud-counter");
     expect(counter.getAttribute("aria-label")).toBe("Go to page. Page 2 / 5");
 
-    press("G");
+    dispatchKey(document, "keydown", "G");
     expect(counter.hidden).toBe(true);
     const input = jumpInput();
     expect(input.value).toBe("2");
@@ -1296,14 +1247,14 @@ describe("mountViewer", () => {
     active = harness();
     mountViewer(host, data, active.ctx);
 
-    click(requireNode(host, "#hud-counter"));
+    dispatchClick(requireNode(host, "#hud-counter"));
     expect(jumpInput().value).toBe("2");
     await submitJump("1");
     expect(active.navigations.map((entry) => entry.url)).toEqual([
       "https://e-hentai.org/s/spr0/123456-1",
     ]);
 
-    press("G");
+    dispatchKey(document, "keydown", "G");
     await submitJump("3");
     expect(active.navigations.map((entry) => entry.url)).toEqual([
       "https://e-hentai.org/s/spr0/123456-1",
@@ -1318,7 +1269,7 @@ describe("mountViewer", () => {
     active = harness();
     mountViewer(host, data, active.ctx);
 
-    press("G");
+    dispatchKey(document, "keydown", "G");
     await submitJump("99");
     expect(host.querySelector(".page-jump-error")?.textContent).toContain("between 1 and 5");
     expect(jumpInput().getAttribute("aria-invalid")).toBe("true");
@@ -1334,7 +1285,7 @@ describe("mountViewer", () => {
     active = harness();
     mountViewer(host, data, active.ctx);
 
-    press("G");
+    dispatchKey(document, "keydown", "G");
     await submitJump("3");
     expect(host.querySelector(".page-jump-error")?.textContent).toContain("Could not load");
     expect(active.navigations).toEqual([]);
@@ -1352,7 +1303,7 @@ describe("mountViewer", () => {
     active = harness();
     mountViewer(host, data, active.ctx);
 
-    press("G");
+    dispatchKey(document, "keydown", "G");
     const input = jumpInput();
     const escape = new Event("keydown", { bubbles: true, cancelable: true });
     Object.defineProperty(escape, "key", { value: "Escape" });

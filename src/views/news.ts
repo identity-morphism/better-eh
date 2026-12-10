@@ -1,6 +1,7 @@
 import type { NewsBlock, NewsEntry, NewsPage } from "../parse/news";
 import { el } from "../ui/dom";
 import { pageScaffold } from "../ui/page-scaffold";
+import { nativeEmptyPanel } from "../ui/state-panel";
 import type { ViewContext } from "./context";
 
 const FORUM_LINK = { target: "_blank", rel: "nofollow noopener" } as const;
@@ -50,7 +51,7 @@ function entryCard(entry: NewsEntry): HTMLElement {
 /** Render the site news, changelog and status without the legacy table layout. */
 export function renderNews(host: HTMLElement, data: NewsPage, ctx: ViewContext): void {
   pageScaffold(host, {
-    title: "News",
+    title: ctx.heading ?? "News",
     summary: [
       el("span", {
         text:
@@ -74,6 +75,9 @@ export function renderNews(host: HTMLElement, data: NewsPage, ctx: ViewContext):
 
   if (data.entries.length > 0) {
     layout.append(el("div", { class: "news-list" }, ...data.entries.map(entryCard)));
+  }
+  if (layout.childElementCount === 0) {
+    layout.append(nativeEmptyPanel("No news was found on this page."));
   }
   host.append(layout);
 }

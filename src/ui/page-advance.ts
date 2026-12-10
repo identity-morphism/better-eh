@@ -10,10 +10,22 @@ type Advance = () => Promise<boolean>;
 
 let advance: Advance | null = null;
 
-/** Register (or clear, with null) the mounted region's next-page fetch. */
-export function setPageAdvance(next: Advance | null): void {
+/**
+ * Register the mounted region's fetch and return its unregister.
+ *
+ * The unregister only clears the slot when this registration is still current, so stopping a stale
+ * region cannot clobber a newer region that mounted after it.
+ */
+export function registerPageAdvance(next: Advance): UnregisterPageAdvance {
   advance = next;
+  return () => {
+    if (advance === next) {
+      advance = null;
+    }
+  };
 }
+
+export type UnregisterPageAdvance = () => void;
 
 /** Ask the mounted region for one more page; false when nothing can append. */
 export function advancePage(): Promise<boolean> {

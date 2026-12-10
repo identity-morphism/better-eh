@@ -1,4 +1,5 @@
 import type { KeyAction } from "./keymap-schema";
+import { normalizeKey } from "./keymap-schema";
 import { getSettings } from "./settings";
 
 export function isKey(e: KeyboardEvent, action: KeyAction): boolean {
@@ -7,6 +8,6 @@ export function isKey(e: KeyboardEvent, action: KeyAction): boolean {
   if (e.ctrlKey || e.metaKey || e.altKey) {
     return false;
   }
-  const key = e.key === " " ? " " : e.key.toUpperCase();
-  return getSettings().keymap[action].includes(key);
+  const key = normalizeKey(e.key);
+  return key !== null && getSettings().keymap[action].includes(key);
 }

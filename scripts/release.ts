@@ -1,5 +1,6 @@
 import { join } from "node:path";
 
+import { fail as failWithPrefix, readPackageJson, ROOT, spawnSync } from "./root";
 import {
   BUMPS,
   bumpVersion,
@@ -11,38 +12,22 @@ import {
   readHeaderVersion,
 } from "./version.ts";
 
-const ROOT = join(import.meta.dir, "..");
 const PACKAGE_PATH = "package.json";
 
-interface PackageJson {
-  version: string;
-}
-
 function fail(message: string): never {
-  console.error(`release: ${message}`);
-  process.exit(1);
+  return failWithPrefix("release", message);
 }
 
 function git(args: readonly string[]): string {
-  const result = Bun.spawnSync({
-    cmd: ["git", ...args],
-    cwd: ROOT,
-    stdout: "pipe",
-    stderr: "pipe",
-  });
+  const result = spawnSync(["git", ...args]);
   if (result.exitCode !== 0) {
-    fail(`git ${args.join(" ")} failed: ${result.stderr.toString().trim()}`);
+    fail(`git ${args.join(" ")} failed: ${result.stderr.trim()}`);
   }
-  return result.stdout.toString().trim();
+  return result.stdout.trim();
 }
 
 function run(cmd: readonly string[]): void {
-  const result = Bun.spawnSync({
-    cmd: [...cmd],
-    cwd: ROOT,
-    stdout: "inherit",
-    stderr: "inherit",
-  });
+  const result = spawnSync(cmd, { inherit: true });
   if (result.exitCode !== 0) {
     fail(`${cmd.join(" ")} exited with code ${result.exitCode}`);
   }
@@ -70,7 +55,7 @@ async function main(): Promise<void> {
     fail(`working tree is not clean:\n${dirty}`);
   }
 
-  const pkg = (await Bun.file(join(ROOT, PACKAGE_PATH)).json()) as PackageJson;
+  const pkg = await readPackageJson();
   const current = pkg.version;
   const tags = git(["tag", "--merged", "HEAD", "--list", "v*"]);
   const newest = newestReleaseTag(tags.split("\n").filter(Boolean));
@@ -127,4 +112,6 @@ async function main(): Promise<void> {
   }
 }
 
-await main();
+if (import.meta.main) {
+  await main();
+}

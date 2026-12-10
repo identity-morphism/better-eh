@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
+import { anchorHref } from "../../src/parse/helpers";
 import { parseListPage } from "../../src/parse/list";
-import { loadFixture, parseDocument } from "../dom";
+import { loadFixture, parseDocument } from "../parse-dom";
 
 const LIST_URL = "https://e-hentai.org/?f_search=foo&p=2";
 
@@ -37,7 +38,7 @@ describe("parseListPage", () => {
       coverSrc: "https://img.example/111.jpg",
       coverSize: { width: 250, height: 353 },
       rating: 4,
-      category: { name: "Doujinshi", cls: "ct2" },
+      category: { bit: 2, name: "Doujinshi", cls: "ct2", path: "/doujinshi" },
       uploader: "alice74",
       uploaderHref: "https://e-hentai.org/uploader/alice74",
       posted: "2024-01-01 12:00",
@@ -58,10 +59,10 @@ describe("parseListPage", () => {
       coverSrc: "https://img.example/222.jpg",
       coverSize: { width: 250, height: 106 },
       rating: 2.5,
-      category: { name: "Artist CG", cls: "ct4" },
+      category: { bit: 8, name: "Artist CG", cls: "ct4", path: "/artistcg" },
       uploader: null,
       uploaderHref: null,
-      posted: "",
+      posted: null,
       pages: 5,
       torrentsHref: null,
       favorite: null,
@@ -131,12 +132,16 @@ describe("parseListPage page counts", () => {
 
 describe("parseListPage favorite marks", () => {
   test("reads the folder and slot from the posted-date outline", () => {
-    expect(favorite.items[0]?.favorite).toEqual({ folder: "Read later", slot: 2 });
+    expect(favorite.items[0]?.favorite).toEqual({ kind: "folder", folder: "Read later", slot: 2 });
     expect(favorite.items[1]?.favorite).toBeNull();
   });
 
   test("keeps a mark whose colour is not one of the ten folder slots", () => {
-    expect(favorite.items[2]?.favorite).toEqual({ folder: "Odd folder", slot: null });
+    expect(favorite.items[2]?.favorite).toEqual({
+      kind: "folder",
+      folder: "Odd folder",
+      slot: null,
+    });
   });
 });
 
@@ -154,10 +159,10 @@ describe("parseListPage thumbnail fallback", () => {
       coverSrc: "https://img.example/333.jpg",
       coverSize: null,
       rating: null,
-      category: { name: "Image Set", cls: "ct6" },
+      category: { bit: 32, name: "Image Set", cls: "ct6", path: "/imageset" },
       uploader: null,
       uploaderHref: null,
-      posted: "",
+      posted: null,
       pages: null,
       torrentsHref: null,
       favorite: null,
@@ -174,7 +179,7 @@ describe("parseListPage thumbnail fallback", () => {
     expect(item?.coverSize).toEqual({ width: 250, height: 353 });
     expect(item?.rating).toBe(2);
     expect(item?.torrentsHref).toBe("https://e-hentai.org/gallerytorrents.php?gid=444&t=dddd");
-    expect(item?.category).toEqual({ name: "Misc", cls: "ct1" });
+    expect(item?.category).toEqual({ bit: 1, name: "Misc", cls: "ct1", path: "/misc" });
     expect(item?.pages).toBe(3);
   });
 
@@ -196,7 +201,7 @@ describe("parseListPage uploader layout", () => {
       href: "https://e-hentai.org/g/4280070/2922f6343f/",
       token: "2922f6343f",
       coverSrc: "https://img.example/4280070.webp",
-      category: { name: "Manga", cls: "ct3" },
+      category: { bit: 4, name: "Manga", cls: "ct3", path: "/manga" },
       uploader: "lasthm",
       uploaderHref: "https://e-hentai.org/uploader/lasthm",
       posted: "2026-10-25 02:59",
@@ -214,5 +219,41 @@ describe("parseListPage uploader layout", () => {
     expect(uploader.resultText).toBe("Found 1,651 results.");
     expect(uploader.nextHref).toBe("https://e-hentai.org/uploader/lasthm?next=4280000");
     expect(uploader.prevHref).toBeNull();
+  });
+});
+
+describe("parseListPage covers and blank titles", () => {
+  test("resolves a relative cover address and leaves a blank title blank", () => {
+    const page = parseListPage(
+      parseDocument(`
+        <table class="itg"><tbody><tr>
+          <td class="gl2c"><div class="glthumb"><img src="/covers/rel.jpg"></div></td>
+          <td class="gl3c glname"><a href="/g/7/abc/"></a></td>
+        </tr></tbody></table>`),
+      "https://e-hentai.org/",
+    );
+
+    expect(page.items[0]?.coverSrc).toBe("https://e-hentai.org/covers/rel.jpg");
+    expect(page.items[0]?.title.primary).toBe("");
+  });
+});
+
+describe("anchorHref schemes", () => {
+  test("rejects non-http(s) hrefs and resolves relative ones", () => {
+    const anchorDoc = parseDocument(`
+      <a id="js" href="javascript:alert(1)">x</a>
+      <a id="data" href="data:text/html;base64,SGk=">x</a>
+      <a id="rel" href="/g/7/abc/">x</a>
+      <a id="abs" href="https://img.example/x.jpg">x</a>
+    `);
+
+    expect(anchorHref(anchorDoc.getElementById("js"), "https://e-hentai.org/")).toBeNull();
+    expect(anchorHref(anchorDoc.getElementById("data"), "https://e-hentai.org/")).toBeNull();
+    expect(anchorHref(anchorDoc.getElementById("rel"), "https://e-hentai.org/")).toBe(
+      "https://e-hentai.org/g/7/abc/",
+    );
+    expect(anchorHref(anchorDoc.getElementById("abs"), "https://e-hentai.org/")).toBe(
+      "https://img.example/x.jpg",
+    );
   });
 });

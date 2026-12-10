@@ -22,15 +22,14 @@
     "typecheck": "./node_modules/.bin/bun check --no-script",
     "test": "./node_modules/.bin/bun test --isolate",
     "test:browser": "./node_modules/.bin/bun run test/browser/smoke.ts",
-    "lint": "./node_modules/.bin/bun run scripts/lint.ts",
-    "lint:fix": "./node_modules/.bin/bun run scripts/lint.ts --fix",
+    "lint": "./node_modules/.bin/bun lint --no-script",
+    "lint:fix": "./node_modules/.bin/bun lint --no-script --fix",
     "format": "./node_modules/.bin/bun fmt",
     "format:check": "./node_modules/.bin/bun fmt --check",
     "check": "./node_modules/.bin/bun run format:check && ./node_modules/.bin/bun run lint && ./node_modules/.bin/bun run typecheck",
     "prek": "prek run --all-files",
     "check:pr-version": "./node_modules/.bin/bun run scripts/check-pr-version.ts",
-    "test:coverage": "./node_modules/.bin/bun run scripts/check-coverage.ts",
-    "coverage:html": "./node_modules/.bin/bun test --isolate --coverage-reporter=lcov --coverage-dir=.cache/coverage && ./node_modules/.bin/bun run scripts/coverage-html.ts"
+    "test:coverage": "./node_modules/.bin/bun run scripts/check-coverage.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",

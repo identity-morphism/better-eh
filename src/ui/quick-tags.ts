@@ -1,7 +1,7 @@
 import type { QuickTag } from "../data/quick-tags";
 import { quickTags, subscribeQuickTags } from "../data/quick-tags";
 import { parseSearchTerms, termIdentity, toggleExpressionInSearch } from "../tags/model";
-import { buttonEl, el } from "./dom";
+import { buttonEl, el, whenAborted } from "./dom";
 import { openQuickTagEditor } from "./quick-tags-editor";
 
 interface QuickTagsOptions {
@@ -90,8 +90,9 @@ export function renderQuickTags(options: QuickTagsOptions): QuickTagsHandle {
       "click",
       () => {
         openQuickTagEditor(edit, signal, () => {
+          // The subscription above already re-rendered on the save; this only re-syncs the
+          // local copy for a save that did not change the stored list.
           tags = quickTags();
-          render();
         });
       },
       { signal },
@@ -105,6 +106,6 @@ export function renderQuickTags(options: QuickTagsOptions): QuickTagsHandle {
     tags = quickTags();
     render();
   });
-  signal.addEventListener("abort", unsubscribe, { once: true });
+  whenAborted(signal, unsubscribe);
   return { element: row, refresh };
 }

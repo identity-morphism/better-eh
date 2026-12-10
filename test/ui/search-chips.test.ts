@@ -12,7 +12,7 @@ beforeEach(() => {
 function renderSearchChips(
   text: string,
   onSearch: Parameters<typeof createSearchChips>[0],
-  signal?: AbortSignal,
+  signal: AbortSignal = new AbortController().signal,
 ): HTMLElement | null {
   const chips = createSearchChips(onSearch, signal);
   if (chips.update(text)) {
@@ -100,7 +100,7 @@ describe("search filter reconciliation", () => {
       if (action.type !== "clear") {
         edits.push({ text, index: action.index });
       }
-    });
+    }, new AbortController().signal);
     expect(chips.update("one two three")).toBe(true);
 
     const row = chips.element;

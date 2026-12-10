@@ -6,9 +6,12 @@
  * Keeping the decisions pure makes every transition table-testable without a mounted reader.
  */
 
-import type { ReaderMode, ReadingDirection } from "./types";
+import type { ReaderMode, ReadingDirection } from "./settings-schema";
 
 export type PageIntent = "prev" | "next" | "toggle";
+
+/** A page step without the HUD toggle: the one spelling every reader surface shares. */
+export type ReaderDirection = Exclude<PageIntent, "toggle">;
 
 /**
  * Where a click at `ratio` of the viewport width goes. The middle third always pins the HUD, and
@@ -37,7 +40,7 @@ export function swipeIntent(
   minDistance: number,
   mode: ReaderMode,
   direction: ReadingDirection,
-): "prev" | "next" | null {
+): ReaderDirection | null {
   if (Math.abs(dx) < minDistance) {
     return null;
   }

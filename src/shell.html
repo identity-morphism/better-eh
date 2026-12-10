@@ -37,12 +37,12 @@
   <div id="hud-help" role="group" aria-label="Reader shortcuts" hidden>
     <p id="hud-help-title">Shortcuts</p>
     <dl>
-      <dt>
+      <dt data-action="prev next">
         <kbd class="kbd">←</kbd><kbd class="kbd">→</kbd><kbd class="kbd">A</kbd
         ><kbd class="kbd">D</kbd>
       </dt>
       <dd>Previous / next page</dd>
-      <dt>
+      <dt data-action="up down">
         <kbd class="kbd">↑</kbd><kbd class="kbd">↓</kbd><kbd class="kbd">W</kbd
         ><kbd class="kbd">S</kbd>
       </dt>
@@ -51,20 +51,22 @@
       <dd>Page edge steps; the middle pins the HUD</dd>
       <dt>Swipe</dt>
       <dd>Horizontal swipe on touch</dd>
-      <dt><kbd class="kbd">F</kbd></dt>
+      <dt data-action="fit"><kbd class="kbd">F</kbd></dt>
       <dd>Toggle fit-height / natural-width</dd>
       <dt>
         <kbd class="kbd">Ctrl</kbd><kbd class="kbd">+</kbd><kbd class="kbd">−</kbd
         ><kbd class="kbd">0</kbd>
       </dt>
       <dd>Zoom in / out / reset</dd>
-      <dt><kbd class="kbd">R</kbd><kbd class="kbd">Home</kbd><kbd class="kbd">End</kbd></dt>
+      <dt data-action="reload first last">
+        <kbd class="kbd">R</kbd><kbd class="kbd">Home</kbd><kbd class="kbd">End</kbd>
+      </dt>
       <dd>Reload / first / last page</dd>
-      <dt><kbd class="kbd">G</kbd></dt>
+      <dt data-action="jump"><kbd class="kbd">G</kbd></dt>
       <dd>Go to page (or click the page counter)</dd>
-      <dt><kbd class="kbd">Q</kbd><kbd class="kbd">Esc</kbd></dt>
+      <dt data-action="gallery"><kbd class="kbd">Q</kbd><kbd class="kbd">Esc</kbd></dt>
       <dd>Back to the gallery</dd>
-      <dt><kbd class="kbd">?</kbd></dt>
+      <dt data-action="help"><kbd class="kbd">?</kbd></dt>
       <dd>Show or hide this panel</dd>
       <dt>Settings</dt>
       <dd>Reader layout (single, spread, continuous), page direction, keys, and slideshow</dd>

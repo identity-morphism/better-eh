@@ -1,19 +1,20 @@
-import { afterAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, test } from "bun:test";
 
 import { createStore, gmStorage, onStorageFailure, sessionStorageAdapter } from "../src/store";
 import type { StorageAdapter, Store } from "../src/store";
-import { testStorage } from "./setup";
+import { gmDeletedKeys, gmValues, testStorage } from "./setup";
 
 const KEY = "eh:test:v1";
 const VERSION = 3;
 
-function isNumbers(value: unknown): value is number[] {
-  return Array.isArray(value) && value.every((item) => typeof item === "number");
+/** Decode keeps the numbers in a list payload and reduces any other junk to empty. */
+function decodeNumbers(raw: unknown): number[] {
+  return Array.isArray(raw) ? raw.filter((item): item is number => typeof item === "number") : [];
 }
 
 function numbersStore(adapter: StorageAdapter): Store<number[]> {
   return createStore<number[]>(
-    { key: KEY, version: VERSION, empty: () => [], guard: isNumbers },
+    { key: KEY, version: VERSION, empty: () => [], decode: decodeNumbers },
     adapter,
   );
 }
@@ -33,18 +34,24 @@ describe("the shared store", () => {
     expect(storage.values.get(KEY)).toEqual({ version: VERSION - 1, values: [1, 2] });
   });
 
-  test("rejects a payload the guard does not recognise", () => {
+  test("reduces a payload the decoder does not recognise to the empty value", () => {
     expect(numbersStore(testStorage({ [KEY]: "not a list" })).read()).toEqual([]);
     expect(
       numbersStore(testStorage({ [KEY]: { version: VERSION, values: { nope: true } } })).read(),
     ).toEqual([]);
   });
 
-  test("reads a legacy payload and migrates it on the first write", () => {
+  test("salvages the valid entries around junk instead of rejecting the whole payload", () => {
+    const storage = testStorage({ [KEY]: { version: VERSION, values: [1, "x", 2, null] } });
+
+    expect(numbersStore(storage).read()).toEqual([1, 2]);
+  });
+
+  test("rejects a raw payload with no envelope, even when the decoder accepts it", () => {
     const storage = testStorage({ [KEY]: [7, 8] });
     const store = numbersStore(storage);
 
-    expect(store.read()).toEqual([7, 8]);
+    expect(store.read()).toEqual([]);
 
     store.write([9]);
     expect(storage.values.get(KEY)).toEqual({ version: VERSION, values: [9] });
@@ -82,7 +89,8 @@ describe("the shared store", () => {
     const store = numbersStore(adversarial);
 
     expect(store.read()).toEqual([]);
-    expect(() => store.write([1])).not.toThrow();
+    expect(store.write([1])).toBe(false);
+    expect(store.remove()).toBe(false);
   });
 });
 
@@ -94,43 +102,40 @@ interface GmGlobals {
 
 describe("the userscript storage adapter", () => {
   const globals = globalThis as unknown as GmGlobals;
+  // Bun runs every file in one process, so a manager stubbed to throw here would poison the
+  // GM-backed suites that run after this file. Put the preload shim back after each case.
+  const shim = {
+    get: globals.GM_getValue,
+    set: globals.GM_setValue,
+    delete: globals.GM_deleteValue,
+  };
+  afterEach(() => {
+    globals.GM_getValue = shim.get;
+    globals.GM_setValue = shim.set;
+    globals.GM_deleteValue = shim.delete;
+  });
 
   test("reads, writes and deletes through the manager", () => {
-    const values = new Map<string, unknown>();
-    const deleted: string[] = [];
-    globals.GM_getValue = (key, fallback) => (values.has(key) ? values.get(key) : fallback);
-    globals.GM_setValue = (key, value) => {
-      values.set(key, value);
-    };
-    globals.GM_deleteValue = (key) => {
-      deleted.push(key);
-      values.delete(key);
-    };
     const storage = gmStorage();
 
     storage.write("k", { a: 1 });
     expect(storage.read("k")).toEqual({ a: 1 });
     storage.remove("k");
-    expect(deleted).toEqual(["k"]);
+    expect(gmDeletedKeys).toEqual(["k"]);
     expect(storage.read("k")).toBeUndefined();
   });
 
   test("falls back to writing null when the manager has no delete API", () => {
-    const values = new Map<string, unknown>();
-    globals.GM_getValue = (key, fallback) => (values.has(key) ? values.get(key) : fallback);
-    globals.GM_setValue = (key, value) => {
-      values.set(key, value);
-    };
     globals.GM_deleteValue = undefined;
     const storage = gmStorage();
 
     storage.write("k", 1);
     storage.remove("k");
 
-    expect(values.get("k")).toBeNull();
+    expect(gmValues.get("k")).toBeNull();
   });
 
-  test("reports a refused manager write once per listener", () => {
+  test("lets a refused manager write throw from the raw adapter without reporting it", () => {
     let failures = 0;
     const stop = onStorageFailure(() => {
       failures += 1;
@@ -139,13 +144,29 @@ describe("the userscript storage adapter", () => {
       throw new Error("quota");
     };
 
-    gmStorage().write("k", 1);
+    expect(() => gmStorage().write("k", 1)).toThrow("quota");
+    stop();
+
+    expect(failures).toBe(0);
+  });
+
+  test("reports a refused store write once per listener and returns false", () => {
+    let failures = 0;
+    const stop = onStorageFailure(() => {
+      failures += 1;
+    });
+    globals.GM_setValue = () => {
+      throw new Error("quota");
+    };
+    const store = numbersStore(gmStorage());
+
+    expect(store.write([1])).toBe(false);
     stop();
 
     expect(failures).toBe(1);
   });
 
-  test("contains a throwing manager", () => {
+  test("contains a throwing manager on read but lets write and remove throw", () => {
     globals.GM_getValue = () => {
       throw new Error("read denied");
     };
@@ -158,8 +179,8 @@ describe("the userscript storage adapter", () => {
     const storage = gmStorage();
 
     expect(storage.read("k")).toBeUndefined();
-    expect(() => storage.write("k", 1)).not.toThrow();
-    expect(() => storage.remove("k")).not.toThrow();
+    expect(() => storage.write("k", 1)).toThrow("write denied");
+    expect(() => storage.remove("k")).toThrow("delete denied");
   });
 });
 
@@ -218,7 +239,7 @@ describe("the tab storage adapter", () => {
     const storage = sessionStorageAdapter();
 
     expect(storage.read("a")).toBeUndefined();
-    expect(() => storage.write("a", 1)).not.toThrow();
-    expect(() => storage.remove("a")).not.toThrow();
+    expect(() => storage.write("a", 1)).toThrow("write denied");
+    expect(() => storage.remove("a")).toThrow("remove denied");
   });
 });

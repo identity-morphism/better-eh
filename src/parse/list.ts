@@ -1,7 +1,15 @@
-import type { FavoriteMark, ListItem, ListPageData } from "../types";
-import { anchorHref, categoryFromNode, cleanText, EMPTY_LIST } from "./helpers";
+import type { FavoriteMark, FavoriteSlot, ListItem, ListPageData } from "../types";
+import { toFavoriteSlot } from "../types";
+import {
+  anchorHref,
+  categoryFromNode,
+  cleanText,
+  EMPTY_LIST,
+  sizeFromStyle,
+  textOf,
+} from "./helpers";
 import { parseTitle } from "./title";
-import { galleryIdentity } from "./url";
+import { galleryIdentity, safeUrl } from "./url";
 
 /** `N pages` as an element's whole text, tolerating the whitespace around it without collapsing it. */
 const PAGES_TEXT = /^\s*([\d,]+)\s+pages?\s*$/i;
@@ -26,7 +34,7 @@ const FAVORITE_SLOT_RGB: readonly (readonly [number, number, number])[] = [
 
 const FAVORITE_COLOR = /(?:border|background)-color\s*:\s*rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i;
 
-function favoriteSlot(style: string | null): number | null {
+function favoriteSlot(style: string | null): FavoriteSlot | null {
   const match = FAVORITE_COLOR.exec(style ?? "");
   if (!match?.[1] || !match[2] || !match[3]) {
     return null;
@@ -35,7 +43,7 @@ function favoriteSlot(style: string | null): number | null {
   const slot = FAVORITE_SLOT_RGB.findIndex(
     ([red, green, blue]) => red === rgb[0] && green === rgb[1] && blue === rgb[2],
   );
-  return slot === -1 ? null : slot;
+  return toFavoriteSlot(slot);
 }
 
 /**
@@ -45,18 +53,21 @@ function favoriteSlot(style: string | null): number | null {
  * the inline folder colour when the gallery sits in a favorite folder. `nodes` are the row's
  * posted-date nodes, already queried by the caller.
  */
-function parseFavorite(nodes: Iterable<HTMLElement>): FavoriteMark | null {
+function favoriteFromPostedRow(nodes: Iterable<HTMLElement>): FavoriteMark | null {
   for (const node of nodes) {
     // `postedpop_` is the hover popup; it never carries the folder treatment.
     if (!node.id.startsWith("posted_")) {
       continue;
     }
-    const folder = node.getAttribute("title");
+    const folder = cleanText(node.getAttribute("title"));
     const slot = favoriteSlot(node.getAttribute("style"));
-    if (folder === null && slot === null) {
+    if (folder === "") {
+      if (slot !== null) {
+        return { kind: "star", slot };
+      }
       continue;
     }
-    return { folder: cleanText(folder), slot };
+    return { kind: "folder", folder, slot };
   }
   return null;
 }
@@ -104,22 +115,19 @@ function wholePages(text: string | null): number | null {
   return Number.parseInt(digits.replace(/,/g, ""), 10);
 }
 
-function coverSrc(image: HTMLImageElement | null): string | null {
+/**
+ * The cover address as an absolute URL, resolved like every other href on the page, or null when
+ * the row carries no usable cover (missing, empty, or a `data:` placeholder).
+ */
+function coverSrc(image: HTMLImageElement | null, base: string): string | null {
   if (!image) {
     return null;
   }
-  const src = image.getAttribute("data-src") ?? image.getAttribute("src") ?? "";
-  return src.startsWith("data:") ? null : src;
-}
-
-/** The pixel size the site pins on the thumbnail (`style="width:250px;height:353px"`). */
-function coverSize(image: HTMLImageElement | null): { width: number; height: number } | null {
-  if (!image) {
+  const src = image.getAttribute("data-src") ?? image.getAttribute("src");
+  if (src === null || src === "" || src.startsWith("data:")) {
     return null;
   }
-  const width = Number.parseFloat(image.style.width);
-  const height = Number.parseFloat(image.style.height);
-  return width > 0 && height > 0 ? { width, height } : null;
+  return safeUrl(src, base)?.href ?? null;
 }
 
 /** The `x y` offset pair the site pins on the rating sprite. */
@@ -206,26 +214,25 @@ function parseItem(root: Element, base: string, selectors: ItemSelectors): ListI
   const image = root.querySelector<HTMLImageElement>(selectors.image);
   const uploader = root.querySelector<HTMLAnchorElement>("a[href*='/uploader/']");
   const postedNodes = root.querySelectorAll<HTMLElement>(POSTED_SELECTOR);
-  const titleText =
-    cleanText(root.querySelector(selectors.title)?.textContent) ||
-    cleanText(link?.textContent) ||
-    "Untitled";
+  // No invented title in the data: a row the site left blank parses to an empty primary, and the
+  // view layer supplies the display fallback.
+  const titleText = textOf(root.querySelector(selectors.title)) || textOf(link);
 
   return {
     href: parsedLink.href,
     gid: parsedLink.gid,
     token: parsedLink.token,
     title: parseTitle(titleText),
-    coverSrc: coverSrc(image),
-    coverSize: coverSize(image),
+    coverSrc: coverSrc(image, base),
+    coverSize: sizeFromStyle(image),
     rating: parseRating(root),
     category: categoryFromNode(root.querySelector<HTMLElement>(selectors.category)),
-    uploader: cleanText(uploader?.textContent) || null,
+    uploader: textOf(uploader) || null,
     uploaderHref: anchorHref(uploader, base),
-    posted: cleanText(postedNodes[0]?.textContent),
+    posted: textOf(postedNodes[0]) || null,
     pages: parsePages(root),
     torrentsHref: parseTorrents(root, base),
-    favorite: parseFavorite(postedNodes),
+    favorite: favoriteFromPostedRow(postedNodes),
   };
 }
 
@@ -244,12 +251,12 @@ function nextLink(doc: Document, id: string, base: string): string | null {
  * in `p.ip strong` instead, so the count is read first and the notice only as a fallback.
  */
 function resultSummary(doc: Document): string | null {
-  const raw = cleanText(doc.querySelector(".searchtext p")?.textContent);
+  const raw = textOf(doc.querySelector(".searchtext p"));
   const match = /^(?:Found|Showing)\b[^.]*\./i.exec(raw);
   if (match?.[0]) {
     return match[0];
   }
-  const notice = cleanText(doc.querySelector("p.ip strong")?.textContent);
+  const notice = textOf(doc.querySelector("p.ip strong"));
   if (notice) {
     return notice;
   }
@@ -259,7 +266,7 @@ function resultSummary(doc: Document): string | null {
   // A no-hits listing drops `.searchtext` entirely and prints "No hits found" in a bare centered
   // paragraph next to the search box, so without this the page would look like a parse mismatch.
   for (const node of doc.querySelectorAll("p")) {
-    const text = cleanText(node.textContent);
+    const text = textOf(node);
     if (EMPTY_LIST.test(text)) {
       return text;
     }

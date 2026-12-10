@@ -2,20 +2,21 @@ import { beforeEach, describe, expect, test } from "bun:test";
 
 import { createAppShell, isFragmentOnlyChange } from "../../src/app-shell";
 import type { ShellEnvironment } from "../../src/app-shell";
+import { parseRoute } from "../../src/router";
+import { createRouteViews } from "../../src/routes";
+import { nativeUrl } from "../../src/routes/identity";
+import type { LoadOptions, Route } from "../../src/routes/types";
+import { updateSettings } from "../../src/settings";
 import {
   HttpError,
   LoginRequiredError,
   RateLimitedError,
   RequestPurgedError,
-} from "../../src/fetch/errors";
-import type { DocumentOptions, HtmlResponse, ViewerPageOptions } from "../../src/fetch/loader";
-import type { Route } from "../../src/router";
-import { nativeUrl, parseRoute } from "../../src/router";
-import { createRouteViews } from "../../src/routes";
-import type { LoadOptions } from "../../src/routes/types";
-import { updateSettings } from "../../src/settings";
+} from "../../src/transport/errors";
+import type { DocumentOptions, HtmlResponse, ViewerPageOptions } from "../../src/transport/loader";
 import type { PageData } from "../../src/types";
-import { loadFixture } from "../dom";
+import { loadFixture } from "../parse-dom";
+import { dispatchClick } from "./async";
 import { installDom, installNoopObservers, requireNode } from "./dom";
 
 const LIST_URL = "https://e-hentai.org/";
@@ -122,7 +123,7 @@ function construct(): Harness {
   document.body.append(nativeImage);
 
   const loads: string[] = [];
-  const navigatorState = { onLine: true };
+  const navigatorState = { onLine: true, connection: undefined };
   let active: Respond = respond;
   const views = createRouteViews({
     document: (requestUrl: string, _options?: DocumentOptions) => {
@@ -132,6 +133,8 @@ function construct(): Harness {
     viewerPage: (_requestUrl: string, _options?: ViewerPageOptions) =>
       Promise.reject<PageData>(new Error("unexpected viewer load")),
     seedViewerPage: () => undefined,
+    invalidate: () => undefined,
+    retryWithNl: () => Promise.resolve(null),
   });
 
   const env: ShellEnvironment = {
@@ -174,14 +177,6 @@ function construct(): Harness {
       navigatorState.onLine = online;
     },
   };
-}
-
-/** Dispatch a primary-button click through the document listener the shell installed. */
-function click(anchor: Element): void {
-  const event = Object.assign(new Event("click", { bubbles: true, cancelable: true }), {
-    button: 0,
-  });
-  anchor.dispatchEvent(event);
 }
 
 /** Give a fixture-relative link the absolute href a real browser exposes. */
@@ -261,7 +256,7 @@ describe("boot shell", () => {
       return pending.promise;
     });
 
-    click(absoluteAnchor(harness, "a.card-cover"));
+    dispatchClick(absoluteAnchor(harness, "a.card-cover"));
     await started.promise;
 
     expect(harness.document.body.classList.contains("is-loading")).toBe(true);
@@ -287,7 +282,7 @@ describe("boot shell", () => {
     const { document, host } = harness;
     // Boot a gallery first so the uploader link exists, then fail its listing load.
     harness.setRespond(() => Promise.resolve({ doc: galleryDoc, url: GALLERY_URL }));
-    click(absoluteAnchor(harness, "a.card-cover"));
+    dispatchClick(absoluteAnchor(harness, "a.card-cover"));
     await waitForNode(document, harness.view, () => host.querySelector(".gallery-title"));
 
     const uploaderLink = host.querySelector<HTMLAnchorElement>(".gallery-meta a.meta-link");
@@ -300,7 +295,7 @@ describe("boot shell", () => {
     console.error = () => undefined;
     let panel: Element;
     try {
-      click(uploaderLink);
+      dispatchClick(uploaderLink);
       panel = await waitForNode(document, harness.view, () => host.querySelector(".error-view"));
     } finally {
       console.error = originalError;
@@ -318,7 +313,7 @@ describe("boot shell", () => {
 
     // Retry crosses the same environment again.
     harness.setRespond((address) => Promise.resolve({ doc: pristineList, url: address }));
-    click(requireNode(panel, "button.btn-primary"));
+    dispatchClick(requireNode(panel, "button.btn-primary"));
     await waitForNode(document, harness.view, () => host.querySelector(".card"));
     expect(host.querySelector(".error-view")).toBeNull();
   });
@@ -331,7 +326,7 @@ describe("boot shell", () => {
     const originalError = console.error;
     console.error = () => undefined;
     try {
-      click(absoluteAnchor(harness, "a.card-cover"));
+      dispatchClick(absoluteAnchor(harness, "a.card-cover"));
       const panel = await waitForNode(document, harness.view, () =>
         host.querySelector(".error-view"),
       );
@@ -377,7 +372,7 @@ describe("boot shell", () => {
       const originalError = console.error;
       console.error = () => undefined;
       try {
-        click(absoluteAnchor(harness, "a.card-cover"));
+        dispatchClick(absoluteAnchor(harness, "a.card-cover"));
         const panel = await waitForNode(document, harness.view, () =>
           host.querySelector(".error-view"),
         );
@@ -402,7 +397,7 @@ describe("boot shell", () => {
     console.error = () => undefined;
     let panel: Element;
     try {
-      click(absoluteAnchor(harness, "a.card-cover"));
+      dispatchClick(absoluteAnchor(harness, "a.card-cover"));
       panel = await waitForNode(document, harness.view, () => host.querySelector(".empty-state"));
     } finally {
       console.error = originalError;

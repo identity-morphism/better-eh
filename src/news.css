@@ -14,7 +14,7 @@
 
 .news-section,
 .news-card {
-  @apply flex min-w-0 flex-col gap-2 rounded-card bg-panel p-4;
+  @apply flex min-w-0 flex-col gap-2 p-4 panel-surface;
   border: 1px solid var(--color-line);
 }
 

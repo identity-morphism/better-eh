@@ -1,4 +1,3 @@
-import type { DocumentOptions, PageLoader } from "../fetch/loader";
 import type { ArchivePage } from "../parse/archive";
 import type { FavoritesPage } from "../parse/favorites";
 import type { GalleryTorrentsPage } from "../parse/gallery-torrents";
@@ -9,7 +8,8 @@ import type { SearchQuery } from "../parse/query";
 import type { ToplistPage } from "../parse/toplist";
 import type { TorrentPage } from "../parse/torrents";
 import type { UconfigSection } from "../parse/uconfig";
-import type { GalleryData, ListPageData, PageData } from "../types";
+import type { DocumentOptions, PageLoader } from "../transport/loader";
+import type { GalleryData, GalleryThumb, ListItem, ListPageData, PageData } from "../types";
 import type { PageSource } from "../ui/page-cursor";
 import type { ViewContext } from "../views/context";
 
@@ -35,6 +35,13 @@ export type Route =
 /** Options a route load may receive from the shell: only a cache bypass. */
 export type LoadOptions = Pick<DocumentOptions, "fresh">;
 
+/** The shell's own history-entry state. */
+export interface ShellHistoryState {
+  eh?: boolean;
+  scrollY?: number;
+  fromGallery?: boolean;
+}
+
 /** The entry point a route is prepared from: a cold boot or a history/navigation move. */
 export interface PrepareContext {
   /** The route currently mounted, or null during boot. */
@@ -42,7 +49,7 @@ export interface PrepareContext {
   /** True when the navigation replaces the current entry instead of pushing a new one. */
   readonly replace: boolean;
   /** The current history entry's state, for markers that must survive a replace-navigation. */
-  readonly previousState: Readonly<Record<string, unknown>>;
+  readonly previousState: ShellHistoryState;
 }
 
 /** A route as the shell should address it. */
@@ -54,11 +61,11 @@ export interface PreparedRoute<R extends Route> {
    */
   readonly bootUrl: string | null;
   /** Extra history state for a newly pushed entry. */
-  readonly state: Readonly<Record<string, unknown>>;
+  readonly state: ShellHistoryState;
 }
 
 /** One adapter per owned route kind: prepare its address, load, parse, render and title it. */
-export interface RouteView<D, R extends Route = Route> {
+export interface RouteView<D, R extends Route = Route, I = unknown> {
   /**
    * Apply the row's own address policy before an entry point uses the route: persisted filters, a
    * request-only redirect, per-route history markers. Every shell path crosses this seam, so the
@@ -67,23 +74,26 @@ export interface RouteView<D, R extends Route = Route> {
   prepare(route: R, context: PrepareContext): PreparedRoute<R>;
   load(route: R, signal: AbortSignal, options?: LoadOptions): Promise<D>;
   parse(doc: Document, route: R): D;
+  /** Render into `host`, which is empty on entry: the shell clears it before every mount. */
   render(host: HTMLElement, data: D, ctx: ViewContext, route: R): void;
   title(data: D): string;
+  /** Bare heading for the view's title block, when the route names one. */
+  heading?(data: D): string | undefined;
   /**
    * Keep the data parsed from the entry document so a history move back to it does not refetch a
    * page the app already has; `load` serves it until the caller asks for a fresh load.
    */
-  seed?(route: R, data: D): void;
+  seed(route: R, data: D): void;
   /**
    * Drop the cached parse for this route so the next visit fetches it again. A mutation changes
    * server state that the cached page still shows; a view calls this through the shell context.
    */
-  invalidate?(route: R): void;
+  invalidate(route: R): void;
   /**
    * The append feed for this route, after the row's own paging policy (e.g. a client-side date
    * range). Absent on routes that do not paginate.
    */
-  feed?(route: R): PageSource<unknown> | undefined;
+  feed?(route: R): PageSource<I> | undefined;
 }
 
 /** The data a list route carries: the parsed page plus the query it was loaded for. */
@@ -95,7 +105,10 @@ export interface ListRouteData {
 }
 
 /** Loaders an adapter needs; tests inject fakes, production passes the page loader. */
-export type RouteViewDeps = Pick<PageLoader, "document" | "viewerPage" | "seedViewerPage">;
+export type RouteViewDeps = Pick<
+  PageLoader,
+  "document" | "viewerPage" | "seedViewerPage" | "invalidate" | "retryWithNl"
+>;
 
 export type OwnedRoute = Exclude<Route, { kind: "native" }>;
 export type OwnedKind = OwnedRoute["kind"];
@@ -117,7 +130,27 @@ export interface RouteDataByKind {
   settings: readonly UconfigSection[];
 }
 
-export type RouteViewFor<K extends OwnedKind> = RouteView<RouteDataByKind[K], RouteOf<K>>;
+/** The appended-page item a kind's feed carries; `unknown` on kinds that do not paginate. */
+export interface RouteItemByKind {
+  viewer: unknown;
+  gallery: GalleryThumb;
+  list: ListItem;
+  torrents: unknown;
+  favorites: unknown;
+  toplist: unknown;
+  news: unknown;
+  galleryTorrents: unknown;
+  archive: unknown;
+  home: unknown;
+  myTags: unknown;
+  settings: unknown;
+}
+
+export type RouteViewFor<K extends OwnedKind> = RouteView<
+  RouteDataByKind[K],
+  RouteOf<K>,
+  RouteItemByKind[K]
+>;
 
 /**
  * One owned kind's declaration: the URL shape that produces the route and the adapter that renders

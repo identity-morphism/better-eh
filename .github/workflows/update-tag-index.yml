@@ -8,7 +8,7 @@ on:
   push:
     branches: [master]
     paths:
-      - assets/tag-index.bin
+      - assets/tag-index.txt.gz
       - src/tags/core-vocabulary.ts
       - .github/workflows/update-tag-index.yml
 
@@ -39,7 +39,7 @@ jobs:
       - name: Detect vocabulary change
         id: asset
         run: |
-          if [ -z "$(git status --porcelain -- assets/tag-index.bin src/tags/core-vocabulary.ts)" ]; then
+          if [ -z "$(git status --porcelain -- assets/tag-index.txt.gz src/tags/core-vocabulary.ts)" ]; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"

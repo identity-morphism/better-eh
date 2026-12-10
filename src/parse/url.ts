@@ -72,6 +72,41 @@ export function queryGalleryIdentity(
  * Parent links and torrent rows identify a gallery by id alone; their token need not be a full
  * gallery token, so only the `/g/<gid>/` lead is required.
  */
+/**
+ * The address for one zero-based page index under `param` (`p` by default).
+ *
+ * Index zero deletes the parameter, matching how the site's own pagers write the first page. An
+ * unparseable base returns unchanged, so a malformed gallery address degrades to itself.
+ */
+export function zeroBasedPageUrl(baseUrl: string | URL, index: number, param = "p"): string {
+  try {
+    const url = new URL(String(baseUrl));
+    if (index <= 0) {
+      url.searchParams.delete(param);
+    } else {
+      url.searchParams.set(param, String(index));
+    }
+    return url.href;
+  } catch {
+    return String(baseUrl);
+  }
+}
+
+/** Clone `base`, applying deletions then sets, and return its address. */
+export function patchUrl(
+  base: string | URL,
+  patch: { set?: Readonly<Record<string, string>>; delete?: readonly string[] },
+): string {
+  const url = new URL(String(base));
+  for (const name of patch.delete ?? []) {
+    url.searchParams.delete(name);
+  }
+  for (const [name, value] of Object.entries(patch.set ?? {})) {
+    url.searchParams.set(name, value);
+  }
+  return url.href;
+}
+
 export function galleryGid(value: string | null | undefined, base?: string | URL): string | null {
   const url = value === null || value === undefined ? null : safeUrl(value, base);
   if (url === null) {

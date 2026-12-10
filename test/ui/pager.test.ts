@@ -109,13 +109,13 @@ describe("pager", () => {
     ]);
   });
 
-  test("jump submits a one-based page number and is omitted on a single page", () => {
+  test("go-to-page submits a one-based page number and is omitted on a single page", () => {
     const pages: number[] = [];
     const nav = pager({
       prev: "/?p=1",
       next: "/?p=3",
       label: "Pagination",
-      jump: { current: 2, go: (page) => pages.push(page) },
+      goToPage: { current: 2, go: (page) => pages.push(page) },
     });
 
     const input = nav.querySelector<HTMLInputElement>(".pager-jump-input");
@@ -142,7 +142,7 @@ describe("pager", () => {
       prev: null,
       next: null,
       label: "Pagination",
-      jump: { current: 1, go: () => undefined },
+      goToPage: { current: 1, go: () => undefined },
     });
     expect(single.querySelector(".pager-jump")).toBeNull();
   });

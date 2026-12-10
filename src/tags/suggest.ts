@@ -8,91 +8,36 @@
  * namespace popularity, key length, and the user's own history.
  */
 
-import type { TagCompletion, TagEntry, TagIndex, TagUsage } from "./db";
-import { COMPLETION_HALF_LIFE_MS, COMPLETION_TTL_MS, completionId, tagId } from "./db";
-import type { SearchTerm, TagNamespace, TagSign } from "./model";
+import { compareStrings, DAY_MS } from "../guards";
+import type { TagEntry, TagIndex } from "./db";
 import {
+  caretPhrases,
   fold,
   formatTagToken,
   parseSearchTerms,
   TAG_NAMESPACES,
-  tagIdentity,
+  tagId,
+  tagIdentityFromFolded,
   termAt,
   termTagIdentity,
 } from "./model";
+import type { NamespaceId, SearchTerm, TagNamespace, TagSign } from "./model";
+import { LANGUAGE_ALIASES, MAINTENANCE_TAGS } from "./suggest-aliases";
+import type { TagCompletion, TagUsage } from "./usage";
+import { COMPLETION_HALF_LIFE_MS, COMPLETION_TTL_MS, completionId } from "./usage";
 
 const RECENT_LIMIT = 8;
-const DAY_MS = 24 * 60 * 60 * 1000;
 const POPULARITY_WEIGHT = 450;
 const ALIAS_BOOST = 500;
 
 type MatchKind = "exact" | "prefix" | "word" | "substring";
 
-/**
- * High-confidence abbreviations that should work even before the popularity snapshot is available.
- * Language codes are the common case: typing `en` should complete `language:english`, not a
- * two-letter artist name.
- */
-const LANGUAGE_ALIASES: Readonly<Record<string, readonly string[]>> = {
-  ar: ["arabic"],
-  bg: ["bulgarian"],
-  cn: ["chinese"],
-  cs: ["czech"],
-  da: ["danish"],
-  de: ["german"],
-  el: ["greek"],
-  en: ["english"],
-  es: ["spanish"],
-  et: ["estonian"],
-  fa: ["persian"],
-  fi: ["finnish"],
-  fr: ["french"],
-  he: ["hebrew"],
-  hi: ["hindi"],
-  hr: ["croatian"],
-  hu: ["hungarian"],
-  id: ["indonesian"],
-  it: ["italian"],
-  ja: ["japanese"],
-  jp: ["japanese"],
-  ko: ["korean"],
-  kr: ["korean"],
-  lt: ["lithuanian"],
-  lv: ["latvian"],
-  nl: ["dutch"],
-  no: ["norwegian"],
-  pl: ["polish"],
-  pt: ["portuguese"],
-  ro: ["romanian"],
-  ru: ["russian"],
-  sk: ["slovak"],
-  sl: ["slovenian"],
-  sr: ["serbian"],
-  sv: ["swedish"],
-  th: ["thai"],
-  tr: ["turkish"],
-  uk: ["ukrainian"],
-  vi: ["vietnamese"],
-  zh: ["chinese"],
-};
-
-/**
- * Gallery-common bookkeeping tags that users almost never search for. Their counts are real but
- * would otherwise put them above content tags for short prefixes (`re` -> `replaced`).
- */
-const MAINTENANCE_TAGS: Readonly<Record<string, true>> = {
-  "already uploaded": true,
-  "extraneous ads": true,
-  replaced: true,
-};
-
 interface TagSuggestion {
   readonly kind: "tag";
   readonly entry: TagEntry;
   readonly score: number;
-  /** Offset of the matched query inside the folded tag key. */
-  readonly matchStart: number;
-  readonly matchLength: number;
+  /** Matched slice inside the folded tag key, or null for unqueried rows (recents). */
+  readonly match: { readonly start: number; readonly length: number } | null;
   /** Set when the tag is already present elsewhere in the query. */
   readonly applied: SearchTerm | null;
   readonly recent: boolean;
@@ -133,7 +78,7 @@ function usageBoost(usage: ReadonlyMap<string, TagUsage>, entry: TagEntry, now: 
 function completionBoost(
   completions: ReadonlyMap<string, TagCompletion>,
   entry: TagEntry,
-  prefixNs: string,
+  prefixNs: NamespaceId | "",
   prefix: string,
   now: number,
 ): number {
@@ -235,17 +180,18 @@ function appliedTerms(terms: readonly SearchTerm[], phrase: SearchTerm): Map<str
 }
 
 /**
- * Resolve a saved usage id (`namespace\0rawKey`) without materialising the index's 45k-entry lookup
- * map. Namespace arrays are key-sorted, so a binary search finds a recent tag directly and an empty
- * query stays cheap when the user has a handful of recents. The lookup map remains a fallback for
- * an id the sorted arrays cannot resolve.
+ * Resolve a saved usage id (`namespace\0rawKey`).
+ *
+ * Namespace arrays are key-sorted by construction (the same `<` ordering the binary search uses),
+ * so an exact raw key always resolves here; an id for a deleted or respelled tag simply has no
+ * entry. No whole-index map is materialised for the sake of recents.
  */
 function usageEntry(index: TagIndex, id: string): TagEntry | null {
   const separator = id.indexOf("\u0000");
   if (separator < 0) {
     return null;
   }
-  const entries = index.byNamespace.get(id.slice(0, separator));
+  const entries = index.byNamespace.get(id.slice(0, separator) as NamespaceId);
   if (entries === undefined) {
     return null;
   }
@@ -267,7 +213,7 @@ function usageEntry(index: TagIndex, id: string): TagEntry | null {
       high = middle - 1;
     }
   }
-  return index.lookup.get(id) ?? null;
+  return null;
 }
 
 function recentEntries(
@@ -329,7 +275,7 @@ function tagSuggestions(
   usage: ReadonlyMap<string, TagUsage>,
   now: number,
   maxCount: number,
-  prefixNs: string,
+  prefixNs: NamespaceId | "",
   completions: ReadonlyMap<string, TagCompletion>,
   limit: number,
 ): { items: TagSuggestion[]; total: number } {
@@ -365,11 +311,10 @@ function tagSuggestions(
         kind: "tag",
         entry,
         score,
-        matchStart: match.at,
-        matchLength: query.length,
-        // `entry.folded` is already `normaliseTagKey(entry.key)`, so the identity is a plain join;
-        // rebuilding it through `tagIdentity` re-normalises every matching key on every keystroke.
-        applied: hasApplied ? (applied.get(`${entry.ns.id}\u0000${entry.folded}`) ?? null) : null,
+        match: { start: match.at, length: query.length },
+        applied: hasApplied
+          ? (applied.get(tagIdentityFromFolded(entry.ns, entry.folded)) ?? null)
+          : null,
         recent: hasUsage && usage.has(tagId(entry.ns.id, entry.key)),
       },
       limit,
@@ -388,9 +333,8 @@ function tagItems(
     kind: "tag",
     entry,
     score: 0,
-    matchStart: -1,
-    matchLength: 0,
-    applied: applied.get(tagIdentity(entry.ns, entry.key)) ?? null,
+    match: null,
+    applied: applied.get(tagIdentityFromFolded(entry.ns, entry.folded)) ?? null,
     recent: usage.has(tagId(entry.ns.id, entry.key)),
   }));
 }
@@ -423,7 +367,7 @@ function searchPhrase(
       const seen = new Set(recent.map((entry) => entry.key));
       const rest = entries
         .filter((entry) => !seen.has(entry.key))
-        .sort((a, b) => b.count - a.count || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+        .sort((a, b) => b.count - a.count || compareStrings(a.key, b.key))
         .slice(0, Math.max(0, limit - recent.length));
       const items = tagItems([...recent, ...rest].slice(0, limit), applied, usage).map(
         (item, position) => ({
@@ -481,73 +425,6 @@ function searchPhrase(
   };
 }
 
-/**
- * Phrases that end at the caret, longest first. The active term is always last. Merging stops at a
- * namespace or sign on any word other than the first; a quoted or namespace-qualified active term
- * is self-contained.
- */
-function phrases(text: string, terms: readonly SearchTerm[], active: SearchTerm): SearchTerm[] {
-  const result: SearchTerm[] = [];
-  const activeIndex = terms.findIndex(
-    (term) => term.start === active.start && term.end === active.end,
-  );
-  const mergeable =
-    activeIndex > 0 && active.value !== "" && active.ns === null && !active.quoted && !active.exact;
-
-  if (mergeable) {
-    for (let start = 0; start < activeIndex; start++) {
-      const first = terms[start];
-      if (!first || first.quoted || first.exact) {
-        continue;
-      }
-      if (first.ns === null && first.value === "") {
-        continue;
-      }
-
-      let valid = true;
-      for (let position = start + 1; position < activeIndex; position++) {
-        const part = terms[position];
-        if (!part) {
-          valid = false;
-          break;
-        }
-        if (part.ns !== null || part.sign !== "" || part.quoted || part.exact) {
-          valid = false;
-          break;
-        }
-      }
-      if (!valid) {
-        continue;
-      }
-
-      const value = terms
-        .slice(start, activeIndex + 1)
-        .map((part) => part.value)
-        .filter((part) => part !== "")
-        .join(" ");
-      if (value === "") {
-        continue;
-      }
-
-      const ns = first.ns;
-      result.push({
-        start: first.start,
-        end: active.end,
-        raw: text.slice(first.start, active.end),
-        sign: active.sign || first.sign,
-        nsRaw: ns === null ? null : ns.id,
-        ns,
-        value,
-        quoted: false,
-        exact: false,
-      });
-    }
-  }
-
-  result.push(active);
-  return result;
-}
-
 /** Build the suggestion list for the phrase ending at the caret. */
 export function buildSuggestions(
   index: TagIndex,
@@ -562,7 +439,7 @@ export function buildSuggestions(
   const active = termAt(text, caret);
   let empty: SuggestResult | null = null;
 
-  for (const phrase of phrases(text, terms, active)) {
+  for (const phrase of caretPhrases(text, terms, active)) {
     const result = searchPhrase(index, phrase, terms, usage, limit, now, completions);
     if (result.items.length > 0) {
       return result;

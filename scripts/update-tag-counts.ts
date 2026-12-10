@@ -3,38 +3,45 @@
  *
  * Downloads the latest `e-hentai-tag-count` release, keeps the tags that can affect ranking (at
  * least {@link MIN_POPULARITY} galleries, plus every language and location tag), encodes them with
- * `tag-counts-codec`, and writes `assets/tag-counts.bin`, the binary asset fetched at runtime.
+ * `text-codec`, and writes the gzipped text asset `assets/tag-counts.txt.gz` fetched at runtime.
  *
- * The weekly workflow commits just the binary, so data refreshes do not require a userscript
+ * The weekly workflow commits just the asset, so data refreshes do not require a userscript
  * release.
  *
  * Bun run update:tag-counts bun run update:tag-counts --check
  */
 
-import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { gunzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 
-import { normaliseTagKey, TAG_NAMESPACES } from "../src/tags/model";
-import { encodeTagCountsBytes } from "../src/tags/tag-counts-codec";
-import { bytesEqual, readExistingAsset } from "./asset-file";
+import { TAG_NAMESPACES, tagIdentity } from "../src/tags/model";
+import { encodeTagCountsText } from "../src/tags/text-codec";
+import {
+  assetBody,
+  assetTextUnchanged,
+  bodySha12,
+  reportOutcome,
+  stableBuiltAt,
+  writeAssetIfChanged,
+} from "./asset-file";
+import { ROOT } from "./root";
 
 const SOURCE_URL =
   "https://github.com/mokurin000/e-hentai-tag-count/releases/latest/download/tagname_count.csv.gz";
-const ROOT = join(import.meta.dir, "..");
-const ASSET_PATH = join(ROOT, "assets", "tag-counts.bin");
+const ASSET_PATH = join(ROOT, "assets", "tag-counts.txt.gz");
 const MIN_POPULARITY = 1000;
 
 /** Small namespaces whose complete vocabulary is kept regardless of count. */
 const ALWAYS_INCLUDE: Readonly<Record<string, true>> = { language: true, location: true };
 
-const NAMESPACE_IDS = new Set(TAG_NAMESPACES.map((namespace) => namespace.id));
+const NAMESPACE_IDS = new Set<string>(TAG_NAMESPACES.map((namespace) => namespace.id));
 
 /**
- * Parse the upstream `tag_name,len` CSV into normalized tag keys and counts.
+ * Parse the upstream `tag_name,len` CSV into tag identities and counts.
  *
- * Counts are merged across namespaces because only the tag name affects ranking. Unknown namespaces
- * are ignored, and tags below the threshold are dropped unless their namespace is always kept.
+ * The same key in two namespaces stays two entries, each counted for its own namespace. Unknown
+ * namespaces are ignored, and tags below the threshold are dropped unless their namespace is always
+ * kept.
  */
 export function parseTagCountsCsv(csv: string, minCount = MIN_POPULARITY): Map<string, number> {
   const counts = new Map<string, number>();
@@ -64,11 +71,12 @@ export function parseTagCountsCsv(csv: string, minCount = MIN_POPULARITY): Map<s
       continue;
     }
 
-    const key = normaliseTagKey(colon > 0 ? name.slice(colon + 1) : name);
-    if (key === "") {
+    const rawKey = colon > 0 ? name.slice(colon + 1) : name;
+    if (rawKey.trim() === "") {
       continue;
     }
-    counts.set(key, (counts.get(key) ?? 0) + value);
+    const identity = tagIdentity(namespace, rawKey);
+    counts.set(identity, (counts.get(identity) ?? 0) + value);
   }
 
   if (counts.size === 0) {
@@ -77,26 +85,19 @@ export function parseTagCountsCsv(csv: string, minCount = MIN_POPULARITY): Map<s
   return counts;
 }
 
-function maxCount(counts: ReadonlyMap<string, number>): number {
-  let max = 0;
-  for (const count of counts.values()) {
-    if (count > max) {
-      max = count;
-    }
-  }
-  return max;
-}
-
 async function main(): Promise<void> {
   const check = Bun.argv.includes("--check");
 
   // The stable `latest` URL redirects to a versioned asset; read the first redirect so the log
   // records which release was written.
-  const head = await fetch(SOURCE_URL, { redirect: "manual" });
+  const head = await fetch(SOURCE_URL, {
+    redirect: "manual",
+    signal: AbortSignal.timeout(60_000),
+  });
   const release =
     /\/download\/([^/]+)\//u.exec(head.headers.get("location") ?? "")?.[1] ?? "latest";
 
-  const response = await fetch(SOURCE_URL);
+  const response = await fetch(SOURCE_URL, { signal: AbortSignal.timeout(60_000) });
   if (!response.ok) {
     throw new Error(`Tag count download failed (HTTP ${response.status})`);
   }
@@ -106,24 +107,22 @@ async function main(): Promise<void> {
   }
 
   const counts = parseTagCountsCsv(csv);
-  const bytes = encodeTagCountsBytes(counts);
-  const max = maxCount(counts);
+  const draft = encodeTagCountsText(counts, { builtAt: "", sha12: bodySha12 });
+  const builtAt = await stableBuiltAt(ASSET_PATH, "counts", assetBody(draft));
+  const text = encodeTagCountsText(counts, { builtAt, sha12: bodySha12 });
+  const bytes = gzipSync(text, { level: 9 });
 
-  const existingAsset = await readExistingAsset(ASSET_PATH);
-  if (existingAsset !== null && bytesEqual(existingAsset, bytes)) {
-    console.log(`Tag counts unchanged: ${counts.size} tags, release ${release}`);
-    return;
-  }
-  if (check) {
-    console.error("Tag counts are out of date; run `bun run update:tag-counts`.");
-    process.exit(1);
-  }
-
-  mkdirSync(join(ROOT, "assets"), { recursive: true });
-  await Bun.write(ASSET_PATH, bytes);
-  console.log(
-    `Wrote assets/tag-counts.bin: ${counts.size} tags, max ${max}, ${bytes.length} bytes (release ${release})`,
-  );
+  const outcome = (await assetTextUnchanged(ASSET_PATH, text))
+    ? "unchanged"
+    : await writeAssetIfChanged(ASSET_PATH, bytes, { check });
+  reportOutcome(outcome, {
+    label: "Tag counts",
+    command: "update:tag-counts",
+    detail:
+      outcome === "written"
+        ? `assets/tag-counts.txt.gz: ${counts.size} tags, max ${Math.max(...counts.values())}, ${bytes.length} bytes (release ${release})`
+        : `${counts.size} tags, release ${release}`,
+  });
 }
 
 if (import.meta.main) {

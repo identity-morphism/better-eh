@@ -5,28 +5,25 @@ import {
   clearResume,
   continueReading,
   getLibraryEntry,
-  getResume,
   LIBRARY_LIMIT,
   libraryKey,
-  parseCounterTotal,
+  liveLastPage,
   progressRatio,
   recordProgress,
   rememberGallery,
+  resetLibraryCache,
   RESUME_TTL_MS,
-  saveResume,
   snapshot,
   subscribeLibrary,
 } from "../../src/data/library";
-import { storedValue } from "../setup";
+import { parseCounterTotal } from "../../src/parse/helpers";
 
 const LIBRARY_KEY = "eh:library:v1";
-const LEGACY_KEY = "eh:resume:v1";
 const GALLERY = "https://e-hentai.org/g/123456/abcdef1234/";
 const OTHER = "https://e-hentai.org/g/222/bbbbbbbbb/";
 
 beforeEach(() => {
   GM_setValue(LIBRARY_KEY, {});
-  GM_setValue(LEGACY_KEY, {});
 });
 
 function page(
@@ -52,12 +49,12 @@ describe("library store", () => {
     expect(entry?.pageCount).toBe(50);
     expect(entry?.lastPage?.num).toBe(7);
     expect(entry?.lastReadAt).toBe(entry?.lastPage?.at);
-    expect(getResume(GALLERY)?.pageNum).toBe(7);
+    expect(liveLastPage(getLibraryEntry(GALLERY))?.num).toBe(7);
   });
 
   test("snapshot reads every entry once, keyed by gallery identity", () => {
-    saveResume(GALLERY, page(3));
-    saveResume(OTHER, page(9));
+    recordProgress(GALLERY, page(3));
+    recordProgress(OTHER, page(9));
     const snap = snapshot();
     expect(snap.get(libraryKey("123456", "abcdef1234"))?.lastPage?.num).toBe(3);
     expect(snap.get(libraryKey("222", "bbbbbbbbb"))?.lastPage?.num).toBe(9);
@@ -65,18 +62,18 @@ describe("library store", () => {
   });
 
   test("snapshot entries are copies: mutating one does not rewrite the store", () => {
-    saveResume(GALLERY, page(4));
+    recordProgress(GALLERY, page(4));
     const snap = snapshot();
     const entry = snap.get(libraryKey("123456", "abcdef1234"));
     if (entry?.lastPage !== undefined) {
       entry.lastPage.num = 99;
     }
-    expect(getResume(GALLERY)?.pageNum).toBe(4);
+    expect(liveLastPage(getLibraryEntry(GALLERY))?.num).toBe(4);
   });
 
   test("rememberGallery keeps metadata without inventing a resume position", () => {
     rememberGallery(GALLERY, { title: "Alpha", cover: "https://img.example/x.jpg", pageCount: 12 });
-    expect(getResume(GALLERY)).toBeNull();
+    expect(liveLastPage(getLibraryEntry(GALLERY))).toBeNull();
     recordProgress(GALLERY, page(2, 12));
     rememberGallery(GALLERY, { title: "Alpha II" });
     const entry = getLibraryEntry(GALLERY);
@@ -92,7 +89,7 @@ describe("library store", () => {
     rememberGallery(GALLERY, { title: "Alpha" }, now + RESUME_TTL_MS + 1);
     // The record is still in the library, but its saved page has left the resume window.
     expect(getLibraryEntry(GALLERY)?.title).toBe("Alpha");
-    expect(getResume(GALLERY, now + RESUME_TTL_MS)).toBeNull();
+    expect(liveLastPage(getLibraryEntry(GALLERY), now + RESUME_TTL_MS)).toBeNull();
     expect(continueReading(now + RESUME_TTL_MS)).toEqual([]);
   });
 
@@ -101,7 +98,7 @@ describe("library store", () => {
     recordProgress(GALLERY, page(3), now);
     recordProgress(OTHER, page(9), now + 1000);
     rememberGallery("https://e-hentai.org/g/333/ccccccccc/", { title: "Unread" }, now + 2000);
-    saveResume("https://e-hentai.org/g/444/ddddddddd/", page(1), now - RESUME_TTL_MS - 1);
+    recordProgress("https://e-hentai.org/g/444/ddddddddd/", page(1), now - RESUME_TTL_MS - 1);
 
     const reading = continueReading(now + 2000);
     expect(reading.map((entry) => entry.gid)).toEqual(["222", "123456"]);
@@ -123,21 +120,23 @@ describe("library store", () => {
     ).not.toBeNull();
   });
 
-  test("clearing a resume drops the page but keeps a queued record", () => {
+  test("clearing a resume drops the whole record", () => {
     const now = Date.now();
     GM_setValue(LIBRARY_KEY, {
-      [libraryKey("123456", "abcdef1234")]: {
-        gid: "123456",
-        token: "abcdef1234",
-        firstSeenAt: now,
-        queuedAt: now,
-        lastPage: { url: "https://e-hentai.org/s/hash/7", num: 7, counter: "7 / 50", at: now },
-        lastReadAt: now,
+      version: 1,
+      values: {
+        [libraryKey("123456", "abcdef1234")]: {
+          gid: "123456",
+          token: "abcdef1234",
+          firstSeenAt: now,
+          lastPage: { url: "https://e-hentai.org/s/hash/7", num: 7, counter: "7 / 50", at: now },
+          lastReadAt: now,
+        },
       },
     });
     clearResume(GALLERY);
-    expect(getResume(GALLERY)).toBeNull();
-    expect(getLibraryEntry(GALLERY)?.queuedAt).toBe(now);
+    expect(liveLastPage(getLibraryEntry(GALLERY))).toBeNull();
+    expect(getLibraryEntry(GALLERY)).toBeNull();
 
     clearLibrary();
     expect(snapshot().size).toBe(0);
@@ -145,17 +144,51 @@ describe("library store", () => {
 
   test("corrupt entries are dropped, valid neighbours survive", () => {
     GM_setValue(LIBRARY_KEY, {
-      "123456/abcdef1234": { gid: "123456", token: "abcdef1234", firstSeenAt: "soon" },
-      "222/bbbbbbbbb": "not an entry",
-      "333/ccccccccc": {
-        token: "ccccccccc",
-        firstSeenAt: 5,
-        lastPage: { url: "https://e-hentai.org/s/hash/1", num: 1, counter: 42, at: 5 },
+      version: 1,
+      values: {
+        "123456/abcdef1234": { gid: "123456", token: "abcdef1234", firstSeenAt: "soon" },
+        "222/bbbbbbbbb": "not an entry",
+        "333/ccccccccc": {
+          token: "ccccccccc",
+          firstSeenAt: 5,
+          lastPage: { url: "https://e-hentai.org/s/hash/1", num: 1, counter: 42, at: 5 },
+        },
       },
     });
     expect(snapshot().size).toBe(0);
     recordProgress(GALLERY, page(2));
-    expect(getResume(GALLERY)?.pageNum).toBe(2);
+    expect(liveLastPage(getLibraryEntry(GALLERY))?.num).toBe(2);
+  });
+
+  test("a bad last page costs only the saved page, not the entry", () => {
+    GM_setValue(LIBRARY_KEY, {
+      version: 1,
+      values: {
+        "333/ccccccccc": {
+          gid: "333",
+          token: "ccccccccc",
+          firstSeenAt: 5,
+          title: "Kept",
+          lastPage: { url: "https://e-hentai.org/s/hash/1", num: 1, counter: 42, at: 5 },
+        },
+      },
+    });
+    const entry = getLibraryEntry("https://e-hentai.org/g/333/ccccccccc/");
+    expect(entry?.title).toBe("Kept");
+    expect(entry?.lastPage).toBeUndefined();
+    expect(liveLastPage(entry)).toBeNull();
+  });
+
+  test("an entry without a valid identity is dropped, never repaired from its key", () => {
+    GM_setValue(LIBRARY_KEY, {
+      version: 1,
+      values: {
+        "333/ccccccccc": { token: "ccccccccc", firstSeenAt: 5, title: "No gid" },
+        "444/ddddddddd": { gid: "", token: "ddddddddd", firstSeenAt: 5, title: "Empty gid" },
+        "555/eeeeeeeee": { gid: "555", firstSeenAt: 5, title: "No token" },
+      },
+    });
+    expect(snapshot().size).toBe(0);
   });
 
   test("a viewer counter refreshes an inferred page total that metadata cannot shrink", () => {
@@ -184,14 +217,14 @@ describe("library store", () => {
     const unsubscribe = subscribeLibrary(() => {
       calls += 1;
     });
-    saveResume(GALLERY, page(3));
+    recordProgress(GALLERY, page(3));
     expect(calls).toBe(0);
 
     clearResume(GALLERY);
     expect(calls).toBe(1);
 
     unsubscribe();
-    saveResume(GALLERY, page(4));
+    recordProgress(GALLERY, page(4));
     clearLibrary();
     expect(calls).toBe(1);
   });
@@ -214,71 +247,47 @@ describe("library store", () => {
   });
 });
 
-describe("legacy resume migration", () => {
-  test("migrates eh:resume:v1 on first read and removes the old key", () => {
-    const savedAt = Date.now() - 1000;
-    GM_setValue(LEGACY_KEY, {
-      "123456/abcdef1234": {
-        pageUrl: "https://e-hentai.org/s/hash/17-7",
-        pageNum: 17,
-        counterText: "17 / 42",
-        savedAt,
-      },
-      "999/junk": { pageUrl: "", pageNum: "x", counterText: 3, savedAt: "y" },
-    });
+describe("library cache", () => {
+  test("serves the parsed store until it is reset", () => {
+    recordProgress(GALLERY, page(7));
 
-    expect(getResume(GALLERY)?.pageNum).toBe(17);
-    expect(getLibraryEntry(GALLERY)?.pageCount).toBe(42);
-    expect(storedValue(LEGACY_KEY)).toBeNull();
+    // An out-of-band storage change is invisible while the cache is warm.
+    GM_setValue(LIBRARY_KEY, {});
+    expect(getLibraryEntry(GALLERY)?.lastPage?.num).toBe(7);
 
-    // A second read now comes from the library store alone.
-    expect(snapshot().get(libraryKey("123456", "abcdef1234"))?.lastPage?.num).toBe(17);
-    expect(snapshot().size).toBe(1);
+    resetLibraryCache();
+    expect(getLibraryEntry(GALLERY)).toBeNull();
   });
 
-  test("a refused library write keeps the legacy key for the next read", () => {
-    const savedAt = Date.now() - 1000;
-    GM_setValue(LEGACY_KEY, {
-      "123456/abcdef1234": {
-        pageUrl: "https://e-hentai.org/s/hash/17-7",
-        pageNum: 17,
-        counterText: "17 / 42",
-        savedAt,
-      },
-    });
-    const realSetValue = globalThis.GM_setValue;
-    Object.assign(globalThis, {
-      GM_setValue: (key: string, value: Parameters<typeof realSetValue>[1]) => {
-        if (key !== LIBRARY_KEY) {
-          realSetValue(key, value);
-        }
-      },
-    });
-    try {
-      // The migration still answers this read from the merged records…
-      expect(getResume(GALLERY)?.pageNum).toBe(17);
-      // …but nothing was proven persisted, so the only copy is not deleted.
-      expect(storedValue(LEGACY_KEY)).not.toBeNull();
-    } finally {
-      Object.assign(globalThis, { GM_setValue: realSetValue });
+  test("returns copies callers cannot mutate the cache through", () => {
+    recordProgress(GALLERY, page(7));
+
+    const entry = getLibraryEntry(GALLERY);
+    if (entry === null) {
+      throw new Error("expected a library entry");
+    }
+    entry.title = "Mutated";
+    if (entry.lastPage !== undefined) {
+      entry.lastPage.num = 99;
+    }
+    const fromSnapshot = snapshot().get(libraryKey("123456", "abcdef1234"));
+    if (fromSnapshot?.lastPage !== undefined) {
+      fromSnapshot.lastPage.num = 42;
     }
 
-    expect(getResume(GALLERY)?.pageNum).toBe(17);
-    expect(storedValue(LEGACY_KEY)).toBeNull();
+    expect(getLibraryEntry(GALLERY)?.title).toBeUndefined();
+    expect(getLibraryEntry(GALLERY)?.lastPage?.num).toBe(7);
   });
 
-  test("migration never rewinds a newer library record", () => {
+  test("eviction trims the cache with the persisted store", () => {
     const now = Date.now();
-    recordProgress(GALLERY, page(30), now);
-    GM_setValue(LEGACY_KEY, {
-      "123456/abcdef1234": {
-        pageUrl: "https://e-hentai.org/s/hash/17-7",
-        pageNum: 17,
-        counterText: "17 / 42",
-        savedAt: now - 60_000,
-      },
-    });
+    for (let index = 0; index < LIBRARY_LIMIT + 8; index++) {
+      recordProgress(`https://e-hentai.org/g/${index}/badc0de${index}/`, page(index), now + index);
+    }
+    expect(snapshot().size).toBe(LIBRARY_LIMIT);
 
-    expect(getResume(GALLERY)?.pageNum).toBe(30);
+    resetLibraryCache();
+    expect(getLibraryEntry("https://e-hentai.org/g/0/badc0de0/")).toBeNull();
+    expect(snapshot().size).toBe(LIBRARY_LIMIT);
   });
 });

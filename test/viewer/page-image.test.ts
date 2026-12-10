@@ -4,6 +4,7 @@ import type { PageImage, PageImageSlot, PageImageSlotHooks } from "../../src/pag
 import { createPageImageSlotFactory, showPageImage } from "../../src/page-image";
 import type { PageData } from "../../src/types";
 import { installDom } from "../ui/dom";
+import { pageData } from "../ui/fixtures";
 
 const FIRST_SRC = "https://img.example/pages/1.jpg";
 const SECOND_SRC = "https://img.example/pages/1-nl.jpg";
@@ -11,7 +12,7 @@ const THIRD_SRC = "https://img.example/pages/1-nl2.jpg";
 const ORIGINAL_SRC = "https://img.example/original/1.png";
 
 function page(overrides: Partial<PageData> = {}): PageData {
-  return {
+  return pageData({
     viewerUrl: "https://e-hentai.org/s/hash/987654-1",
     pageNum: 1,
     counterText: "1 / 2",
@@ -20,15 +21,11 @@ function page(overrides: Partial<PageData> = {}): PageData {
     originalHref: null,
     nextHref: null,
     prevHref: null,
-    fileInfo: "1,234 KB :: 800 x 1200",
-    galleryHref: "https://e-hentai.org/g/987654/abcdef/",
-    nlToken: "777",
     firstHref: null,
     lastHref: null,
-    forumHref: null,
-    searchHref: null,
+    galleryHref: "https://e-hentai.org/g/987654/abcdef/",
     ...overrides,
-  };
+  });
 }
 
 function fakeImage(overrides: Partial<PageImage> = {}): PageImage {

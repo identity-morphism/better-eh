@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { parseTitle } from "../../src/parse/title";
 
 describe("parseTitle", () => {
-  test("splits primary and secondary titles and turns blank input into Untitled", () => {
+  test("splits primary and secondary titles and leaves blank input blank", () => {
     const title = parseTitle("Main Title | Side Story");
     expect(title.primary).toBe("Main Title");
     expect(title.secondary).toBe("Side Story");
@@ -16,7 +16,7 @@ describe("parseTitle", () => {
 
     expect(parseTitle("   ")).toEqual({
       leading: [],
-      primary: "Untitled",
+      primary: "",
       secondary: null,
       trailing: [],
     });

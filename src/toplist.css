@@ -25,7 +25,7 @@
 }
 
 .toplist-section {
-  @apply min-w-0 rounded-card bg-panel p-3;
+  @apply min-w-0 p-3 panel-surface;
   border: 1px solid var(--color-line);
   scroll-margin-top: var(--sticky-reading-line, 96px);
 }

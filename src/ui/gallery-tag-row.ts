@@ -3,12 +3,13 @@ import type { MyTagTransports } from "../data/my-tags";
 import type { UserTagState } from "../parse/my-tags";
 import { tagTokenFromHref } from "../parse/query";
 import type { SearchTerm, TagSign } from "../tags/model";
-import { parseSearchTerms, termIdentity, termState, termStateLabel } from "../tags/model";
+import { parseSearchTerms, termIdentity } from "../tags/model";
 import type { GalleryApiConfig, GalleryData, TagRef } from "../types";
 import { bindContextMenu } from "./action-menu";
-import { buttonEl, el, tagInput } from "./dom";
+import { buttonEl, el, nsClass, tagComposerForm } from "./dom";
 import { openTagMenu } from "./gallery-tag-menu";
 import { createPendingAction } from "./pending-action";
+import { termState, termStateLabel } from "./sign-presentation";
 import { showToast } from "./toast";
 
 /** Callbacks the row invokes; mutations reject so the menu can report the failure inline. */
@@ -29,6 +30,18 @@ export interface TagRow {
   readonly element: HTMLElement;
   /** Recompute every link, applied state and My Tags mark against the current draft query. */
   refresh: () => void;
+}
+
+/**
+ * Display text for a tag group's namespace: a known namespace contributes its id verbatim, an
+ * unknown one its raw text verbatim, so labels, `data-tag` keys and My Tags names keep the exact
+ * strings the site printed.
+ */
+function namespaceText(ns: GalleryData["tags"][number]["ns"]): string {
+  if (typeof ns === "string") {
+    return ns;
+  }
+  return ns.kind === "known" ? ns.id : ns.raw;
 }
 
 /** The tag plus the site's editorial note, for screen readers and the full-string tooltip. */
@@ -175,18 +188,12 @@ export function createTagRow(
     if (actions.config === null) {
       return null;
     }
-    const input = tagInput("field-input tag-add-input");
-    const submit = buttonEl({ class: "btn btn-small", type: "submit", text: "Add tags" });
-    const form = el("form", { class: "tag-add" }, input, submit);
     const pending = createPendingAction();
-    form.addEventListener(
-      "submit",
-      (event) => {
-        event.preventDefault();
-        const value = input.value.trim();
-        if (value === "") {
-          return;
-        }
+    const { form } = tagComposerForm(
+      "field-input tag-add-input",
+      "tag-add",
+      signal,
+      (value, input, submit) => {
         void pending.run({
           run: () => actions.addTags(value),
           signal,
@@ -205,7 +212,6 @@ export function createTagRow(
           },
         });
       },
-      { signal },
     );
     // The composer starts in the chip column, under the namespace labels.
     return el(
@@ -218,17 +224,18 @@ export function createTagRow(
 
   const buildGroup = (group: GalleryData["tags"][number]): HTMLElement => {
     const chips = el("div", { class: "tag-chips" });
-    const nsClass = group.ns.replace(/[^a-z0-9_-]/gi, "");
+    const nsText = namespaceText(group.ns);
+    const groupClass = nsClass(nsText);
 
     for (const tag of group.tags) {
-      const token = tagTokenFromHref(tag.href, data.url);
+      const token = tag.href === null ? null : tagTokenFromHref(tag.href, data.url);
       const target = token === null ? null : (parseSearchTerms(token)[0] ?? null);
       const chip = el(
         "a",
         {
-          class: `tag-chip ns-${nsClass}`,
+          class: `tag-chip ${groupClass}`,
           href: token ? actions.href(token, "") : tag.href,
-          "data-tag": `${group.ns}:${tag.name}`,
+          "data-tag": `${nsText}:${tag.name}`,
           title: tagTitle(
             tag,
             token ? tagHint(undefined, actionsHint) : `Open tag search${actionsHint}`,
@@ -247,7 +254,7 @@ export function createTagRow(
         chip,
         token,
         targetIdentity: target === null ? null : termIdentity(target),
-        markName: `${group.ns}:${tag.name}`,
+        markName: `${nsText}:${tag.name}`,
         tag,
         applied: undefined,
         markKey: "",
@@ -286,7 +293,7 @@ export function createTagRow(
         const openMenu = (): void => {
           openTagMenu(
             chip,
-            { ns: group.ns, name: tag.name },
+            { ns: nsText, name: tag.name },
             tag.href,
             {
               vote: actions.vote,
@@ -324,7 +331,7 @@ export function createTagRow(
     return el(
       "div",
       { class: "tag-row" },
-      el("span", { class: `tag-ns ns-${nsClass}`, text: `${group.ns}:` }),
+      el("span", { class: `tag-ns ${groupClass}`, text: `${nsText}:` }),
       chips,
     );
   };

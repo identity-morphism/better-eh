@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
-import type { Route } from "../../src/router";
+import type { Route } from "../../src/routes/types";
 import type { ViewLifecycle, ViewLifecycleDeps } from "../../src/view-lifecycle";
 import { createViewLifecycle } from "../../src/view-lifecycle";
 import { installDom } from "./dom";
@@ -42,6 +42,9 @@ function harness(
     },
     scheduleScroll: (fn) => {
       scheduled.push(fn);
+    },
+    setTitle: (title) => {
+      doc.title = title;
     },
     ...overrides,
   });
@@ -118,6 +121,33 @@ describe("view lifecycle", () => {
     expect(stopped).toEqual([4000]);
   });
 
+  test("leaves the previous mount untouched when the host is gone", () => {
+    const stopped: number[] = [];
+    let currentHost: HTMLElement | null = host;
+    const h = harness(() => currentHost, {
+      restoreScroll: (y) => {
+        return () => {
+          stopped.push(y);
+        };
+      },
+    });
+
+    const signal = h.lifecycle.mount({
+      route: ROUTE,
+      title: "Restored",
+      scrollY: 4000,
+      render: () => undefined,
+    });
+    currentHost = null;
+
+    const result = h.lifecycle.mount({ route: ROUTE, title: "Gone", render: () => undefined });
+
+    expect(result).toBeNull();
+    expect(stopped).toEqual([]);
+    expect(signal?.aborted).toBe(false);
+    expect(h.lifecycle.currentRoute()).toEqual(ROUTE);
+  });
+
   test("schedules the top, scrolls immediately for null and leaves the position alone when omitted", () => {
     const restored: number[] = [];
     const h = harness(() => host, {
@@ -181,6 +211,36 @@ describe("view lifecycle", () => {
 
     expect(h.lifecycle.guard()).toBe(true);
     expect(runs).toBe(1);
+  });
+
+  test("defaults every step to the globals when only the host is supplied", () => {
+    // Sticky tracking observes resizes and coalesces on animation frames; stub both timers.
+    const globals = globalThis as unknown as Record<string, unknown>;
+    globals.ResizeObserver = class {
+      observe(): void {}
+      disconnect(): void {}
+    };
+    const view = (globalThis as { window: Window }).window as unknown as Record<string, unknown>;
+    view.requestAnimationFrame = (callback: FrameRequestCallback) => {
+      callback(0);
+      return 1;
+    };
+    view.cancelAnimationFrame = () => undefined;
+
+    const lifecycle = createViewLifecycle({ host: () => host });
+    const signal = lifecycle.mount({
+      route: ROUTE,
+      title: "Defaults",
+      render: (root) => {
+        root.append(doc.createElement("section"));
+      },
+    });
+
+    expect(signal).not.toBeNull();
+    expect(doc.title).toBe("Defaults");
+    expect(host.querySelector("section")).not.toBeNull();
+    // The default sticky tracker ran against the mounted host.
+    expect(doc.documentElement.style.getPropertyValue("--topbar-h")).toBe("0px");
   });
 
   test("renders nothing and returns null when the host is gone", () => {

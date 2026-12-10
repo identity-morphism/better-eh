@@ -1,17 +1,26 @@
-import type { Route } from "./router";
+import type { Route } from "./routes/types";
+import { closeFavoriteMenu } from "./ui/favmenu-panel";
+import { trackStickyChrome } from "./ui/sticky";
+import { resetViewMode as resetBodyViewMode } from "./view-mode";
 
-/** Side effects the mount lifecycle performs; injected so tests can observe every step. */
+/**
+ * Side effects the mount lifecycle performs. Every dependency defaults to the browser globals (or
+ * the production helper built on them), following `scroll-restore.ts`: a caller supplies only the
+ * overrides it owns, and tests supply fakes for the steps they observe.
+ */
 export interface ViewLifecycleDeps {
-  /** The element views render into; null before the shell exists. */
-  host: () => HTMLElement | null;
+  /** The element views render into; defaults to the shell's `#eh-view` host. */
+  host?: () => HTMLElement | null;
   /** Close transient panels owned by the previous view. */
-  closePanels: () => void;
-  resetViewMode: () => void;
+  closePanels?: () => void;
+  resetViewMode?: () => void;
   /** Track the sticky chrome in `root`; returns the disposer for the previous mount. */
-  trackSticky: (root: HTMLElement) => () => void;
-  scrollTo: (y: number) => void;
-  /** Defer a scroll until after layout; `requestAnimationFrame` in production. */
+  trackSticky?: (root: HTMLElement) => () => void;
+  scrollTo?: (y: number) => void;
+  /** Defer a scroll until after layout, on the shell window's animation frame. */
   scheduleScroll?: (fn: () => void) => void;
+  /** Write the mounted route's title on the shell document. */
+  setTitle?: (title: string) => void;
   /**
    * Restore a saved position while lazily appended content grows the document. Returns a disposer
    * that stops the retries when the next mount or a user scroll takes over.
@@ -53,58 +62,70 @@ export interface ViewLifecycle {
  * clears the host, renders, titles the document, starts sticky tracking and restores scroll only
  * when asked. Every path through the app renders through this one sequence.
  */
-export function createViewLifecycle(deps: ViewLifecycleDeps): ViewLifecycle {
+export function createViewLifecycle({
+  host = () => document.getElementById("eh-view"),
+  closePanels = closeFavoriteMenu,
+  resetViewMode = () => {
+    resetBodyViewMode(document.body);
+  },
+  trackSticky = trackStickyChrome,
+  scrollTo = (y: number) => {
+    window.scrollTo(0, y);
+  },
+  scheduleScroll = (fn: () => void) => {
+    window.requestAnimationFrame(fn);
+  },
+  setTitle = (title: string) => {
+    document.title = title;
+  },
+  restoreScroll,
+}: ViewLifecycleDeps = {}): ViewLifecycle {
   let controller: AbortController | null = null;
   let stickyDispose: (() => void) | null = null;
   let restoreStop: (() => void) | null = null;
   let leaveGuard: (() => boolean) | null = null;
   let current: Route | null = null;
-  const schedule =
-    deps.scheduleScroll ??
-    ((fn: () => void) => {
-      requestAnimationFrame(fn);
-    });
 
   return {
     mount(request) {
-      restoreStop?.();
-      restoreStop = null;
-
-      const host = deps.host();
-      if (host === null) {
+      const hostElement = host();
+      if (hostElement === null) {
         return null;
       }
 
-      deps.closePanels();
+      restoreStop?.();
+      restoreStop = null;
+
+      closePanels();
       controller?.abort();
       controller = new AbortController();
       current = request.route;
       leaveGuard = null;
 
-      deps.resetViewMode();
+      resetViewMode();
       stickyDispose?.();
       stickyDispose = null;
-      host.replaceChildren();
+      hostElement.replaceChildren();
 
-      request.render(host, controller.signal);
-      document.title = request.title;
-      stickyDispose = deps.trackSticky(host);
+      request.render(hostElement, controller.signal);
+      setTitle(request.title);
+      stickyDispose = trackSticky(hostElement);
 
       if (request.focus === true) {
-        host.focus({ preventScroll: true });
+        hostElement.focus({ preventScroll: true });
       }
 
       if (typeof request.scrollY === "number") {
         const y = request.scrollY;
-        if (y > 0 && deps.restoreScroll) {
-          restoreStop = deps.restoreScroll(y);
+        if (y > 0 && restoreScroll) {
+          restoreStop = restoreScroll(y);
         } else {
-          schedule(() => {
-            deps.scrollTo(y);
+          scheduleScroll(() => {
+            scrollTo(y);
           });
         }
       } else if (request.scrollY === null) {
-        deps.scrollTo(0);
+        scrollTo(0);
       }
 
       return controller.signal;

@@ -45,14 +45,31 @@ export function siteUrl(path: string): string {
 }
 
 /**
- * The site's per-gallery popup for `act` (`addfav`, `rename`, …).
+ * Resolve `url` against `base` and keep it only while it is an https address on this site.
+ *
+ * Page-provided endpoints carry the session key, so an off-site value must never be posted to.
+ * Returns null for anything else; callers decide whether that is an error or a fallback.
+ */
+export function siteEndpointUrl(url: string, base?: string | URL): URL | null {
+  const fallback = base ?? (typeof location === "undefined" ? undefined : location.href);
+  let resolved: URL;
+  try {
+    resolved = new URL(url, fallback);
+  } catch {
+    return null;
+  }
+  return resolved.protocol === "https:" && isSiteHost(resolved.hostname) ? resolved : null;
+}
+
+/**
+ * The site's per-gallery popup for `act` (`addfav` or `rename`).
  *
  * `base` is the site root the popup hangs off; the gallery page may declare it inline.
  */
 export function galleryPopupUrl(
   gid: string,
   token: string,
-  act: string,
+  act: "addfav" | "rename",
   base: string | URL = location.origin,
 ): string {
   const url = new URL("gallerypopups.php", base);

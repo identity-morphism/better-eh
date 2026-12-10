@@ -4,18 +4,13 @@ import {
   postComment as postCommentRequest,
   voteComment,
 } from "../data/gallery-actions";
-import type { HtmlResponse } from "../fetch/loader";
 import { isSiteHost } from "../site";
+import type { HtmlResponse } from "../transport/loader";
 import type { GalleryApiConfig, GalleryComment, GalleryData } from "../types";
 import { appendChildren, buttonEl, el } from "./dom";
 import { errorText } from "./error-text";
 import { createPendingAction } from "./pending-action";
 import { showToast } from "./toast";
-
-/** Read a signal without letting control-flow narrowing carry a stale value across an await. */
-function isAborted(signal: AbortSignal): boolean {
-  return signal.aborted;
-}
 
 /** Transports and defaults for one comment section render. */
 export interface CommentSectionDeps extends CommentTransports {
@@ -167,6 +162,9 @@ function commentCard(
 
   const editingAction = createPendingAction();
   let editing = false;
+  // The saved text lives here, not on the parsed comment: the route cache shares that object,
+  // and a refresh that fails must not leave flattened text behind for a history restore.
+  let editedText: string | null = null;
   const editButton =
     config !== null && comment.editable
       ? buttonEl({
@@ -192,7 +190,7 @@ function commentCard(
           rows: "3",
           "aria-label": `Edit comment by ${comment.author || "Anonymous"}`,
         });
-        textarea.value = comment.body;
+        textarea.value = editedText ?? comment.body;
         const save = buttonEl({ class: "btn btn-small", type: "submit", text: "Save" });
         const cancel = buttonEl({ class: "btn btn-ghost btn-small", text: "Cancel" });
         const status = el("span", { class: "comment-status", role: "status" });
@@ -230,14 +228,16 @@ function commentCard(
 
             void editingAction.run({
               run: async () => {
+                // Read through a closure: after the first check TS narrows `signal.aborted`
+                // to false, but the refresh await below can still be aborted meanwhile.
+                const aborted = (): boolean => signal.aborted;
                 const page = await edit(comment.id, text);
-                if (signal.aborted) {
+                if (aborted()) {
                   return;
                 }
-                comment.body = text;
+                editedText = text;
                 // The saved text is plain until the refresh reparses it, so it renders as one
-                // text run; a bare address in it links again on that reparse.
-                comment.segments = [{ kind: "text", text }];
+                // text run here; a bare address in it links again on that reparse.
                 body.replaceChildren(document.createTextNode(text));
                 editButton.hidden = false;
                 editing = false;
@@ -247,7 +247,7 @@ function commentCard(
                 try {
                   await deps.refresh(page);
                 } catch (error) {
-                  if (!isAborted(signal)) {
+                  if (!aborted()) {
                     showToast(errorText(error));
                   }
                 }

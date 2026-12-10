@@ -1,7 +1,7 @@
 import { HTMLElement as LinkedomElement, Node } from "linkedom";
 
 import type { ViewContext } from "../../src/views/context";
-import { parseDocument } from "../dom";
+import { parseDocument } from "../parse-dom";
 
 /**
  * Linkedom has no top layer. `showPopover` is the only platform call the UI makes to enter it, so
@@ -42,7 +42,9 @@ export function installDom(
 export function viewContext(overrides: Partial<ViewContext> = {}): ViewContext {
   return {
     signal: new AbortController().signal,
+    fromGallery: false,
     navigate: () => undefined,
+    replaceHash: () => undefined,
     reload: () => undefined,
     invalidate: () => undefined,
     setLeaveGuard: () => undefined,

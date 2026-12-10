@@ -1,76 +1,26 @@
 import { mkdirSync, watch } from "node:fs";
 import { join } from "node:path";
 
-import { PROJECT_ISSUES_URL, PROJECT_URL } from "./src/project";
-
-interface PackageJson {
-  version: string;
-  description: string;
-  localizedDescriptions?: Readonly<Record<string, string>>;
-  localizedNames?: Readonly<Record<string, string>>;
-}
-
-const pkg = (await Bun.file("./package.json").json()) as PackageJson;
-const localizedDescriptions = Object.entries(pkg.localizedDescriptions ?? {});
-const localizedNames = Object.entries(pkg.localizedNames ?? {});
-
-const USERSCRIPT_NAME = "Better EH";
-const USERSCRIPT_FILE = "better-eh.user.js";
-const USERSCRIPT_ICON =
-  "https://raw.githubusercontent.com/identity-morphism/better-eh/master/assets/icon.svg";
-const USERSCRIPT_URL = `https://github.com/identity-morphism/better-eh/releases/latest/download/${USERSCRIPT_FILE}`;
-
-function makeHeader(): string {
-  return `${[
-    "// ==UserScript==",
-    `// @name         ${USERSCRIPT_NAME}`,
-    ...localizedNames.map(([locale, name]) => `// @name:${locale}  ${name}`),
-    `// @namespace    ${PROJECT_URL}`,
-    `// @version      ${pkg.version}`,
-    `// @description  ${pkg.description}`,
-    ...localizedDescriptions.map(
-      ([locale, description]) => `// @description:${locale}  ${description}`,
-    ),
-    "// @author       identity-morphism",
-    `// @homepageURL  ${PROJECT_URL}`,
-    `// @supportURL   ${PROJECT_ISSUES_URL}`,
-    `// @icon         ${USERSCRIPT_ICON}`,
-    `// @updateURL    ${USERSCRIPT_URL}`,
-    `// @downloadURL  ${USERSCRIPT_URL}`,
-    "// @match        https://e-hentai.org/*",
-    "// @match        https://exhentai.org/*",
-    "// @noframes",
-    "// @grant        GM_addStyle",
-    "// @grant        GM_getValue",
-    "// @grant        GM_setValue",
-    "// @grant        GM_registerMenuCommand",
-    "// @run-at       document-start",
-    "// @license      MIT",
-    "// ==/UserScript==",
-  ].join("\n")}\n\n`;
-}
+import { makeHeader, USERSCRIPT_FILE } from "./scripts/bundle-header";
+import { readPackageJson, ROOT, spawnSync } from "./scripts/root";
 
 function buildTailwind(): void {
-  mkdirSync(join(import.meta.dir, ".cache"), { recursive: true });
+  mkdirSync(join(ROOT, ".cache"), { recursive: true });
   // Sleazy Fork rejects minified scripts; keep the generated CSS readable as well as the JS.
-  const result = Bun.spawnSync({
-    cmd: [
-      join(import.meta.dir, "node_modules/.bin/tailwindcss"),
-      "-i",
-      "./src/tailwind.css",
-      "-o",
-      "./.cache/app.css",
-    ],
-    stdout: "pipe",
-    stderr: "pipe",
-  });
+  const result = spawnSync([
+    join(ROOT, "node_modules/.bin/tailwindcss"),
+    "-i",
+    join(ROOT, "src/tailwind.css"),
+    "-o",
+    join(ROOT, ".cache/app.css"),
+  ]);
 
   if (result.exitCode !== 0) {
-    console.error(result.stderr.toString());
+    console.error(result.stderr);
     process.exit(1);
   }
   console.log(
-    `[${new Date().toLocaleTimeString()}] Tailwind: ${Bun.file("./.cache/app.css").size} bytes`,
+    `[${new Date().toLocaleTimeString()}] Tailwind: ${Bun.file(join(ROOT, ".cache/app.css")).size} bytes`,
   );
 }
 
@@ -81,11 +31,12 @@ function buildTailwind(): void {
  * breaks, so a formatter pass would only re-wrap lines: measured at ~11% more lines and ~9 KB for
  * this script. Skipping it also drops a subprocess and any drift between Bun's formatter versions.
  */
-async function build(header: string): Promise<void> {
+async function build(): Promise<void> {
+  const header = makeHeader(await readPackageJson());
   buildTailwind();
   const result = await Bun.build({
-    entrypoints: ["./src/main.ts"],
-    outdir: "./dist",
+    entrypoints: [join(ROOT, "src/main.ts")],
+    outdir: join(ROOT, "dist"),
     naming: USERSCRIPT_FILE,
     minify: false,
     target: "browser",
@@ -99,10 +50,13 @@ async function build(header: string): Promise<void> {
     process.exit(1);
   }
 
-  const bundlePath = `./dist/${USERSCRIPT_FILE}`;
+  const bundlePath = join(ROOT, "dist", USERSCRIPT_FILE);
   const output = result.outputs[0];
   if (!output) {
     throw new Error("Bun.build produced no output");
+  }
+  if (!output.path.endsWith(USERSCRIPT_FILE)) {
+    throw new Error(`Bun.build output ${output.path} does not end with ${USERSCRIPT_FILE}`);
   }
   const code = await output.text();
   const lines = code.split("\n").length;
@@ -112,7 +66,6 @@ async function build(header: string): Promise<void> {
   console.log(`[${new Date().toLocaleTimeString()}] Build complete.`);
 }
 
-const header = makeHeader();
 const args = process.argv.slice(2);
 const shouldWatch = args.includes("--watch");
 const shouldServe = args.includes("--serve");
@@ -120,41 +73,68 @@ const shouldServe = args.includes("--serve");
 /** Dev-server port from `--port <n>`, `--port=<n>`, `PORT=<n>`, else 8080. */
 function resolvePort(): number {
   const flag = args.find((arg) => arg === "--port" || arg.startsWith("--port="));
-  const raw = !flag
-    ? process.env.PORT
-    : flag.includes("=")
-      ? flag.slice("--port=".length)
-      : args[args.indexOf(flag) + 1];
-  const port = Number(raw);
+  if (flag !== undefined) {
+    const raw = flag.includes("=") ? flag.slice("--port=".length) : args[args.indexOf(flag) + 1];
+    const port = Number(raw);
+    if (!Number.isInteger(port) || port <= 0 || port >= 65_536) {
+      throw new Error(`Invalid --port value: ${raw ?? "(missing)"}`);
+    }
+    return port;
+  }
+  const port = Number(process.env.PORT);
   return Number.isInteger(port) && port > 0 && port < 65_536 ? port : 8080;
 }
 
-await build(header);
+await build();
 
 if (shouldWatch) {
   console.log("Watching for changes in src/...");
   let buildTimeout: ReturnType<typeof setTimeout> | undefined;
-  watch(join(import.meta.dir, "src"), { recursive: true }, (_event, filename) => {
+  let building = false;
+  let rebuildPending = false;
+  const runBuild = async (): Promise<void> => {
+    if (building) {
+      rebuildPending = true;
+      return;
+    }
+    building = true;
+    try {
+      await build();
+    } finally {
+      building = false;
+      if (rebuildPending) {
+        rebuildPending = false;
+        void runBuild();
+      }
+    }
+  };
+  watch(join(ROOT, "src"), { recursive: true }, (_event, filename) => {
     if (!filename) {
       return;
     }
     clearTimeout(buildTimeout);
     buildTimeout = setTimeout(() => {
       console.log(`[${new Date().toLocaleTimeString()}] Change: ${filename}`);
-      void build(header);
+      void runBuild();
     }, 150);
   });
 }
 
 if (shouldServe) {
-  const port = resolvePort();
+  let port: number;
+  try {
+    port = resolvePort();
+  } catch (error) {
+    console.error((error as Error).message);
+    process.exit(1);
+  }
   try {
     Bun.serve({
       port,
       fetch(req) {
         const url = new URL(req.url);
         if (url.pathname === `/${USERSCRIPT_FILE}`) {
-          return new Response(Bun.file(`./dist/${USERSCRIPT_FILE}`), {
+          return new Response(Bun.file(join(ROOT, "dist", USERSCRIPT_FILE)), {
             headers: {
               "Content-Type": "application/javascript",
               "Access-Control-Allow-Origin": "*",

@@ -6,7 +6,7 @@ import type {
   ToplistTab,
 } from "../parse/toplist";
 import { el } from "../ui/dom";
-import { trackJumpRow } from "../ui/jump-row";
+import { trackSectionRow } from "../ui/jump-row";
 import { pageScaffold } from "../ui/page-scaffold";
 import { numberedPager } from "../ui/pager";
 import { nativeEmptyPanel } from "../ui/state-panel";
@@ -32,7 +32,7 @@ function tabLink(tab: ToplistTab): HTMLElement {
 function tabStrip(tabs: readonly ToplistTab[]): HTMLElement {
   const groups = new Map<string, ToplistTab[]>();
   for (const tab of tabs) {
-    const name = tab.group === "" ? "Toplists" : tab.group;
+    const name = tab.group ?? "Toplists";
     const bucket = groups.get(name);
     if (bucket) {
       bucket.push(tab);
@@ -63,61 +63,85 @@ function rankBadge(rank: number): HTMLElement {
 }
 
 function entryRow(entry: ToplistEntry): HTMLElement {
-  const label =
-    entry.href === null
-      ? el("span", { class: "toplist-label", text: entry.label })
-      : el("a", {
-          class: entry.gid === null ? "toplist-label" : "toplist-label is-gallery",
-          href: entry.href,
-          text: entry.label,
-        });
-
-  const row = el(
-    "li",
-    { class: entry.gid === null ? "toplist-row" : "toplist-row is-gallery" },
-    rankBadge(entry.rank),
-    label,
-  );
-  if (entry.score !== null) {
-    row.append(el("span", { class: "toplist-score", text: entry.score }));
+  switch (entry.kind) {
+    case "gallery": {
+      const row = el(
+        "li",
+        { class: "toplist-row is-gallery" },
+        rankBadge(entry.rank),
+        el("a", { class: "toplist-label is-gallery", href: entry.href, text: entry.label }),
+      );
+      if (entry.score !== null) {
+        row.append(el("span", { class: "toplist-score", text: entry.score }));
+      }
+      const meta = el("div", { class: "toplist-meta" });
+      if (entry.category) {
+        meta.append(
+          el("span", { class: `cat-badge ${entry.category.cls}`, text: entry.category.name }),
+        );
+      }
+      if (entry.uploader !== null) {
+        meta.append(
+          entry.uploaderHref === null
+            ? el("span", { text: entry.uploader })
+            : el("a", {
+                class: "toplist-uploader",
+                href: entry.uploaderHref,
+                text: entry.uploader,
+              }),
+        );
+      }
+      if (entry.posted !== null) {
+        meta.append(el("span", { text: entry.posted }));
+      }
+      if (entry.pages !== null) {
+        meta.append(el("span", { text: countText(entry.pages, "page") }));
+      }
+      if (entry.torrentsHref !== null) {
+        meta.append(
+          el("a", {
+            class: "toplist-torrents",
+            href: entry.torrentsHref,
+            "data-native": "",
+            target: "_blank",
+            rel: "nofollow noopener",
+            text: "Torrents",
+          }),
+        );
+      }
+      if (meta.childElementCount > 0) {
+        row.append(meta);
+      }
+      return row;
+    }
+    case "user": {
+      const label =
+        entry.href === null
+          ? el("span", { class: "toplist-label", text: entry.label })
+          : el("a", { class: "toplist-label", href: entry.href, text: entry.label });
+      const row = el("li", { class: "toplist-row" }, rankBadge(entry.rank), label);
+      if (entry.score !== null) {
+        row.append(el("span", { class: "toplist-score", text: entry.score }));
+      }
+      return row;
+    }
+    case "overview": {
+      const label =
+        entry.href === null
+          ? el("span", { class: "toplist-label", text: entry.label })
+          : el("a", {
+              class: entry.gid === null ? "toplist-label" : "toplist-label is-gallery",
+              href: entry.href,
+              text: entry.label,
+            });
+      return el(
+        "li",
+        { class: entry.gid === null ? "toplist-row" : "toplist-row is-gallery" },
+        rankBadge(entry.rank),
+        label,
+      );
+    }
   }
-  if (entry.gid !== null) {
-    const meta = el("div", { class: "toplist-meta" });
-    if (entry.category) {
-      meta.append(
-        el("span", { class: `cat-badge ${entry.category.cls}`, text: entry.category.name }),
-      );
-    }
-    if (entry.uploader !== null) {
-      meta.append(
-        entry.uploaderHref === null
-          ? el("span", { text: entry.uploader })
-          : el("a", { class: "toplist-uploader", href: entry.uploaderHref, text: entry.uploader }),
-      );
-    }
-    if (entry.posted !== "") {
-      meta.append(el("span", { text: entry.posted }));
-    }
-    if (entry.pages !== null) {
-      meta.append(el("span", { text: countText(entry.pages, "page") }));
-    }
-    if (entry.torrentsHref !== null) {
-      meta.append(
-        el("a", {
-          class: "toplist-torrents",
-          href: entry.torrentsHref,
-          "data-native": "",
-          target: "_blank",
-          rel: "nofollow noopener",
-          text: "Torrents",
-        }),
-      );
-    }
-    if (meta.childElementCount > 0) {
-      row.append(meta);
-    }
-  }
-  return row;
 }
 
 function rowsList(entries: readonly ToplistEntry[]): HTMLOListElement {
@@ -162,7 +186,7 @@ function summary(data: ToplistPage): string {
     return countText(data.entries.length, "ranked entry", "ranked entries");
   }
   const selected = data.tabs.find((tab) => tab.active);
-  return selected ? `${selected.group} · ${selected.label}` : "All categories";
+  return selected ? `${selected.group ?? "Toplists"} · ${selected.label}` : "All categories";
 }
 
 function emptyState(): HTMLElement {
@@ -219,7 +243,7 @@ export function renderToplist(host: HTMLElement, data: ToplistPage, ctx: ViewCon
       }
       host.append(el("div", { class: "toplist-sections" }, ...blocks));
       if (jump) {
-        const activate = trackJumpRow(
+        const activate = trackSectionRow(
           { row: jump.nav, links: jump.links, sections: blocks },
           ctx.signal,
         );

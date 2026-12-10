@@ -6,9 +6,15 @@
  * carry their page number, and eviction takes the entry farthest from the current page; recency
  * only breaks distance ties.
  */
+import { normalizeLimit } from "../guards";
+
 export interface ImageCache<V> {
   /** Read a value; a hit also makes the entry the newest distance tie. */
   get(src: string): V | undefined;
+  /** Read a value without touching recency; for pure presence checks. */
+  peek(src: string): V | undefined;
+  /** Page number stored for an entry, without touching recency. */
+  pageOf(src: string): number | null | undefined;
   /** Store a value for a page; `null` page number sorts farthest and evicts first. */
   set(src: string, value: V, pageNum?: number | null): void;
   /** Forget an entry without reporting it as an eviction. */
@@ -33,13 +39,9 @@ export interface ImageCacheOptions<V> {
   onEvict?: (value: V, src: string) => void;
 }
 
-function normalize(limit: number): number {
-  return Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : 0;
-}
-
 export function createImageCache<V>({ limit, onEvict }: ImageCacheOptions<V>): ImageCache<V> {
   const entries = new Map<string, Entry<V>>();
-  let capacity = normalize(limit);
+  let capacity = normalizeLimit(limit);
   let currentPage: number | null = null;
   let seq = 0;
 
@@ -91,6 +93,12 @@ export function createImageCache<V>({ limit, onEvict }: ImageCacheOptions<V>): I
       entry.seq = ++seq;
       return entry.value;
     },
+    peek(src) {
+      return entries.get(src)?.value;
+    },
+    pageOf(src) {
+      return entries.get(src)?.pageNum;
+    },
     set(src, value, pageNum = null) {
       const existing = entries.get(src);
       if (existing === undefined) {
@@ -112,7 +120,7 @@ export function createImageCache<V>({ limit, onEvict }: ImageCacheOptions<V>): I
       entries.clear();
     },
     setLimit(next) {
-      capacity = normalize(next);
+      capacity = normalizeLimit(next);
       trim();
     },
     setCurrentPage(pageNum) {

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { parseFavorites } from "../../src/parse/favorites";
-import { loadFixture } from "../dom";
+import { loadFixture } from "../parse-dom";
 
 const FAVORITES_URL = "https://exhentai.org/favorites.php?favcat=1";
 

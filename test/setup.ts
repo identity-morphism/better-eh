@@ -2,6 +2,7 @@ import { beforeEach } from "bun:test";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
+import { resetLibraryCache } from "../src/data/library";
 import type { StorageAdapter } from "../src/store";
 import { resetFavoriteMarks } from "../src/ui/favorite-state";
 
@@ -17,21 +18,36 @@ if (!existsSync(generatedSheet)) {
 }
 
 beforeEach(resetFavoriteMarks);
+beforeEach(resetLibraryCache);
 
-const storage = new Map<string, unknown>();
+/** The GM shim's backing map, cleared before every test. */
+export const gmValues = new Map<string, unknown>();
+
+/** Deleted keys recorded by the installed GM shim, cleared before every test. */
+export const gmDeletedKeys: string[] = [];
+
+beforeEach(() => {
+  gmValues.clear();
+  gmDeletedKeys.length = 0;
+});
 
 const globals = globalThis as unknown as {
   GM_getValue: (key: string, fallback?: unknown) => unknown;
   GM_setValue: (key: string, value: unknown) => void;
+  GM_deleteValue: (key: string) => void;
 };
 
-globals.GM_getValue = (key, fallback) => (storage.has(key) ? storage.get(key) : fallback);
+globals.GM_getValue = (key, fallback) => (gmValues.has(key) ? gmValues.get(key) : fallback);
 globals.GM_setValue = (key, value) => {
-  storage.set(key, value);
+  gmValues.set(key, value);
+};
+globals.GM_deleteValue = (key) => {
+  gmDeletedKeys.push(key);
+  gmValues.delete(key);
 };
 
 export function storedValue(key: string): unknown {
-  return storage.get(key);
+  return gmValues.get(key);
 }
 
 export interface TestStorage extends StorageAdapter {

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import type { NewsPage } from "../../src/parse/news";
 import { parseNews } from "../../src/parse/news";
 import { renderNews } from "../../src/views/news";
-import { loadFixture } from "../dom";
+import { loadFixture } from "../parse-dom";
 import { installDom, mountHost, viewContext } from "./dom";
 
 const NEWS_URL = "https://e-hentai.org/news.php";

@@ -17,8 +17,8 @@
  * - A checkbox becomes its own field. The site submits the implicit `on` value only while the box is
  *   checked, so an unchecked box has `value === ""`; `uconfigBody` uses that to omit it. Checkboxes
  *   keep their block prompt, which lets the view group them (the language matrix, for example).
- * - Selects, text inputs and textareas are standalone controls (`prompt === ""`). Their `label` is a
- *   short text label from the markup when one precedes the control (e.g. `H@H Region:`).
+ * - Selects, text inputs and textareas are standalone controls (`prompt === null`). Their `label` is
+ *   a short text label from the markup when one precedes the control (e.g. `H@H Region:`).
  * - Hidden inputs (the `ct_*` category matrix) are kept verbatim so unmodified settings round-trip. A
  *   hidden input whose name matches a site category carries that category's descriptor, including
  *   the shown flag decoded from the site's `0 = shown` encoding.
@@ -26,7 +26,15 @@
  *   neighbours in the site's own script.
  */
 
-import { cleanText } from "./helpers";
+import {
+  buildFormBody,
+  cleanText,
+  type FormBodyField,
+  inputTypeOf,
+  isChecked,
+  SKIPPED_INPUT_TYPES,
+  textOf,
+} from "./helpers";
 import { CATEGORIES } from "./query";
 
 /** One selectable value of a radio group or a `<select>`. */
@@ -46,20 +54,61 @@ interface UconfigCategory {
   shown: boolean;
 }
 
-/** One control, or one radio group, on the settings page. */
-export interface UconfigField {
-  name: string;
-  kind: "radio" | "checkbox" | "select" | "text" | "textarea" | "hidden";
-  prompt: string;
-  label: string | null;
-  /** For a radio group: the resolved option. For a checkbox: "" when unchecked. */
-  value: string;
-  options: readonly UconfigOption[];
-  /** The category of a hidden `ct_*` switch; null for every other control. */
-  category: UconfigCategory | null;
-  /** A disabled control, or a radio group whose every option is disabled. */
-  disabled: boolean;
-}
+/** One control, or one radio group, on the settings page; each kind carries only its own fields. */
+export type UconfigField =
+  | {
+      kind: "radio";
+      name: string;
+      prompt: string | null;
+      /** A radio group whose every option is disabled. */
+      disabled: boolean;
+      /** The resolved option: the selected one, else the first enabled one. */
+      value: string;
+      options: readonly UconfigOption[];
+    }
+  | {
+      kind: "checkbox";
+      name: string;
+      prompt: string | null;
+      disabled: boolean;
+      label: string | null;
+      /** "" when unchecked. */
+      value: string;
+    }
+  | {
+      kind: "select";
+      name: string;
+      prompt: string | null;
+      disabled: boolean;
+      label: string | null;
+      value: string;
+      options: readonly UconfigOption[];
+    }
+  | {
+      kind: "text";
+      name: string;
+      prompt: string | null;
+      disabled: boolean;
+      label: string | null;
+      value: string;
+    }
+  | {
+      kind: "textarea";
+      name: string;
+      prompt: string | null;
+      disabled: boolean;
+      label: string | null;
+      value: string;
+    }
+  | {
+      kind: "hidden";
+      name: string;
+      prompt: string | null;
+      disabled: boolean;
+      value: string;
+      /** The category of a hidden `ct_*` switch, or null when the input controls none. */
+      category: UconfigCategory | null;
+    };
 
 /** One `<h2>` section of the settings form. */
 export interface UconfigSection {
@@ -73,14 +122,6 @@ interface MutableSection {
   title: string;
   fields: UconfigField[];
 }
-
-const SKIPPED_INPUT_TYPES: Record<string, true> = {
-  submit: true,
-  button: true,
-  reset: true,
-  image: true,
-  file: true,
-};
 
 const INLINE_LABEL_TAGS: Record<string, true> = {
   SPAN: true,
@@ -114,10 +155,6 @@ function textOrNull(value: string): string | null {
 /** Trim a short inline label and drop the colon the site appends to it. */
 function normalizeLabel(value: string): string | null {
   return textOrNull(value.replace(/\s*[:：]\s*$/, ""));
-}
-
-function inputType(input: HTMLInputElement): string {
-  return (input.getAttribute("type") ?? "text").toLowerCase();
 }
 
 /**
@@ -169,7 +206,7 @@ function leadingLabel(control: Element): string | null {
 function explanationText(control: Element): string {
   const cell = control.closest("td");
   const next = cell?.nextElementSibling;
-  return next?.tagName === "TD" ? cleanText(next.textContent) : "";
+  return next?.tagName === "TD" ? textOf(next) : "";
 }
 
 /** Row and column headers of a table checkbox, e.g. "Japanese · Original". */
@@ -187,8 +224,8 @@ function tableLabel(control: Element): string | null {
     return null;
   }
 
-  const rowLabel = cleanText(row.querySelector("td, th")?.textContent);
-  const columnLabel = cleanText(headers.children[column]?.textContent);
+  const rowLabel = textOf(row.querySelector("td, th"));
+  const columnLabel = textOf(headers.children[column]);
   const parts = [rowLabel, columnLabel].filter((part) => part !== "");
   return parts.length === 0 ? null : parts.join(" · ");
 }
@@ -203,7 +240,7 @@ function radioOption(input: HTMLInputElement): UconfigOption {
   return {
     value: input.getAttribute("value") ?? "on",
     label: textOrNull(input.closest("label")?.textContent ?? "") ?? "",
-    selected: input.hasAttribute("checked"),
+    selected: isChecked(input),
     disabled: input.hasAttribute("disabled"),
   };
 }
@@ -245,6 +282,11 @@ function categoryFor(name: string, value: string): UconfigCategory | null {
     : null;
 }
 
+/** A block prompt's text as the field model carries it: null when the block has none. */
+function fieldPrompt(prompt: string): string | null {
+  return prompt === "" ? null : prompt;
+}
+
 function radioField(
   name: string,
   inputs: readonly HTMLInputElement[],
@@ -256,25 +298,21 @@ function radioField(
   return {
     name,
     kind: "radio",
-    prompt,
-    label: null,
+    prompt: fieldPrompt(prompt),
     value: selected?.value ?? enabled?.value ?? "",
     options,
-    category: null,
     disabled: options.length > 0 && options.every((option) => option.disabled),
   };
 }
 
 function checkboxField(input: HTMLInputElement, prompt: string): UconfigField {
-  const checked = input.hasAttribute("checked");
+  const checked = isChecked(input);
   return {
     name: input.getAttribute("name") ?? "",
     kind: "checkbox",
-    prompt,
+    prompt: fieldPrompt(prompt),
     label: checkboxLabel(input),
     value: checked ? (input.getAttribute("value") ?? "on") : "",
-    options: [],
-    category: null,
     disabled: input.hasAttribute("disabled"),
   };
 }
@@ -282,7 +320,7 @@ function checkboxField(input: HTMLInputElement, prompt: string): UconfigField {
 function selectField(select: HTMLSelectElement): UconfigField {
   const rawOptions = [...select.options].map((option) => ({
     value: option.value,
-    label: cleanText(option.textContent),
+    label: textOf(option),
     selected: option.hasAttribute("selected"),
     disabled: option.hasAttribute("disabled"),
   }));
@@ -302,11 +340,10 @@ function selectField(select: HTMLSelectElement): UconfigField {
   return {
     name: select.getAttribute("name") ?? "",
     kind: "select",
-    prompt: "",
+    prompt: null,
     label: leadingLabel(select),
     value: options.find((option) => option.selected)?.value ?? "",
     options,
-    category: null,
     disabled: select.hasAttribute("disabled"),
   };
 }
@@ -315,11 +352,9 @@ function textField(input: HTMLInputElement, prompt: string): UconfigField {
   return {
     name: input.getAttribute("name") ?? "",
     kind: "text",
-    prompt: prompt === "" ? explanationText(input) : prompt,
+    prompt: fieldPrompt(prompt === "" ? explanationText(input) : prompt),
     label: leadingLabel(input),
     value: input.getAttribute("value") ?? "",
-    options: [],
-    category: null,
     disabled: input.hasAttribute("disabled"),
   };
 }
@@ -328,11 +363,9 @@ function textareaField(textarea: HTMLTextAreaElement, prompt: string): UconfigFi
   return {
     name: textarea.getAttribute("name") ?? "",
     kind: "textarea",
-    prompt,
+    prompt: fieldPrompt(prompt),
     label: leadingLabel(textarea),
     value: textarea.textContent,
-    options: [],
-    category: null,
     disabled: textarea.hasAttribute("disabled"),
   };
 }
@@ -343,22 +376,20 @@ function hiddenField(input: HTMLInputElement): UconfigField {
   return {
     name,
     kind: "hidden",
-    prompt: "",
-    label: null,
+    prompt: null,
     value,
-    options: [],
     category: categoryFor(name, value),
     disabled: input.hasAttribute("disabled"),
   };
 }
 
 function parseBlock(block: Element, out: UconfigField[]): void {
-  const prompt = cleanText(block.querySelector("p")?.textContent);
+  const prompt = textOf(block.querySelector("p"));
   const controls = [...block.querySelectorAll("input, select, textarea")];
 
   const radioGroups = new Map<string, HTMLInputElement[]>();
   for (const control of controls) {
-    if (!isInput(control) || inputType(control) !== "radio") {
+    if (!isInput(control) || inputTypeOf(control) !== "radio") {
       continue;
     }
     const name = control.getAttribute("name");
@@ -376,13 +407,13 @@ function parseBlock(block: Element, out: UconfigField[]): void {
   const emittedRadios = new Set<string>();
   for (const control of controls) {
     if (isInput(control)) {
-      const type = inputType(control);
+      const type = inputTypeOf(control);
       const name = control.getAttribute("name");
       // Nameless and `-` boxes are the site's select-all helpers, not settings of their own.
       if (name === null || name.trim() === "" || name === "-") {
         continue;
       }
-      if (SKIPPED_INPUT_TYPES[type] === true) {
+      if (SKIPPED_INPUT_TYPES.has(type)) {
         continue;
       }
       if (type === "radio") {
@@ -465,7 +496,7 @@ export function parseUconfig(doc: Document): readonly UconfigSection[] {
     if (marker.tagName === "H2") {
       current = {
         anchor: sectionAnchor(marker),
-        title: cleanText(marker.textContent),
+        title: textOf(marker),
         fields: [],
       };
       sections.push(current);
@@ -489,43 +520,26 @@ export function parseUconfig(doc: Document): readonly UconfigSection[] {
  * A checkbox override of `""` means the user unchecked the box; a non-empty override means the box
  * is checked and carries that value.
  */
+/** The body builder treats radio groups and checkboxes specially; every other control is a value. */
+function bodyField(field: UconfigField): FormBodyField {
+  switch (field.kind) {
+    case "radio":
+      return { name: field.name, kind: "radio", value: field.value };
+    case "checkbox":
+      return { name: field.name, kind: "checkbox", value: field.value };
+    case "hidden":
+    case "select":
+    case "text":
+    case "textarea":
+      return { name: field.name, kind: "value", value: field.value };
+  }
+}
+
 export function uconfigBody(
   sections: readonly UconfigSection[],
   overrides: ReadonlyMap<string, string>,
 ): URLSearchParams {
-  const body = new URLSearchParams();
-  const emittedRadios = new Set<string>();
-
-  for (const section of sections) {
-    for (const field of section.fields) {
-      const override = overrides.get(field.name);
-      switch (field.kind) {
-        case "radio": {
-          if (emittedRadios.has(field.name)) {
-            continue;
-          }
-          emittedRadios.add(field.name);
-          body.append(field.name, override ?? field.value);
-          break;
-        }
-        case "checkbox": {
-          const value = override ?? field.value;
-          if (value !== "") {
-            body.append(field.name, value);
-          }
-          break;
-        }
-        case "select":
-        case "text":
-        case "textarea":
-        case "hidden": {
-          body.append(field.name, override ?? field.value);
-          break;
-        }
-      }
-    }
-  }
-
-  body.append("apply", "Apply");
-  return body;
+  return buildFormBody(sections.flatMap((section) => section.fields).map(bodyField), overrides, {
+    trailing: [["apply", "Apply"]],
+  });
 }

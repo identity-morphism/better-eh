@@ -1,6 +1,13 @@
-import type { ApiCredentials } from "./gallery";
-import { parseApiCredentials } from "./gallery";
-import { cleanText, isChecked } from "./helpers";
+import type { ApiCredentials, FormBodyField } from "./helpers";
+import {
+  inputTypeOf,
+  isChecked,
+  namedControls,
+  parseApiCredentials,
+  scriptValues,
+  SKIPPED_INPUT_TYPES,
+  textOf,
+} from "./helpers";
 import { safeUrl } from "./url";
 
 /** One saved user tag and the state shown on `/mytags`. */
@@ -24,13 +31,11 @@ export interface TagsetChoice {
   selected: boolean;
 }
 
-/** One named control on the tagset form, kept so an update round-trips unknown fields. */
-export interface TagsetField {
-  name: string;
-  kind: "value" | "checkbox";
-  /** Checkbox fields are "" when unchecked; value fields may legitimately be empty. */
-  value: string;
-}
+/**
+ * One named control on the tagset form, kept so an update round-trips unknown fields. Checkbox
+ * fields are "" when unchecked; value fields may legitimately be empty.
+ */
+export type TagsetField = FormBodyField;
 
 /** The native tagset manager: one selected set plus every set the account owns. */
 export interface TagsetState {
@@ -99,25 +104,6 @@ export function parseUserTags(doc: Document): UserTagState[] {
   return tags;
 }
 
-/** A quoted string assigned to `var <key>` in one of the page's scripts. */
-function scriptString(doc: Document, key: string): string | null {
-  const pattern = new RegExp(`var\\s+${key}\\s*=\\s*("(?:\\\\.|[^"\\\\])*")`);
-  for (const script of doc.querySelectorAll("script")) {
-    const match = pattern.exec(script.textContent);
-    const literal = match?.[1];
-    if (literal === undefined) {
-      continue;
-    }
-    try {
-      const value: unknown = JSON.parse(literal);
-      return typeof value === "string" ? value : null;
-    } catch {
-      return null;
-    }
-  }
-  return null;
-}
-
 /** Drop the site's ` (N)` tag count from an option label. */
 function optionName(label: string): string {
   return label.replace(/\s*\(\d+\)\s*$/u, "").trim();
@@ -126,22 +112,13 @@ function optionName(label: string): string {
 /** Every named control on the tagset form, in document order. */
 function parseTagsetFields(form: Element): TagsetField[] {
   const fields: TagsetField[] = [];
-  for (const control of form.querySelectorAll("input[name], select[name], textarea[name]")) {
+  for (const control of namedControls(form)) {
     const name = control.getAttribute("name")?.trim() ?? "";
-    if (name === "") {
-      continue;
-    }
 
     if (control.tagName === "INPUT") {
       const input = control as HTMLInputElement;
-      const type = (input.getAttribute("type") ?? "text").toLowerCase();
-      if (
-        type === "submit" ||
-        type === "button" ||
-        type === "reset" ||
-        type === "image" ||
-        type === "file"
-      ) {
+      const type = inputTypeOf(input);
+      if (SKIPPED_INPUT_TYPES.has(type)) {
         continue;
       }
       if (type === "checkbox") {
@@ -189,7 +166,7 @@ export function parseTagset(doc: Document, url: string): TagsetState | null {
     }
     choices.push({
       id,
-      label: cleanText(option.textContent),
+      label: textOf(option),
       selected: option.hasAttribute("selected"),
     });
   }
@@ -211,7 +188,7 @@ export function parseTagset(doc: Document, url: string): TagsetState | null {
   return {
     choices,
     currentId: current.id,
-    name: scriptString(doc, "tagset_name") ?? optionName(current.label),
+    name: scriptValues(doc, ["tagset_name"]).get("tagset_name") ?? optionName(current.label),
     enabled: (enabledField?.value ?? "") !== "",
     color: normalizeColor(field("tagset_color")?.value ?? ""),
     action,

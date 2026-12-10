@@ -56,17 +56,67 @@ export const MODIFIER_KEYS: ReadonlySet<string> = new Set([
   "SymbolLock",
 ]);
 
-/** Whether present actions map to key-name lists; missing actions merge from defaults. */
-export function isKeyMapPatch(value: unknown): value is Partial<KeyMap> {
-  if (!isRecord(value)) {
-    return false;
+/**
+ * Normalize one captured or imported key to its stored form: trimmed and uppercased, with `" "`
+ * kept as-is. Returns null for entries the binding policy rejects (empty, overlong, modifiers).
+ */
+const MODIFIER_KEYS_UPPER: ReadonlySet<string> = new Set(
+  [...MODIFIER_KEYS].map((name) => name.toUpperCase()),
+);
+
+export function normalizeKey(entry: string): string | null {
+  if (entry === " ") {
+    return " ";
   }
-  return Object.entries(value).every(
-    ([action, keys]) =>
-      KEY_ACTIONS.some((field) => field.action === action) &&
-      Array.isArray(keys) &&
-      keys.every((entry) => typeof entry === "string"),
-  );
+  const key = entry.trim();
+  if (key === "" || key.length > MAX_KEY_LENGTH || MODIFIER_KEYS_UPPER.has(key.toUpperCase())) {
+    return null;
+  }
+  return key.toUpperCase();
+}
+
+function validKeyEntries(value: unknown): string[] | null {
+  if (!Array.isArray(value)) {
+    return null;
+  }
+  const entries: string[] = [];
+  for (const entry of value) {
+    if (typeof entry !== "string") {
+      continue;
+    }
+    const key = normalizeKey(entry);
+    if (key === null) {
+      continue;
+    }
+    if (!entries.includes(key)) {
+      entries.push(key);
+    }
+    if (entries.length >= MAX_KEYS_PER_ACTION) {
+      break;
+    }
+  }
+  return entries;
+}
+
+/**
+ * Salvage a stored or imported keymap patch, one action at a time.
+ *
+ * Each known action with an array value keeps its valid entries (see {@link validKeyEntries}), so
+ * one malformed action cannot discard the valid customizations beside it. Actions whose value is
+ * not an array keep the base map's bindings; unknown actions are dropped.
+ */
+export function sanitizeKeymapPatch(base: KeyMap, value: unknown): KeyMap {
+  const next = copyKeymap(base);
+  if (!isRecord(value)) {
+    return next;
+  }
+  for (const { action } of KEY_ACTIONS) {
+    const entries = validKeyEntries(value[action]);
+    if (entries !== null) {
+      next[action] = entries;
+    }
+  }
+  return next;
 }
 
 /** A mutable copy, so neither the caller nor the previous snapshot shares an array. */

@@ -1,0 +1,433 @@
+/* Misc chrome, responsive rules, shared overlays, search history and forced colours. */
+/* ------------------------------------------------------------ misc chrome */
+
+.eh-skip {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 600;
+  padding: 8px 14px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-panel);
+  color: var(--color-fg);
+  text-decoration: none;
+  transform: translateY(-200%);
+}
+
+.eh-skip:focus-visible {
+  transform: translateY(0);
+  outline-offset: 2px;
+}
+
+.eh-banner-host {
+  @apply flex w-full flex-col items-center gap-2 px-7 pt-2.5;
+}
+
+.eh-banner {
+  @apply flex w-full max-w-[760px] items-start gap-2.5 rounded-control bg-danger-surface px-3 py-2.5 text-control leading-relaxed text-danger-text shadow-float;
+  border: 1px solid var(--color-danger-line);
+}
+
+.eh-banner svg {
+  @apply mt-px shrink-0;
+}
+
+.eh-banner-text {
+  @apply whitespace-pre-wrap break-words;
+}
+
+.eh-banner-count {
+  @apply shrink-0 opacity-70;
+}
+
+.eh-banner-close {
+  @apply ml-auto inline-grid size-6 cursor-pointer place-items-center border-0 bg-transparent p-0.5 text-inherit opacity-70;
+}
+
+.eh-banner-close:hover {
+  @apply opacity-100;
+}
+
+.eh-toast {
+  @apply fixed bottom-[26px] left-1/2 z-[350] rounded-chip bg-panel px-4 py-2 text-control text-fg opacity-0 shadow-float;
+  border: 1px solid var(--color-line-strong);
+  pointer-events: none;
+  transform: translate(-50%, 8px);
+  transition:
+    opacity 0.18s ease,
+    transform 0.18s ease;
+}
+
+.eh-toast.show {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.eh-loading {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 500;
+  width: 100%;
+  height: 2px;
+  opacity: 0;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--color-accent), transparent);
+  background-size: 40% 100%;
+  background-repeat: no-repeat;
+}
+
+body.is-loading .eh-loading {
+  opacity: 1;
+  animation: eh-loading-slide 1.1s ease-in-out infinite;
+}
+
+@keyframes eh-loading-slide {
+  from {
+    background-position: -40% 0;
+  }
+  to {
+    background-position: 140% 0;
+  }
+}
+
+.empty-state,
+.error-view {
+  @apply mx-auto my-16 max-w-[560px] rounded-card bg-panel p-8 text-center;
+  border: 1px solid var(--color-line-strong);
+}
+
+.state-icon {
+  @apply mx-auto mb-3 grid size-9 place-items-center rounded-chip bg-panel-hover text-muted;
+}
+
+.state-title {
+  @apply mt-0 mb-2 text-heading text-fg;
+  font-weight: 600;
+}
+
+.state-text {
+  @apply m-0 text-body leading-relaxed text-muted;
+}
+
+/* The secondary explanation is its own paragraph; without a gap the two lines read as one block. */
+.state-text + .state-text {
+  @apply mt-1.5;
+}
+
+.state-actions {
+  @apply mt-5 flex flex-wrap items-center justify-center gap-2.5;
+}
+
+/* --------------------------------------------------------------- responsive */
+
+@media (max-width: 720px) {
+  #eh-view {
+    @apply px-3.5 pb-7;
+  }
+
+  .eh-banner-host {
+    @apply px-3.5;
+  }
+
+  .gallery-header {
+    @apply grid-cols-[120px_minmax(0,1fr)] items-start gap-4 p-3.5;
+  }
+
+  .gallery-cover {
+    @apply w-[120px];
+  }
+
+  /* Keep the rail's label: without it the links read as a paragraph of loose text. */
+  .gallery-rail {
+    @apply col-span-full flex-row flex-wrap items-center gap-x-3 gap-y-1;
+  }
+
+  .gallery-rail .rail-label {
+    @apply mr-1;
+  }
+
+  .gallery-title .title-primary {
+    @apply text-title-2;
+  }
+
+  .topbar {
+    margin: 0 -14px;
+    padding: 12px 14px 10px;
+  }
+
+  .topbar-kbd,
+  .tag-combobox-hints {
+    @apply hidden;
+  }
+
+  /* The text submit would crowd the field on a phone; the icon keeps the action visible. */
+  .topbar-search-submit {
+    @apply mr-1 grid size-6 shrink-0 place-items-center;
+    padding: 0;
+  }
+
+  .topbar-search-submit-label,
+  .search-filters::-webkit-scrollbar,
+  .gallery-meta .meta-dot + .meta-dot::before {
+    display: none;
+  }
+
+  .topbar-search-submit-icon {
+    @apply inline-flex;
+  }
+
+  /* Keep the active filters to one row on a phone. Wrapping made a long query grow the sticky
+     header by several lines; the row already has the shared edge-fade treatment. */
+  .search-filters {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .search-filters .term-chip {
+    flex: 0 0 auto;
+  }
+
+  .term-value {
+    @apply max-w-[160px];
+  }
+
+  /* A wrapped meta line would otherwise start with an orphan `·`; on phones the items are
+     separated by space alone. */
+  .gallery-meta .meta-dot {
+    padding-left: 0;
+  }
+
+  .gallery-meta {
+    @apply gap-x-3 gap-y-1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ---------- shared overlays ---------- */
+
+.action-menu-panel,
+.topbar-more-panel {
+  min-width: 180px;
+  padding: 4px;
+}
+
+.action-menu {
+  @apply grid gap-0.5;
+}
+
+.action-menu-item,
+.tag-menu-item {
+  @apply w-full border-0 bg-transparent text-left;
+}
+
+/* Jump/seek beside the pager links. */
+.pager-jump {
+  @apply flex items-center gap-1.5;
+}
+
+.pager-jump-input {
+  @apply h-7 w-16 px-2;
+}
+
+.pager-seek-input {
+  @apply w-32;
+}
+
+/* --------------------------------------------------------- search history */
+
+.search-history,
+.continue-reading {
+  @apply flex max-h-[min(70vh,520px)] w-[min(360px,calc(100vw-16px))] flex-col gap-2 overflow-y-auto p-3;
+}
+
+.search-history-title,
+.continue-title {
+  @apply m-0 text-body text-fg;
+  font-weight: 600;
+}
+
+.search-history-heading {
+  @apply m-0 mt-1;
+}
+
+.search-history-list,
+.continue-list {
+  @apply grid gap-1;
+}
+
+.search-history-quick-tag {
+  @apply flex items-stretch gap-1;
+}
+
+.search-history-query,
+.continue-link {
+  @apply flex min-w-0 flex-1 cursor-pointer bg-canvas text-left text-control text-fg;
+  padding: 4px 8px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-row);
+  transition:
+    color 0.15s,
+    background-color 0.15s,
+    border-color 0.15s;
+}
+
+.search-history-query {
+  @apply flex-col items-start;
+  gap: 2px;
+}
+
+.search-history-query:hover,
+.search-history-query:focus-visible,
+.continue-link:hover,
+.continue-link:focus-visible {
+  @apply border-accent bg-panel-hover;
+}
+
+.search-history-name,
+.continue-name {
+  @apply w-full truncate;
+  font-weight: 600;
+}
+
+.search-history-text,
+.continue-meta {
+  @apply w-full truncate text-meta text-muted;
+}
+
+.search-history-remove,
+.continue-remove {
+  @apply w-7 shrink-0 bg-transparent text-control leading-none text-muted;
+}
+
+.search-history-remove:hover,
+.search-history-remove:focus-visible,
+.continue-remove:hover,
+.continue-remove:focus-visible {
+  @apply bg-panel text-danger-text;
+  border-color: var(--color-accent);
+}
+
+.search-history-edit {
+  @apply cursor-pointer self-start border-0 bg-transparent p-0 text-meta text-muted underline-offset-2;
+}
+
+.search-history-clear,
+.continue-clear {
+  @apply self-start;
+}
+
+.search-history-empty,
+.continue-empty {
+  @apply m-0 text-control text-muted;
+}
+
+/* ---------------------------------------------------------- continue reading */
+
+.continue-item {
+  @apply flex items-stretch gap-1;
+}
+
+.continue-link {
+  @apply items-center gap-2 no-underline;
+}
+
+.continue-cover {
+  @apply h-10 w-7 shrink-0 object-cover;
+}
+
+.continue-texts {
+  @apply flex min-w-0 flex-1 flex-col;
+  gap: 2px;
+}
+
+.continue-progress {
+  @apply block h-1 w-full overflow-hidden rounded-chip bg-panel-hover;
+}
+
+/* ------------------------------------------------------------ forced colors */
+
+@media (forced-colors: active) {
+  /* Author colours disappear under a forced palette; keep the control borders and state colours
+     that carry meaning, and let the system own the text/background pair. */
+  .btn,
+  .fav-btn,
+  .pager-btn,
+  .pager-num,
+  .cat-chip,
+  .term-toggle,
+  .tag-chip,
+  .card,
+  .gallery-header,
+  .settings-section,
+  .comment,
+  .topbar-search,
+  .field-input,
+  .field-select,
+  .eh-popover,
+  .tag-menu-color,
+  .pager-jump-input {
+    border: 1px solid CanvasText;
+  }
+
+  .btn-primary,
+  .topbar-search-submit,
+  .pager-num.is-current,
+  .cat-chip[aria-pressed="true"],
+  .quick-tag[aria-pressed="true"],
+  .tag-combobox-exclude[aria-pressed="true"] {
+    background: Highlight;
+    border-color: Highlight;
+    color: HighlightText;
+  }
+
+  .card:hover,
+  .card:focus-within {
+    transform: none;
+  }
+
+  .eh-popover {
+    background: Canvas;
+    color: CanvasText;
+    box-shadow: none;
+  }
+
+  .card.is-favorite,
+  .card-posted.is-favorite,
+  .comment-score,
+  .comment-votes,
+  :focus-visible {
+    outline: 2px solid CanvasText;
+    outline-offset: 2px;
+  }
+
+  /* The saved colour is decorative and disappears under a forced palette; keep the watched dot
+     and the hidden strike readable with the system colours. */
+  .tag-chip.is-my-watched::after {
+    background: CanvasText;
+  }
+
+  .tag-chip.is-my-hidden {
+    opacity: 1;
+    text-decoration-color: CanvasText;
+  }
+
+  /* Progress fills keep their meaning in the forced palette. */
+  .card-progress-fill,
+  .continue-progress-fill {
+    background: Highlight;
+  }
+}

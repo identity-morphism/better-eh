@@ -1,27 +1,23 @@
 /**
  * Publishes a scheduled tag-data refresh through a pull request.
  *
- * The refresh rewrites `assets/*.bin` and regenerates the embedded core vocabulary. Master requires
- * the `check` status, and only a run triggered by `push`, `pull_request`, `pull_request_review`,
- * `pull_request_target`, `deployment` or `deployment_status` reports a check that satisfies it: a
- * `workflow_dispatch` run counts for nothing, and a push or pull request made with `GITHUB_TOKEN`
- * starts no run at all. The refresh therefore rides `TAG_DATA_TOKEN`, a fine-grained token with
- * contents and pull requests write, which pushes the commit to a scratch branch, opens the pull
- * request that makes `ci.yml` run on a `pull_request` event, watches that run, and squash-merges
- * the commit it validated.
+ * The refresh rewrites `assets/*.txt.gz` and regenerates the embedded core vocabulary. Master
+ * requires the `check` status, and only a run triggered by `push`, `pull_request`,
+ * `pull_request_review`, `pull_request_target`, `deployment` or `deployment_status` reports a check
+ * that satisfies it: a `workflow_dispatch` run counts for nothing, and a push or pull request made
+ * with `GITHUB_TOKEN` starts no run at all. The refresh therefore rides `TAG_DATA_TOKEN`, a
+ * fine-grained token with contents and pull requests write, which pushes the commit to a scratch
+ * branch, opens the pull request that makes `ci.yml` run on a `pull_request` event, watches its
+ * checks, and squash-merges the commit it validated.
  */
 
-import { join } from "node:path";
-
-const ROOT = join(import.meta.dir, "..");
-const CI_WORKFLOW = "ci.yml";
+import { fail as failWithPrefix, spawnSync } from "./root";
 const TARGET_BRANCH = "master";
 const POLL_MS = 10000;
-const POLL_ATTEMPTS = 60;
 const MERGE_ATTEMPTS = 6;
 const PUBLISHED: Readonly<Record<string, true>> = {
-  "assets/tag-counts.bin": true,
-  "assets/tag-index.bin": true,
+  "assets/tag-counts.txt.gz": true,
+  "assets/tag-index.txt.gz": true,
   "src/tags/core-vocabulary.ts": true,
 };
 
@@ -34,12 +30,6 @@ interface PullRequest {
   number: number;
 }
 
-interface Run {
-  databaseId: number;
-  status: string;
-  conclusion: string;
-}
-
 function redact(message: string): string {
   const token = process.env.TAG_DATA_TOKEN ?? "";
   // Real tokens are 40 characters; shorter values are local probes and would shred ordinary words.
@@ -47,8 +37,7 @@ function redact(message: string): string {
 }
 
 function fail(message: string): never {
-  console.error(`publish-data: ${redact(message)}`);
-  process.exit(1);
+  return failWithPrefix("publish-data", redact(message));
 }
 
 function parseArgs(argv: readonly string[]): Options {
@@ -74,30 +63,16 @@ function parseArgs(argv: readonly string[]): Options {
 }
 
 function read(args: readonly string[], env: Record<string, string> = {}): string {
-  const result = Bun.spawnSync({
-    cmd: [...args],
-    cwd: ROOT,
-    stdout: "pipe",
-    stderr: "pipe",
-    env: { ...process.env, ...env },
-  });
+  const result = spawnSync(args, { env });
   if (result.exitCode !== 0) {
-    fail(`${args.join(" ")} failed: ${result.stderr.toString().trim()}`);
+    fail(`${args.join(" ")} failed: ${result.stderr.trim()}`);
   }
   // Untrimmed: `git status --porcelain` starts the first line with a significant space column.
-  return result.stdout.toString();
+  return result.stdout;
 }
 
 function attempt(args: readonly string[], env: Record<string, string> = {}): number {
-  const result = Bun.spawnSync({
-    cmd: [...args],
-    cwd: ROOT,
-    stdout: "inherit",
-    stderr: "inherit",
-    stdin: "inherit",
-    env: { ...process.env, ...env },
-  });
-  return result.exitCode;
+  return spawnSync(args, { inherit: true, env }).exitCode;
 }
 
 function run(args: readonly string[], env: Record<string, string> = {}): void {
@@ -150,46 +125,25 @@ function openPullRequest(message: string, branch: string, auth: Record<string, s
   return number;
 }
 
-async function waitForCiRun(sha: string, auth: Record<string, string>): Promise<void> {
-  for (let poll = 0; poll < POLL_ATTEMPTS; poll += 1) {
-    const listing = read(
-      [
-        "gh",
-        "run",
-        "list",
-        "--workflow",
-        CI_WORKFLOW,
-        "--commit",
-        sha,
-        "--event",
-        "pull_request",
-        "--limit",
-        "1",
-        "--json",
-        "databaseId,status,conclusion",
-      ],
-      auth,
-    );
-    const [latest] = (listing.trim() === "" ? [] : JSON.parse(listing)) as Run[];
-    if (latest === undefined) {
-      await Bun.sleep(POLL_MS);
-      continue;
+async function watchChecks(number: number, auth: Record<string, string>): Promise<void> {
+  // A just-opened pull request may have no checks registered yet (`gh pr checks` then exits
+  // non-zero with a "no checks reported" message): poll briefly until checks appear, so the
+  // single --watch below is not racing registration. Any other probe outcome falls through to
+  // the watch, which reports the real failure.
+  for (let poll = 1; poll <= 6; poll += 1) {
+    const probe = spawnSync(["gh", "pr", "checks", String(number)], { env: auth });
+    const output = `${probe.stdout}\n${probe.stderr}`;
+    if (probe.exitCode === 0 || !output.includes("no checks")) {
+      break;
     }
-    if (latest.status !== "completed") {
-      await Bun.sleep(POLL_MS);
-      continue;
-    }
-    if (latest.conclusion !== "success") {
-      fail(
-        `${CI_WORKFLOW} run ${latest.databaseId} on ${sha.slice(0, 7)} finished ${latest.conclusion}`,
-      );
-    }
-    console.log(
-      `publish-data: ${CI_WORKFLOW} run ${latest.databaseId} is green on ${sha.slice(0, 7)}`,
-    );
-    return;
+    console.log(`publish-data: checks for #${number} not registered yet; waiting`);
+    await Bun.sleep(15_000);
   }
-  fail(`no ${CI_WORKFLOW} pull_request run finished for ${sha.slice(0, 7)} within ten minutes`);
+  const exitCode = attempt(["gh", "pr", "checks", String(number), "--watch"], auth);
+  if (exitCode !== 0) {
+    fail(`pull request #${number} checks did not pass (gh pr checks exited ${exitCode})`);
+  }
+  console.log(`publish-data: pull request #${number} checks are green`);
 }
 
 async function mergePullRequest(
@@ -251,9 +205,11 @@ async function main(): Promise<void> {
 
   run(["git", "push", "--force", remote, `HEAD:${branch}`]);
   const number = openPullRequest(message, branch, auth);
-  await waitForCiRun(sha, auth);
+  await watchChecks(number, auth);
   await mergePullRequest(number, sha, auth);
   console.log(`publish-data: squashed pull request #${number} into ${TARGET_BRANCH}`);
 }
 
-await main();
+if (import.meta.main) {
+  await main();
+}

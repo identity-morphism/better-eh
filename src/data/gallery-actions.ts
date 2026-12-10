@@ -1,7 +1,15 @@
-import { LoginRequiredError } from "../fetch/errors";
-import type { HtmlResponse } from "../fetch/loader";
-import { isHtmlResponse, postForm, postJson as postJsonRequest } from "../net/http";
-import { isSiteHost } from "../site";
+import { numberField } from "../guards";
+import { UnexpectedResponseError } from "../transport/errors";
+import type { FormPostResult } from "../transport/http";
+import {
+  assertApiOk,
+  isHtmlResponse,
+  postForm,
+  postJson as postJsonRequest,
+  siteApiUrl,
+} from "../transport/http";
+import type { HtmlResponse } from "../transport/loader";
+import { parseHtml } from "../transport/loader";
 import type { GalleryApiConfig } from "../types";
 
 /** Response of a successful `rategallery` call. */
@@ -20,11 +28,13 @@ interface CommentVote {
 }
 
 /** Transport for gallery API POSTs; tests inject a recorder. */
-export type GalleryPost = (url: string, body: unknown) => Promise<unknown>;
+export type GalleryPost = (url: string, body: unknown, signal?: AbortSignal) => Promise<unknown>;
 
 /** Optional transport overrides for gallery mutations. */
 export interface GalleryActionDeps {
   post?: GalleryPost;
+  /** View lifetime; threaded to the transport so a superseded mutation aborts. */
+  signal?: AbortSignal;
 }
 
 /** Comment transports; the view passes overrides and the UI resolves the site defaults. */
@@ -54,54 +64,10 @@ export interface TagVoteTransports {
   addTags: (tags: string) => Promise<void>;
 }
 
-/** Read one field of a JSON response after checking that the field exists. */
-function readField(data: unknown, key: string): unknown {
-  if (typeof data !== "object" || data === null || !(key in data)) {
-    return undefined;
-  }
-  // JSON payloads are string-keyed objects; the `in` check is the runtime shape check.
-  const record = data as Record<string, unknown>;
-  return record[key];
-}
-
-function readNumber(data: unknown, key: string): number | null {
-  const value = readField(data, key);
-  if (typeof value === "number" && Number.isFinite(value)) {
-    return value;
-  }
-  if (typeof value === "string" && value.trim() !== "") {
-    const parsed = Number.parseFloat(value);
-    return Number.isFinite(parsed) ? parsed : null;
-  }
-  return null;
-}
-
-function throwIfFailed(data: unknown, context: string): void {
-  if (readField(data, "login") !== undefined) {
-    throw new LoginRequiredError();
-  }
-  const error = readField(data, "error");
-  if (typeof error === "string" && error !== "") {
-    throw new Error(`${context}: ${error}`);
-  }
-}
-
-/**
- * The endpoint arrives in the page's inline config, and the body carries the session's API key, so
- * it only counts when it resolves to the site's own domain (the API is a subdomain of it).
- */
-function siteUrl(url: string): string {
-  const resolved = new URL(url, location.href);
-  if (resolved.protocol !== "https:" || !isSiteHost(resolved.hostname)) {
-    throw new Error("Gallery request refused: the endpoint is not on this site.");
-  }
-  return resolved.href;
-}
-
-function postJson(url: string, body: unknown): Promise<unknown> {
-  return postJsonRequest(siteUrl(url), body, {
-    tag: "gallery-action",
+function postJson(url: string, body: unknown, signal?: AbortSignal): Promise<unknown> {
+  return postJsonRequest(siteApiUrl(url, "Gallery request refused"), body, {
     failure: "Gallery request failed",
+    signal,
   });
 }
 
@@ -111,13 +77,17 @@ async function send(
   deps: GalleryActionDeps,
 ): Promise<unknown> {
   const post = deps.post ?? postJson;
-  return post(config.apiUrl, {
-    apiuid: config.apiUid,
-    apikey: config.apiKey,
-    gid: config.gid,
-    token: config.token,
-    ...payload,
-  });
+  return post(
+    config.apiUrl,
+    {
+      apiuid: config.apiUid,
+      apikey: config.apiKey,
+      gid: config.gid,
+      token: config.token,
+      ...payload,
+    },
+    deps.signal,
+  );
 }
 
 /**
@@ -131,11 +101,11 @@ export async function rateGallery(
 ): Promise<RatingResult> {
   const rating = Math.min(10, Math.max(1, Math.round(stars * 2)));
   const data = await send(config, { method: "rategallery", rating }, deps);
-  throwIfFailed(data, "Could not rate gallery");
+  assertApiOk(data, "Could not rate gallery");
   return {
-    average: readNumber(data, "rating_avg"),
-    votes: readNumber(data, "rating_cnt"),
-    user: readNumber(data, "rating_usr"),
+    average: numberField(data, "rating_avg"),
+    votes: numberField(data, "rating_cnt"),
+    user: numberField(data, "rating_usr"),
   };
 }
 
@@ -147,7 +117,7 @@ export async function voteTag(
   deps: GalleryActionDeps = {},
 ): Promise<void> {
   const data = await send(config, { method: "taggallery", tags: tag, vote }, deps);
-  throwIfFailed(data, "Could not vote for tag");
+  assertApiOk(data, "Could not vote for tag");
 }
 
 /** Vote a gallery comment up or down and return its updated score. */
@@ -162,35 +132,34 @@ export async function voteComment(
     { method: "votecomment", comment_id: commentId, comment_vote: vote },
     deps,
   );
-  throwIfFailed(data, "Could not vote for comment");
+  assertApiOk(data, "Could not vote for comment");
 
-  const id = readNumber(data, "comment_id");
-  const score = readNumber(data, "comment_score");
-  const nextVote = readNumber(data, "comment_vote");
+  const id = numberField(data, "comment_id");
+  const score = numberField(data, "comment_score");
+  const nextVote = numberField(data, "comment_vote");
   if (id === null || score === null || nextVote === null) {
-    throw new Error("Could not vote for comment: malformed response");
+    throw new UnexpectedResponseError(
+      config.apiUrl,
+      "Could not vote for comment: malformed response",
+    );
   }
   return { id, score, vote: nextVote };
 }
 
 /**
- * Read the gallery page a comment POST answers with.
+ * Read the gallery page a comment POST answers with, from the one body read `postForm` made.
  *
- * `postForm` already consumed a clone for its login-wall check, so the body is still readable here
- * and is read exactly once. A non-HTML body (rate-limit notice and the like) is not a page the
- * comment section can render, so it resolves `undefined` and the caller refetches.
+ * Throttle classification already happened inside `postForm` (a non-2xx notice rejects there), so a
+ * body reaching this point is a page or not: any non-HTML body is not one the comment section can
+ * render, so it resolves `undefined` and the caller refetches.
  */
-async function readCommentPage(
-  response: Response,
-  fallbackUrl: string,
-): Promise<HtmlResponse | undefined> {
-  const text = await response.text();
-  if (!isHtmlResponse(response, text)) {
+function readCommentPage(result: FormPostResult, fallbackUrl: string): HtmlResponse | undefined {
+  if (!isHtmlResponse(result, result.text)) {
     return undefined;
   }
   return {
-    doc: new DOMParser().parseFromString(text, "text/html"),
-    url: response.url === "" ? fallbackUrl : response.url,
+    doc: parseHtml(result.text),
+    url: result.url === "" ? fallbackUrl : result.url,
   };
 }
 
@@ -201,12 +170,12 @@ export async function editComment(
   text: string,
   signal?: AbortSignal,
 ): Promise<HtmlResponse | undefined> {
-  const response = await postForm(
+  const result = await postForm(
     url,
     new URLSearchParams({ commenttext_edit: text, edit_comment: String(commentId) }),
-    { tag: "gallery-comment", failure: "Comment edit failed", signal },
+    { failure: "Comment edit failed", signal },
   );
-  return readCommentPage(response, url);
+  return readCommentPage(result, url);
 }
 
 /** Post a gallery comment through the native form endpoint. */
@@ -215,10 +184,9 @@ export async function postComment(
   text: string,
   signal?: AbortSignal,
 ): Promise<HtmlResponse | undefined> {
-  const response = await postForm(url, new URLSearchParams({ commenttext_new: text }), {
-    tag: "gallery-comment",
+  const result = await postForm(url, new URLSearchParams({ commenttext_new: text }), {
     failure: "Comment post failed",
     signal,
   });
-  return readCommentPage(response, url);
+  return readCommentPage(result, url);
 }

@@ -5,21 +5,10 @@ import { emptySearchQuery, parseSearchQuery } from "../../src/parse/query";
 import { getSearchDraft, setSearchDraftText, setSearchQuery } from "../../src/search-draft";
 import { renderGallery } from "../../src/views/gallery";
 import { renderList } from "../../src/views/list";
-import { loadFixture } from "../dom";
+import { loadFixture } from "../parse-dom";
+import { dispatchClick } from "./async";
 import { installDom, mountHost, viewContext } from "./dom";
 import { mountGallery } from "./gallery-harness";
-
-function click(node: Element, altKey = false): void {
-  const event = new Event("click", { bubbles: true, cancelable: true });
-  Object.assign(event, {
-    button: 0,
-    altKey,
-    ctrlKey: false,
-    metaKey: false,
-    shiftKey: false,
-  });
-  node.dispatchEvent(event);
-}
 
 function chipByText(host: HTMLElement, text: string): HTMLElement {
   const chip = [...host.querySelectorAll<HTMLElement>(".tag-chip")].find(
@@ -70,7 +59,7 @@ describe("gallery tag search", () => {
   });
 
   test("appends a clicked tag instead of replacing the search", () => {
-    click(chipByText(host, "bob smith"));
+    dispatchClick(chipByText(host, "bob smith"));
 
     expect(getSearchDraft().text).toBe('cat a:"bob smith$"');
     expect(host.querySelector<HTMLInputElement>("input[name='f_search']")?.value).toBe(
@@ -83,24 +72,24 @@ describe("gallery tag search", () => {
   test("recognizes a tag the draft spells with its full namespace", () => {
     setSearchDraftText('artist:"alice$"');
 
-    click(chipByText(host, "alice"));
+    dispatchClick(chipByText(host, "alice"));
 
     expect(getSearchDraft().text).toBe("");
   });
 
   test("alt-click excludes and a second click toggles it off", () => {
-    click(chipByText(host, "alice"), true);
+    dispatchClick(chipByText(host, "alice"), { altKey: true });
     expect(getSearchDraft().text).toBe("cat -a:alice$");
 
-    click(chipByText(host, "alice"));
+    dispatchClick(chipByText(host, "alice"));
     expect(getSearchDraft().text).toBe("cat a:alice$");
 
-    click(chipByText(host, "alice"));
+    dispatchClick(chipByText(host, "alice"));
     expect(getSearchDraft().text).toBe("cat");
   });
 
   test("removing a chip edits the draft query", () => {
-    click(chipByText(host, "bob smith"));
+    dispatchClick(chipByText(host, "bob smith"));
     const chip = [...host.querySelectorAll<HTMLElement>(".term-chip")].find(
       (node) => node.querySelector(".term-value")?.textContent === "bob smith",
     );
@@ -114,12 +103,12 @@ describe("gallery tag search", () => {
     const alice = chipByText(host, "alice");
     expect(alice.getAttribute("href")).toBe("/?f_search=cat+a%3Aalice%24");
 
-    click(chipByText(host, "bob smith"));
+    dispatchClick(chipByText(host, "bob smith"));
     expect(alice.getAttribute("href")).toBe("/?f_search=cat+a%3A%22bob+smith%24%22+a%3Aalice%24");
   });
 
   test("submitting the draft navigates to the combined search", () => {
-    click(chipByText(host, "bob smith"));
+    dispatchClick(chipByText(host, "bob smith"));
     const form = host.querySelector<HTMLFormElement>("form.topbar-search");
     form?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
 

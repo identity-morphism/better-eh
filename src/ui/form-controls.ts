@@ -156,14 +156,15 @@ export function createCheckbox(options: CheckboxOptions): CheckboxControl {
     name: options.name,
     disabled: options.disabled,
   });
+  const submittedValue = options.value ?? "on";
   return {
     ...choice,
     readValue: () => (choice.readChecked() ? choice.element.value : ""),
     writeValue: (value) => {
       choice.writeChecked(value !== "");
-      if (value !== "") {
-        choice.element.value = value;
-      }
+      // Clearing restores the submitted value too, so the inherited checked API cannot
+      // resurrect a stale custom value; the draft-value pair is the authoritative vocabulary.
+      choice.element.value = value === "" ? submittedValue : value;
     },
   };
 }

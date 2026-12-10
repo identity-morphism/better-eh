@@ -1,5 +1,4 @@
-import { el } from "./dom";
-import { announceInto } from "./live-region";
+import { announceInto, ensureLiveHost } from "./live-region";
 
 const timers = new Map<HTMLElement, number>();
 
@@ -37,19 +36,7 @@ function present(node: HTMLElement, text: string, visibleClass: string): void {
 }
 
 function ensureToast(): HTMLElement {
-  const existing = document.getElementById("eh-toast");
-  if (existing) {
-    return existing;
-  }
-  const toast = el("div", {
-    id: "eh-toast",
-    class: "eh-toast",
-    role: "status",
-    "aria-live": "polite",
-    "aria-atomic": "true",
-  });
-  (document.getElementById("eh-root") ?? document.body).append(toast);
-  return toast;
+  return ensureLiveHost("eh-toast", "eh-toast");
 }
 
 /** Show a short-lived status message. Uses the viewer HUD when present. */

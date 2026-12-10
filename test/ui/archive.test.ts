@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import type { ArchiveOption, ArchivePage } from "../../src/parse/archive";
 import { parseArchivePage } from "../../src/parse/archive";
 import { renderArchive } from "../../src/views/archive";
-import { loadFixture } from "../dom";
+import { loadFixture } from "../parse-dom";
 import { deferred, until } from "./async";
 import { installDom, mountHost, requireNode, viewContext } from "./dom";
 
@@ -130,9 +130,7 @@ describe("archive view", () => {
     data = {
       ...data,
       original:
-        data.original === null
-          ? null
-          : { ...data.original, available: false, cost: { kind: "unknown", text: "" } },
+        data.original === null ? null : { ...data.original, cost: { kind: "unknown", text: "" } },
     };
     render();
 

@@ -1,15 +1,16 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { RateLimitedError } from "../../src/fetch/errors";
-import type { RetryWithNlOptions, ViewerPageOptions } from "../../src/fetch/loader";
 import type {
   Prefetcher,
   PrefetcherClock,
   PrefetchSlot,
   PreloadedImage,
 } from "../../src/fetch/prefetch";
-import { createPrefetcher, PREFETCH_IDLE_MS } from "../../src/fetch/prefetch";
-import { priorityOf } from "../../src/net/priority";
+import { createPrefetcher, pageImageBytes, PREFETCH_IDLE_MS } from "../../src/fetch/prefetch";
+import { clearEventLog, recentEvents } from "../../src/log";
+import { parsePageFileInfo } from "../../src/parse/viewer";
+import { RateLimitedError, RequestPurgedError } from "../../src/transport/errors";
+import type { RetryWithNlOptions, ViewerPageOptions } from "../../src/transport/loader";
 import type { PageData } from "../../src/types";
 import { flushMicrotasks } from "../ui/async";
 
@@ -20,8 +21,7 @@ interface Deferred<T> {
 
 interface ViewerCall {
   url: string;
-  priority: number;
-  tag: string;
+  priority: string;
   cancel: boolean;
   signal: AbortSignal | undefined;
 }
@@ -101,24 +101,17 @@ class FakeImage implements PreloadedImage {
 
 interface ImageSink {
   readonly preloaded: FakeImage[];
-  readonly touched: string[];
   preloadImage(src: string): FakeImage;
-  touchImage(src: string): void;
 }
 
 function imageSink(): ImageSink {
   const preloaded: FakeImage[] = [];
-  const touched: string[] = [];
   return {
     preloaded,
-    touched,
     preloadImage: (src) => {
       const image = new FakeImage(src);
       preloaded.push(image);
       return image;
-    },
-    touchImage: (src) => {
-      touched.push(src);
     },
   };
 }
@@ -168,12 +161,13 @@ class FakePages {
       viewerUrl: this.urls(index),
       pageNum: index,
       counterText: `${index} / ${this.total}`,
+      totalPages: this.total,
       galleryTitle: { leading: [], primary: "Warm Title", secondary: null, trailing: [] },
       imgSrc,
       originalHref: null,
       nextHref: index < this.total ? this.urls(index + 1) : null,
       prevHref: index > 1 ? this.urls(index - 1) : null,
-      fileInfo: this.fileInfo.get(index) ?? "",
+      fileInfo: parsePageFileInfo(this.fileInfo.get(index) ?? ""),
       galleryHref: `https://e.test/g/${this.gallery}/abc/`,
       nlToken: null,
       firstHref: null,
@@ -186,8 +180,7 @@ class FakePages {
   viewerPage = (url: string, options: ViewerPageOptions): Promise<PageData> => {
     this.calls.push({
       url,
-      priority: options.priority ?? -1,
-      tag: options.tag ?? "",
+      priority: options.priority ?? "background",
       cancel: options.cancel === true,
       signal: options.signal,
     });
@@ -262,7 +255,7 @@ class FakePages {
 interface Controls {
   activeCount: number;
   concurrency: number;
-  depths: { forward: number; backward: number };
+  prefetchCount: number;
   byteBudget: number;
   imageCached?: (src: string) => boolean;
   retryResult: PageData | null;
@@ -291,7 +284,7 @@ function createRig(name: string, total: number, depth = 1): Rig {
   const controls: Controls = {
     activeCount: 0,
     concurrency: 2,
-    depths: { forward: depth, backward: depth },
+    prefetchCount: depth,
     byteBudget: Number.POSITIVE_INFINITY,
     retryResult: null,
     saveData: false,
@@ -300,17 +293,15 @@ function createRig(name: string, total: number, depth = 1): Rig {
   const prefetcher = createPrefetcher({
     viewerPage: pages.viewerPage,
     preloadImage: (src) => images.preloadImage(src),
-    touchImage: (src) => images.touchImage(src),
     retryWithNl: (page, options) => {
       retries.push(page);
       retryOptions.push(options);
       return Promise.resolve(controls.retryResult);
     },
-    activeCount: () => controls.activeCount,
-    concurrency: () => controls.concurrency,
-    depths: () => controls.depths,
+    hasSpareSlot: () => controls.activeCount < controls.concurrency - 1,
+    prefetchCount: () => controls.prefetchCount,
     byteBudget: () => controls.byteBudget,
-    imageCached: (src) => controls.imageCached?.(src),
+    imageCached: (src) => controls.imageCached?.(src) ?? false,
     saveData: () => controls.saveData,
     clock,
   });
@@ -364,8 +355,7 @@ describe("prefetch scheduling", () => {
     expect(started.sort((a, b) => a - b)).toEqual([2, 4]);
     expect(rig.pages.maxInFlight).toBe(1);
     expect(rig.pages.calls[0]).toMatchObject({
-      priority: priorityOf("prefetch"),
-      tag: "prefetch",
+      priority: "prefetch",
       cancel: true,
     });
     expect(rig.pages.calls[0]?.signal?.aborted).toBe(false);
@@ -441,14 +431,16 @@ describe("prefetch scheduling", () => {
     rig.clock.advance(PREFETCH_IDLE_MS);
     await flushMicrotasks(500);
 
-    expect(startedIndices(rig.pages).sort()).toEqual([4, 6]);
-    expect(rig.pages.calls).toHaveLength(2);
+    // The burst stepped forward the whole way, so only the leading side warms.
+    expect(startedIndices(rig.pages).sort()).toEqual([6]);
+    expect(rig.pages.calls).toHaveLength(1);
   });
 
-  test("warms the requested asymmetric window", async () => {
+  test("a forward step warms only ahead", async () => {
     const rig = createRig("asymmetric", 6, 2);
-    rig.controls.depths = { forward: 2, backward: 0 };
 
+    // A forward step into page 3: the trailing side drops to zero.
+    rig.prefetcher.warm(rig.pages.page(2));
     rig.prefetcher.warm(rig.pages.page(3));
     rig.clock.advance(PREFETCH_IDLE_MS);
     await flushMicrotasks(500);
@@ -463,11 +455,11 @@ describe("prefetch scheduling", () => {
 
   test("stops at the window byte budget and marks the skipped pages", async () => {
     const rig = createRig("budget", 6, 2);
-    rig.controls.depths = { forward: 2, backward: 0 };
     rig.controls.byteBudget = 3 * 1024 * 1024;
     rig.pages.fileInfo.set(4, "2048 KB");
     rig.pages.fileInfo.set(5, "2048 KB");
 
+    rig.prefetcher.warm(rig.pages.page(2));
     rig.prefetcher.warm(rig.pages.page(3));
     rig.clock.advance(PREFETCH_IDLE_MS);
     await flushMicrotasks(500);
@@ -485,12 +477,12 @@ describe("prefetch scheduling", () => {
 
   test("a cached image spends no byte budget", async () => {
     const rig = createRig("cached-budget", 6, 2);
-    rig.controls.depths = { forward: 2, backward: 0 };
     rig.controls.byteBudget = 3 * 1024 * 1024;
     rig.pages.fileInfo.set(4, "2048 KB");
     rig.pages.fileInfo.set(5, "2048 KB");
     rig.controls.imageCached = (src) => src === rig.pages.image(5);
 
+    rig.prefetcher.warm(rig.pages.page(2));
     rig.prefetcher.warm(rig.pages.page(3));
     rig.clock.advance(PREFETCH_IDLE_MS);
     await flushMicrotasks(500);
@@ -509,11 +501,11 @@ describe("prefetch scheduling", () => {
 
   test("the nearest page is warmed even when it alone exceeds the budget", async () => {
     const rig = createRig("budget-nearest", 6, 2);
-    rig.controls.depths = { forward: 2, backward: 0 };
     rig.controls.byteBudget = 3 * 1024 * 1024;
     rig.pages.fileInfo.set(4, "4096 KB");
     rig.pages.fileInfo.set(5, "2048 KB");
 
+    rig.prefetcher.warm(rig.pages.page(2));
     rig.prefetcher.warm(rig.pages.page(3));
     rig.clock.advance(PREFETCH_IDLE_MS);
     await flushMicrotasks(500);
@@ -528,12 +520,12 @@ describe("prefetch scheduling", () => {
 
   test("a cached deeper page is admitted even after the budget is exceeded", async () => {
     const rig = createRig("budget-cached", 6, 2);
-    rig.controls.depths = { forward: 2, backward: 0 };
     rig.controls.byteBudget = 3 * 1024 * 1024;
     rig.pages.fileInfo.set(4, "4096 KB");
     rig.pages.fileInfo.set(5, "4096 KB");
     rig.controls.imageCached = (src) => src === rig.pages.image(5);
 
+    rig.prefetcher.warm(rig.pages.page(2));
     rig.prefetcher.warm(rig.pages.page(3));
     rig.clock.advance(PREFETCH_IDLE_MS);
     await flushMicrotasks(500);
@@ -704,24 +696,65 @@ describe("prefetch scheduling", () => {
 
     expect(rig.retries).toHaveLength(1);
     expect(rig.retries[0]?.imgSrc).toBe(original);
-    expect(rig.retryOptions[0]).toMatchObject({ priority: priorityOf("prefetch") });
+    expect(rig.retryOptions[0]).toMatchObject({ priority: "prefetch" });
     expect(rig.images.preloaded.map((image) => image.src)).toContain(fixed);
   });
 
-  test("warmed images are touched far-to-near for a small cache", async () => {
-    const rig = createRig("touch", 6, 2);
+  test("a backward step warms only behind", async () => {
+    const rig = createRig("step-back", 6, 2);
+
+    rig.prefetcher.warm(rig.pages.page(4));
+    rig.prefetcher.warm(rig.pages.page(3));
+    rig.clock.advance(PREFETCH_IDLE_MS);
+    await flushMicrotasks(500);
+
+    expect(startedIndices(rig.pages)).toEqual([2, 1]);
+  });
+
+  test("a remount on the same page keeps the last step", async () => {
+    const rig = createRig("remount", 6, 2);
+
+    rig.prefetcher.warm(rig.pages.page(2));
+    rig.prefetcher.warm(rig.pages.page(3));
+    rig.prefetcher.warm(rig.pages.page(3));
+    rig.clock.advance(PREFETCH_IDLE_MS);
+    await flushMicrotasks(500);
+
+    expect(startedIndices(rig.pages)).toEqual([4, 5]);
+  });
+
+  test("a new gallery starts symmetric again", async () => {
+    const rig = createRig("new-gallery", 6, 1);
+
+    rig.prefetcher.warm(rig.pages.page(2));
+    rig.prefetcher.warm(rig.pages.page(3));
+    const other = {
+      ...rig.pages.page(3),
+      galleryHref: "https://e.test/g/9999/zzz/",
+      viewerUrl: "https://e.test/other/s/hash/9999-3",
+    };
+    rig.prefetcher.warm(other);
+    rig.clock.advance(PREFETCH_IDLE_MS);
+    await flushMicrotasks(500);
+
+    expect(startedIndices(rig.pages).sort()).toEqual([2, 4]);
+  });
+
+  test("a purged warm ends the walk silently, like a cancellation", async () => {
+    const rig = createRig("purged", 6, 1);
+    rig.pages.fail(4, new RequestPurgedError());
+    clearEventLog();
 
     rig.prefetcher.warm(rig.pages.page(3));
     rig.clock.advance(PREFETCH_IDLE_MS);
     await flushMicrotasks(500);
 
-    // Deepest first, nearest last, so the two pages beside the reader survive eviction.
-    expect(rig.images.touched).toEqual([
-      rig.pages.image(1),
-      rig.pages.image(5),
-      rig.pages.image(2),
-      rig.pages.image(4),
-    ]);
+    expect(startedIndices(rig.pages).sort()).toEqual([2, 4]);
+    expect(
+      recentEvents().filter(
+        (event) => event.level === "warn" && event.message.includes("prefetch page failed"),
+      ),
+    ).toEqual([]);
   });
 
   test("two prefetchers keep independent generations and timers", async () => {
@@ -737,5 +770,25 @@ describe("prefetch scheduling", () => {
 
     expect(first.pages.calls).toEqual([]);
     expect(startedIndices(second.pages).sort()).toEqual([2, 4]);
+  });
+});
+
+describe("pageImageBytes", () => {
+  function bytesPage(fileInfo: string): PageData {
+    const pages = new FakePages("bytes", 6);
+    pages.fileInfo.set(1, fileInfo);
+    return pages.page(1);
+  }
+
+  test("reads the native file size in front of the dimensions", () => {
+    expect(pageImageBytes(bytesPage("1,234 KB :: 800 x 1200"))).toBe(1_234 * 1024);
+    expect(pageImageBytes(bytesPage("2.5 MB :: 1280 x 1810"))).toBe(Math.round(2.5 * 1024 ** 2));
+    expect(pageImageBytes(bytesPage("3 GB :: 8000 x 12000"))).toBe(3 * 1024 ** 3);
+  });
+
+  test("returns null when the info bar has no size", () => {
+    expect(pageImageBytes(bytesPage(""))).toBeNull();
+    expect(pageImageBytes(bytesPage("800 x 1200"))).toBeNull();
+    expect(pageImageBytes(bytesPage("0 KB :: 800 x 1200"))).toBeNull();
   });
 });

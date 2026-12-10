@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 
 import { parseGalleryPage } from "../../src/parse/gallery";
 import { parseListPage } from "../../src/parse/list";
+import { formatPageRange } from "../../src/parse/pager";
 import { parseSearchQuery } from "../../src/parse/query";
 import { updateSetting } from "../../src/settings";
 import type { ListPageData } from "../../src/types";
@@ -9,7 +10,7 @@ import { infiniteScroll } from "../../src/ui/infinite-scroll";
 import type { CursorPage } from "../../src/ui/page-cursor";
 import { renderGallery } from "../../src/views/gallery";
 import { renderList } from "../../src/views/list";
-import { loadFixture, parseDocument } from "../dom";
+import { loadFixture, parseDocument } from "../parse-dom";
 import { installDom, mountHost, viewContext } from "./dom";
 import { listItem } from "./fixtures";
 import { installTestObservers, lastObserver, settle, TestObserver } from "./observers";
@@ -317,7 +318,9 @@ describe("gallery infinite scroll", () => {
 
     const before = host.querySelectorAll(".thumb-cell").length;
     expect(host.querySelectorAll(".gallery-paging .pager-btn")).toHaveLength(0);
-    expect(host.querySelector(".gallery-paging .pager-info")?.textContent).toBe(data.pageSummary);
+    expect(host.querySelector(".gallery-paging .pager-info")?.textContent).toBe(
+      data.pageRange === null ? "" : formatPageRange(data.pageRange),
+    );
 
     lastObserver().trigger(host.querySelector(".infinite-scroll") as Element);
     await settle();
@@ -330,7 +333,9 @@ describe("gallery infinite scroll", () => {
 
     updateSetting("galleryInfiniteScroll", false);
     expect(host.querySelectorAll(".thumb-cell")).toHaveLength(before);
-    expect(host.querySelector(".gallery-paging .pager-info")?.textContent).toBe(data.pageSummary);
+    expect(host.querySelector(".gallery-paging .pager-info")?.textContent).toBe(
+      data.pageRange === null ? "" : formatPageRange(data.pageRange),
+    );
     expect(host.querySelectorAll(".gallery-paging .pager-btn").length).toBeGreaterThan(0);
   });
 });

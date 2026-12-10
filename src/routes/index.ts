@@ -6,10 +6,6 @@ import {
 } from "../data/list-date";
 import type { DateRange } from "../data/list-date";
 import { applyPersistedListFilters } from "../data/list-filters";
-import type { HtmlResponse } from "../fetch/loader";
-import { loader } from "../fetch/loader";
-import type { Priority } from "../net/priority";
-import { priorityOf } from "../net/priority";
 import { parseArchivePage } from "../parse/archive";
 import { parseFavorites } from "../parse/favorites";
 import { parseGalleryPage, parseGalleryThumbPage } from "../parse/gallery";
@@ -36,9 +32,14 @@ import {
 import { parseToplist } from "../parse/toplist";
 import { parseTorrents } from "../parse/torrents";
 import { parseUconfig } from "../parse/uconfig";
+import { GALLERY_PATH } from "../parse/url";
 import { parseViewer } from "../parse/viewer";
 import { documentTitle, SITE_PATHS } from "../site";
-import type { GalleryThumb, ListItem } from "../types";
+import type { HtmlResponse } from "../transport/loader";
+import { loader } from "../transport/loader";
+import { createLru } from "../transport/lru";
+import type { PriorityClass } from "../transport/queue";
+import type { ListItem } from "../types";
 import type { CursorPage, PageSource } from "../ui/page-cursor";
 import { renderArchive } from "../views/archive";
 import type { ViewContext } from "../views/context";
@@ -56,7 +57,6 @@ import { mountViewer } from "../views/viewer";
 import {
   ALL_CATEGORY_BITS,
   categoryPathBit,
-  GALLERY_PATH,
   isPath,
   SCOPE_PATHS,
   UPLOADER_PATH,
@@ -72,6 +72,7 @@ import type {
   PreparedRoute,
   Route,
   RouteDataByKind,
+  RouteItemByKind,
   RouteOf,
   RouteTable,
   RouteView,
@@ -91,10 +92,16 @@ export interface RouteViews {
 /** How many recently parsed document routes keep their data for a history move back. */
 const ROUTE_DATA_CACHE_LIMIT = 8;
 
+/**
+ * Reject a page whose markup no longer matches the view.
+ *
+ * `doc` is null on the loader path (`loadPage`), where parsed data arrives without a document; the
+ * viewer check needs no document, and the document-reading checks fail closed on null.
+ */
+type SanityFn<K extends OwnedKind> = (data: RouteDataByKind[K], doc: Document | null) => void;
+
 /** The per-route data of a document route: how to parse it, draw it, name it, and how to fetch it. */
-interface DocumentSpec<K extends OwnedKind, I = unknown> {
-  /** Queue tag the document load carries. */
-  tag: string;
+interface DocumentSpec<K extends OwnedKind> {
   /**
    * Address to fetch instead of the route's own, when the route has to be translated before the
    * site sees it (e.g. the app's date range becomes the site's `seek` cursor).
@@ -103,18 +110,30 @@ interface DocumentSpec<K extends OwnedKind, I = unknown> {
   /** Parse the document; `url` is the loader's final address, not the requested one. */
   parse(doc: Document, url: string, route: RouteOf<K>): RouteDataByKind[K];
   /** Reject a page whose markup no longer matches the view; the app then opens the native page. */
-  sanity?: (data: RouteDataByKind[K], doc: Document) => void;
+  sanity: SanityFn<K>;
   /** Parse one appended page from the same document; omitted when the route does not paginate. */
-  page?: (doc: Document, url: string) => CursorPage<I>;
+  page?: (doc: Document, url: string) => CursorPage<RouteItemByKind[K]>;
   /** Apply this route's paging policy to the append feed. */
-  feed?: (route: RouteOf<K>, source: PageSource<I>) => PageSource<I>;
+  feed?: (
+    route: RouteOf<K>,
+    source: PageSource<RouteItemByKind[K]>,
+  ) => PageSource<RouteItemByKind[K]>;
   render(
     host: HTMLElement,
     data: RouteDataByKind[K],
     ctx: ViewContext,
-    pageSource?: PageSource<I>,
+    pageSource?: PageSource<RouteItemByKind[K]>,
   ): void;
-  title(data: RouteDataByKind[K]): string;
+  /** Document title; defaults to `documentTitle(heading)` for a literal heading. */
+  title?: (data: RouteDataByKind[K]) => string;
+  /** Bare heading the view prints; defaults to none (the view keeps its own literal). */
+  heading?: string | ((data: RouteDataByKind[K]) => string);
+  /**
+   * Load already-parsed data through the page loader instead of fetching a document here. The
+   * viewer is the one such route: it asks the loader's viewer cache and seeds it, so it cannot use
+   * the document fetch, and `fresh` keeps it out of this cache.
+   */
+  loadPage?: (url: string, signal: AbortSignal, fresh: boolean) => Promise<RouteDataByKind[K]>;
   /** Load past the document cache; the shell can change a page's server state, and then it lies. */
   fresh?: boolean;
 }
@@ -126,59 +145,44 @@ interface DocumentSpec<K extends OwnedKind, I = unknown> {
  * A paginated spec also gets a page source built from the same document loader, tag and parse
  * function, so appended pages cannot drift from page one; only the request class changes.
  */
-function documentView<K extends OwnedKind, I = unknown>(
+function documentView<K extends OwnedKind>(
   deps: RouteViewDeps,
-  spec: DocumentSpec<K, I>,
+  spec: DocumentSpec<K>,
 ): RouteViewFor<K> {
   // History moves back to a page the app just rendered should not refetch it. The cap keeps a long
   // session's visits from retaining every parsed document; `fresh` (and an always-fresh spec, such
   // as settings or the archive chooser) still goes to the network.
-  const cached = new Map<string, RouteDataByKind[K]>();
-  /**
-   * Pages a view mutated after they were parsed. The next load must bypass both this cache and the
-   * loader's document cache, or the pre-mutation page comes back.
-   */
-  const stale = new Set<string>();
+  const cached = createLru<string, RouteDataByKind[K]>(ROUTE_DATA_CACHE_LIMIT);
   const cacheable = spec.fresh !== true;
   const remember = (route: RouteOf<K>, data: RouteDataByKind[K]): void => {
     if (!cacheable) {
       return;
     }
-    stale.delete(route.url);
-    // Refresh the insertion order so the cap evicts the least recently used page.
-    cached.delete(route.url);
     cached.set(route.url, data);
-    if (cached.size > ROUTE_DATA_CACHE_LIMIT) {
-      const oldest = cached.keys().next().value;
-      if (oldest !== undefined) {
-        cached.delete(oldest);
-      }
-    }
   };
 
   const fetchDocument = (
     url: string,
     signal: AbortSignal,
-    priority: Priority,
+    priority: PriorityClass,
     options?: LoadOptions,
   ): Promise<HtmlResponse> =>
     deps.document(url, {
       signal,
       priority,
-      tag: spec.tag,
       ...(spec.fresh === true || options?.fresh === true ? { fresh: true } : {}),
     });
 
   const page = spec.page;
-  const pageSource: PageSource<I> | undefined =
+  const pageSource: PageSource<RouteItemByKind[K]> | undefined =
     page === undefined
       ? undefined
       : async (url, signal) => {
-          const { doc, url: finalUrl } = await fetchDocument(url, signal, priorityOf("append"));
+          const { doc, url: finalUrl } = await fetchDocument(url, signal, "append");
           return page(doc, finalUrl);
         };
 
-  const feed = (route: RouteOf<K>): PageSource<I> | undefined => {
+  const feed = (route: RouteOf<K>): PageSource<RouteItemByKind[K]> | undefined => {
     if (pageSource === undefined) {
       return undefined;
     }
@@ -188,7 +192,13 @@ function documentView<K extends OwnedKind, I = unknown>(
   return {
     prepare: (route) => ({ route, bootUrl: null, state: {} }),
     load: async (route, signal, options) => {
-      const force = options?.fresh === true || stale.has(route.url);
+      const force = options?.fresh === true;
+      if (spec.loadPage !== undefined) {
+        // No document reaches this path, so the sanity check runs on the data alone (null doc).
+        const data = await spec.loadPage(route.url, signal, force);
+        spec.sanity(data, null);
+        return data;
+      }
       if (!force) {
         const hit = cached.get(route.url);
         if (hit !== undefined) {
@@ -198,38 +208,41 @@ function documentView<K extends OwnedKind, I = unknown>(
       const { doc, url } = await fetchDocument(
         spec.request?.(route) ?? route.url,
         signal,
-        priorityOf("navigation"),
+        "navigation",
         force ? { fresh: true } : options,
       );
       const data = spec.parse(doc, url, route);
-      spec.sanity?.(data, doc);
+      spec.sanity(data, doc);
       remember(route, data);
       return data;
     },
     seed: (route, data) => {
       remember(route, data);
     },
+    // The loader's invalidate drops its cached copies and stops an in-flight load from
+    // re-caching pre-invalidation data, so deleting the route-cache entry is the whole job here:
+    // the next load refetches through the loader instead of serving this cache.
     invalidate: (route) => {
-      if (!cacheable) {
-        return;
-      }
+      deps.invalidate(route.url);
       cached.delete(route.url);
-      stale.delete(route.url);
-      stale.add(route.url);
-      if (stale.size > ROUTE_DATA_CACHE_LIMIT) {
-        const oldest = stale.values().next().value;
-        if (oldest !== undefined) {
-          stale.delete(oldest);
-        }
-      }
     },
     parse: (doc, route) => {
       const data = spec.parse(doc, route.url, route);
-      spec.sanity?.(data, doc);
+      spec.sanity(data, doc);
       return data;
     },
     render: (host, data, ctx, route) => spec.render(host, data, ctx, feed(route)),
-    title: (data) => spec.title(data),
+    title: (data) =>
+      spec.title !== undefined
+        ? spec.title(data)
+        : documentTitle(
+            typeof spec.heading === "string"
+              ? spec.heading
+              : typeof spec.heading === "function"
+                ? spec.heading(data)
+                : "",
+          ),
+    heading: (data) => (typeof spec.heading === "function" ? spec.heading(data) : spec.heading),
     feed,
   };
 }
@@ -319,34 +332,42 @@ export function createRouteViews(deps: RouteViewDeps): RouteViews {
   const table: RouteTable = {
     viewer: {
       match: (url) => (VIEWER_PATH.test(url.pathname) ? { kind: "viewer", url: url.href } : null),
+      ...documentView<"viewer">(deps, {
+        fresh: true,
+        loadPage: async (url, signal, fresh) => {
+          return deps.viewerPage(url, {
+            signal,
+            priority: "navigation",
+            fresh,
+          });
+        },
+        parse: (doc, url) => {
+          const data = parseViewer(doc, url);
+          // The initial document never went through the page loader; seed it for prefetch.
+          deps.seedViewerPage(data.viewerUrl, data);
+          return data;
+        },
+        // The viewer check reads only the parsed data, so it covers both the loader path
+        // (null document) and the initial-document parse.
+        sanity: (data) => assertViewerPage(data),
+        render: (host, data, ctx) =>
+          mountViewer(host, data, ctx, {
+            viewerPage: deps.viewerPage,
+            retryWithNl: deps.retryWithNl,
+            document: deps.document,
+          }),
+        title: (data) => documentTitle(data.galleryTitle.primary, data.counterText),
+      }),
       prepare: prepareViewerRoute,
-      // The loader returns parsed pages itself, so only the initial document needs a parse call.
-      load: async (route, signal) => {
-        const data = await deps.viewerPage(route.url, {
-          signal,
-          priority: priorityOf("navigation"),
-        });
-        assertViewerPage(data);
-        return data;
-      },
-      parse: (doc, route) => {
-        const data = parseViewer(doc, route.url);
-        assertViewerPage(data);
-        // The initial document never went through the page loader; seed it for prefetch.
-        deps.seedViewerPage(data.viewerUrl, data);
-        return data;
-      },
-      render: mountViewer,
-      title: (data) => documentTitle(data.galleryTitle.primary, data.counterText),
     },
     gallery: {
       match: (url) => (GALLERY_PATH.test(url.pathname) ? { kind: "gallery", url: url.href } : null),
-      ...documentView<"gallery", GalleryThumb>(deps, {
-        tag: "gallery",
+      ...documentView<"gallery">(deps, {
         parse: parseGalleryPage,
         sanity: assertGalleryPage,
         page: parseGalleryThumbPage,
-        render: (host, data, ctx, pageSource) => renderGallery(host, data, ctx, { pageSource }),
+        render: (host, data, ctx, pageSource) =>
+          renderGallery(host, data, ctx, { pageSource, document: deps.document }),
         title: (data) => documentTitle(data.title.primary),
       }),
     },
@@ -383,8 +404,7 @@ export function createRouteViews(deps: RouteViewDeps): RouteViews {
 
         return null;
       },
-      ...documentView<"list", ListItem>(deps, {
-        tag: "list",
+      ...documentView<"list">(deps, {
         request: (route) => listRequestUrl(route.url),
         parse: (doc, url, route) => listRouteData(route, doc, url),
         sanity: (data, doc) => assertListPage(data.page, doc),
@@ -406,11 +426,10 @@ export function createRouteViews(deps: RouteViewDeps): RouteViews {
       match: (url) =>
         isPath(url.pathname, SITE_PATHS.torrents) ? { kind: "torrents", url: url.href } : null,
       ...documentView<"torrents">(deps, {
-        tag: "torrents",
         parse: parseTorrents,
         sanity: assertTorrentsPage,
         render: renderTorrents,
-        title: () => documentTitle("Torrents"),
+        heading: "Torrents",
       }),
     },
     galleryTorrents: {
@@ -419,23 +438,23 @@ export function createRouteViews(deps: RouteViewDeps): RouteViews {
           ? { kind: "galleryTorrents", url: url.href }
           : null,
       ...documentView<"galleryTorrents">(deps, {
-        tag: "gallery-torrents",
         parse: parseGalleryTorrents,
         sanity: assertGalleryTorrentsPage,
         render: (host, data, ctx) => renderGalleryTorrents(host, data, ctx),
         title: (data) =>
           documentTitle(data.title === "" ? "Torrents" : `Torrents for ${data.title}`),
+        heading: (data) => (data.title === "" ? "Gallery torrents" : data.title),
       }),
     },
     archive: {
       match: (url) =>
         isPath(url.pathname, SITE_PATHS.archive) ? { kind: "archive", url: url.href } : null,
       ...documentView<"archive">(deps, {
-        tag: "archive",
         parse: parseArchivePage,
         sanity: assertArchivePage,
         render: (host, data, ctx) => renderArchive(host, data, ctx),
         title: () => documentTitle("Archive Download"),
+        heading: (data) => (data.title === "" ? "Archive Download" : data.title),
         // An unlocked resample and the printed GP price are server state; a cached chooser can be stale.
         fresh: true,
       }),
@@ -444,29 +463,26 @@ export function createRouteViews(deps: RouteViewDeps): RouteViews {
       match: (url) =>
         isPath(url.pathname, SITE_PATHS.home) ? { kind: "home", url: url.href } : null,
       ...documentView<"home">(deps, {
-        tag: "home",
         parse: parseHome,
         sanity: assertHomePage,
         render: (host, data, ctx) => renderHome(host, data, ctx),
-        title: () => documentTitle("My Home"),
+        heading: "My Home",
       }),
     },
     myTags: {
       match: (url) =>
         isPath(url.pathname, SITE_PATHS.myTags) ? { kind: "myTags", url: url.href } : null,
       ...documentView<"myTags">(deps, {
-        tag: "my-tags",
         parse: parseMyTags,
         sanity: assertMyTagsPage,
-        render: (host, data, ctx) => renderMyTags(host, data, ctx),
-        title: () => documentTitle("My Tags"),
+        render: (host, data, ctx) => renderMyTags(host, data, ctx, { document: deps.document }),
+        heading: "My Tags",
       }),
     },
     favorites: {
       match: (url) =>
         isPath(url.pathname, SITE_PATHS.favorites) ? { kind: "favorites", url: url.href } : null,
       ...documentView<"favorites">(deps, {
-        tag: "favorites",
         parse: parseFavorites,
         sanity: assertFavoritesPage,
         render: (host, data, ctx) => renderFavorites(host, data, ctx),
@@ -477,7 +493,6 @@ export function createRouteViews(deps: RouteViewDeps): RouteViews {
       match: (url) =>
         isPath(url.pathname, SITE_PATHS.toplist) ? { kind: "toplist", url: url.href } : null,
       ...documentView<"toplist">(deps, {
-        tag: "toplist",
         parse: parseToplist,
         sanity: assertToplistPage,
         render: renderToplist,
@@ -489,23 +504,21 @@ export function createRouteViews(deps: RouteViewDeps): RouteViews {
       match: (url) =>
         isPath(url.pathname, SITE_PATHS.news) ? { kind: "news", url: url.href } : null,
       ...documentView<"news">(deps, {
-        tag: "news",
         parse: parseNews,
         sanity: assertNewsPage,
         render: (host, data, ctx) => renderNews(host, data, ctx),
-        title: () => documentTitle("News"),
+        heading: "News",
       }),
     },
     settings: {
       match: (url) =>
         isPath(url.pathname, SITE_PATHS.uconfig) ? { kind: "settings", url: url.href } : null,
       ...documentView<"settings">(deps, {
-        tag: "settings",
         // The settings page reads no URL.
         parse: parseUconfig,
         sanity: assertSettingsPage,
         render: (host, data, ctx) => renderSettings(host, data, ctx),
-        title: () => documentTitle("Settings"),
+        heading: "Settings",
         // A save changes this page's server state, so the cached copy is the pre-save page.
         fresh: true,
       }),
@@ -544,5 +557,3 @@ export function routeView(route: Route): RouteView<unknown> {
 
 /** Production owned-route classifier, used by `parseRoute` after its origin checks. */
 export const matchOwnedRoute: RouteViews["match"] = (url: URL) => productionViews.match(url);
-
-export type { RouteOf, RouteView } from "./types";

@@ -1,11 +1,13 @@
 import { describe, expect, test } from "bun:test";
 
-import type { TagCompletion, TagEntry, TagIndex, TagUsage } from "../../src/tags/db";
-import { buildTagIndex, COMPLETION_TTL_MS, completionId, tagId } from "../../src/tags/db";
-import { parseSearchTerms } from "../../src/tags/model";
+import type { TagIndex } from "../../src/tags/db";
+import { buildTagIndex } from "../../src/tags/db";
+import type { NamespaceId } from "../../src/tags/model";
+import { parseSearchTerms, tagId, tagIdentity } from "../../src/tags/model";
 import type { SuggestResult } from "../../src/tags/suggest";
 import { buildSuggestions, effectiveSign, suggestionInsertion } from "../../src/tags/suggest";
-import { tagKeyId } from "../../src/tags/tag-counts-codec";
+import type { TagCompletion, TagUsage } from "../../src/tags/usage";
+import { COMPLETION_TTL_MS, completionId } from "../../src/tags/usage";
 
 const INDEX: TagIndex = buildTagIndex(
   {
@@ -54,19 +56,22 @@ const POPULAR: TagIndex = buildTagIndex(
   1,
   {
     counts: new Map([
-      [tagKeyId("english"), 771_349],
-      [tagKeyId("japanese"), 19_655],
-      [tagKeyId("chinese"), 366_751],
-      [tagKeyId("translated"), 860_429],
-      [tagKeyId("entry"), 16_348],
-      [tagKeyId("big brevity"), 1_324_855],
-      [tagKeyId("en"), 122],
-      [tagKeyId("trans"), 30],
-      [tagKeyId("ai generated"), 550_577],
-      [tagKeyId("3d"), 242_537],
-      [tagKeyId("3d imageset"), 26_307],
-      [tagKeyId("replaced"), 54_047],
-      [tagKeyId("resident evil"), 13_242],
+      [tagIdentity("language", "english"), 771_349],
+      [tagIdentity("language", "japanese"), 19_655],
+      [tagIdentity("language", "chinese"), 366_751],
+      [tagIdentity("language", "translated"), 860_429],
+      [tagIdentity("female", "entry"), 16_348],
+      [tagIdentity("male", "entry"), 16_348],
+      [tagIdentity("female", "big brevity"), 1_324_855],
+      [tagIdentity("male", "big brevity"), 1_324_855],
+      [tagIdentity("artist", "en"), 122],
+      [tagIdentity("group", "en"), 122],
+      [tagIdentity("group", "trans"), 30],
+      [tagIdentity("other", "ai generated"), 550_577],
+      [tagIdentity("other", "3d"), 242_537],
+      [tagIdentity("other", "3d imageset"), 26_307],
+      [tagIdentity("other", "replaced"), 54_047],
+      [tagIdentity("parody", "resident evil"), 13_242],
     ]),
     max: 1_324_855,
   },
@@ -91,8 +96,8 @@ function completion(
   key: string,
   lastUsed: number,
   count = 1,
-  prefixNs = "",
-  ns = "female",
+  prefixNs: NamespaceId | "" = "",
+  ns: NamespaceId | "" = "female",
 ): [string, TagCompletion] {
   return [completionId({ prefixNs, prefix, ns, key }), { count, lastUsed }];
 }
@@ -182,7 +187,7 @@ describe("suggestions", () => {
     expect(none.items).toHaveLength(0);
   });
 
-  test("resolves empty-query recents without materialising the lookup map", () => {
+  test("resolves empty-query recents from the sorted namespace arrays", () => {
     const base = buildTagIndex(
       {
         data: [
@@ -193,16 +198,11 @@ describe("suggestions", () => {
       1,
     );
 
-    let reads = 0;
     const index: TagIndex = {
       entries: base.entries,
       updated: base.updated,
       byNamespace: base.byNamespace,
       maxCount: base.maxCount,
-      get lookup(): ReadonlyMap<string, TagEntry> {
-        reads += 1;
-        return base.lookup;
-      },
     };
 
     const usage = usageOf([
@@ -211,58 +211,11 @@ describe("suggestions", () => {
     ]);
     const result = buildSuggestions(index, "", 0, usage, 50);
 
-    expect(reads).toBe(0);
     expect(tagKeys(result).slice(0, 2)).toEqual(["sole female", "sole male"]);
     expect(result.items[0]?.kind).toBe("tag");
     if (result.items[0]?.kind === "tag") {
       expect(result.items[0].recent).toBe(true);
     }
-  });
-
-  test("falls back to lookup for an index whose namespace arrays are unsorted", () => {
-    const base = buildTagIndex(
-      {
-        data: [
-          {
-            namespace: "female",
-            data: {
-              "big brevity": {},
-              "big brother": {},
-              "sole female": {},
-              "small brevity": {},
-            },
-          },
-        ],
-      },
-      1,
-    );
-    const female = base.byNamespace.get("female") ?? [];
-    const byKey = new Map(female.map((entry) => [entry.key, entry] as const));
-    const reordered = ["sole female", "big brevity", "small brevity"].flatMap((key) => {
-      const entry = byKey.get(key);
-      return entry === undefined ? [] : [entry];
-    });
-
-    let reads = 0;
-    const index: TagIndex = {
-      entries: base.entries,
-      updated: base.updated,
-      byNamespace: new Map([...base.byNamespace, ["female", reordered]]),
-      maxCount: base.maxCount,
-      get lookup(): ReadonlyMap<string, TagEntry> {
-        reads += 1;
-        return base.lookup;
-      },
-    };
-
-    const usage = usageOf([
-      ["female", "sole female", 1],
-      ["unknown", "missing", 1],
-    ]);
-    const result = buildSuggestions(index, "", 0, usage, 50);
-
-    expect(tagKeys(result)).toEqual(["sole female"]);
-    expect(reads).toBe(1);
   });
 
   test("completes namespaces, keeping any typed value", () => {

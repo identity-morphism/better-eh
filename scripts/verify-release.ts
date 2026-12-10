@@ -1,29 +1,29 @@
 /**
  * Post-publication preflight.
  *
- * Run after the repository is public and the release tag is pushed. Confirms the raw/jsDelivr data
- * assets are reachable with a CORS wildcard and that the release's userscript asset carries the
- * local version, which is also the URL Tampermonkey's update check reads. The Sleazy Fork listing
- * is compared too, but only as a warning: its source sync is not instantaneous.
+ * Run after the repository is public and the release tag is pushed. Confirms the raw data assets
+ * are reachable with a CORS wildcard and match the local header source, that the release's
+ * userscript asset carries the local version (also the URL Tampermonkey's update check reads). The
+ * jsDelivr copies and the Sleazy Fork listing are compared too, but only as warnings: both syncs
+ * lag master, so a mismatch there means "not yet", never "wrong release".
  */
 
 import { join } from "node:path";
+import { gunzipSync } from "node:zlib";
 
+import { PROJECT_URL } from "../src/project";
+import { assetUrls } from "../src/tags/mirror";
+import { tagAssetHeader } from "../src/tags/text-codec";
+import { parseHeader, USERSCRIPT_FILE } from "./bundle-header";
+import { readPackageJson, ROOT } from "./root";
 import { readHeaderVersion } from "./version.ts";
-
-interface PackageJson {
-  version: string;
-}
-
-const REPO = "identity-morphism/better-eh";
-const ASSETS = ["assets/tag-index.bin", "assets/tag-counts.bin"] as const;
-const RAW = `https://raw.githubusercontent.com/${REPO}/master`;
-const CDN = `https://cdn.jsdelivr.net/gh/${REPO}@master`;
-const LATEST = `https://github.com/${REPO}/releases/latest/download/better-eh.user.js`;
+const REPO = PROJECT_URL.replace("https://github.com/", "");
+const ASSETS = [
+  { name: "tag-index.txt.gz", kind: "index" },
+  { name: "tag-counts.txt.gz", kind: "counts" },
+] as const;
+const LATEST = `https://github.com/${REPO}/releases/latest/download/${USERSCRIPT_FILE}`;
 const SLEAZY_FORK = "https://sleazyfork.org/en/scripts/606064-better-eh/code.user.js";
-
-/** The one place the release preflight addresses its assets. */
-export const RELEASE_URLS = { raw: RAW, cdn: CDN, latest: LATEST, sleazy: SLEAZY_FORK } as const;
 
 /** A release check that could not confirm the published state. */
 export class ReleaseCheckError extends Error {
@@ -39,9 +39,22 @@ function require(condition: boolean, message: string): asserts condition {
   }
 }
 
+/** The `source=` header sha of a gzipped tag asset; fails the check when it cannot be read. */
+function assetSourceSha(bytes: Uint8Array, kind: "index" | "counts", label: string): string {
+  try {
+    return tagAssetHeader(gunzipSync(bytes).toString("utf8"), kind).sourceSha;
+  } catch (error) {
+    throw new ReleaseCheckError(
+      `${label} is not a valid gzipped tag asset: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+}
+
 async function checkAsset(
   fetchImpl: typeof fetch,
   url: string,
+  kind: "index" | "counts",
+  expectedSha: string,
   log: (message: string) => void,
 ): Promise<void> {
   const response = await fetchImpl(url, { redirect: "follow" });
@@ -50,8 +63,12 @@ async function checkAsset(
   const allowOrigin = response.headers.get("access-control-allow-origin");
   require(allowOrigin ===
     "*", `${url} returned access-control-allow-origin: ${allowOrigin ?? "<missing>"}`);
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  const sourceSha = assetSourceSha(bytes, kind, url);
+  require(sourceSha ===
+    expectedSha, `${url} header source ${sourceSha || "<missing>"} does not match the local asset ${expectedSha}`);
   const length = Number(response.headers.get("content-length") ?? "0");
-  log(`ok ${url} (${length > 0 ? `${length} bytes` : "200"}, CORS *)`);
+  log(`ok ${url} (${length > 0 ? `${length} bytes` : "200"}, CORS *, source ${sourceSha})`);
 }
 
 /**
@@ -90,8 +107,6 @@ async function checkListing(
   }
 }
 
-const pkg = (await Bun.file(join(import.meta.dir, "..", "package.json")).json()) as PackageJson;
-
 /**
  * Run the publication checks.
  *
@@ -99,13 +114,39 @@ const pkg = (await Bun.file(join(import.meta.dir, "..", "package.json")).json())
  */
 export async function verifyRelease(
   fetchImpl: typeof fetch = fetch,
-  version: string = pkg.version,
+  version?: string,
   warn: (message: string) => void = console.warn,
   log: (message: string) => void = console.log,
 ): Promise<void> {
-  for (const path of ASSETS) {
-    await checkAsset(fetchImpl, `${RAW}/${path}`, log);
-    await checkAsset(fetchImpl, `${CDN}/${path}`, log);
+  const expected = version ?? (await readPackageJson()).version;
+  for (const asset of ASSETS) {
+    const localPath = join(ROOT, "assets", asset.name);
+    const localFile = Bun.file(localPath);
+    require(await localFile.exists(), `assets/${asset.name} is missing; run the tag data update first`);
+    const expectedSha = assetSourceSha(
+      new Uint8Array(await localFile.arrayBuffer()),
+      asset.kind,
+      `assets/${asset.name}`,
+    );
+    require(expectedSha !== "", `assets/${asset.name} header has no source sha`);
+    const urls = assetUrls(asset.name);
+    for (const [index, url] of urls.entries()) {
+      if (index === 0) {
+        // Raw GitHub is the authoritative copy: a mismatch or outage here fails verification.
+        await checkAsset(fetchImpl, url, asset.kind, expectedSha, log);
+      } else {
+        // jsDelivr caches @master for hours; a lagging copy warns instead of failing a
+        // correct release.
+        try {
+          await checkAsset(fetchImpl, url, asset.kind, expectedSha, log);
+        } catch (error) {
+          warn(
+            `warn ${url}: ${error instanceof Error ? error.message : String(error)} ` +
+              "(CDN copy may lag master; the raw copy above is authoritative)",
+          );
+        }
+      }
+    }
   }
 
   const latest = await fetchImpl(LATEST, { redirect: "follow" });
@@ -114,13 +155,13 @@ export async function verifyRelease(
   const code = await latest.text();
   const latestVersion = readHeaderVersion(code);
   require(latestVersion ===
-    version, `latest release asset is ${latestVersion ?? "<missing>"}, expected ${version}`);
-  const updateUrl = /^\/\/\s*@updateURL\s+(\S+)\s*$/m.exec(code)?.[1];
+    expected, `latest release asset is ${latestVersion ?? "<missing>"}, expected ${expected}`);
+  const updateUrl = parseHeader(code)?.get("updateURL")?.[0];
   require(updateUrl ===
     LATEST, `latest release asset advertises @updateURL ${updateUrl ?? "<missing>"}, expected ${LATEST}`);
   log(`ok ${LATEST} (@version ${latestVersion})`);
 
-  await checkListing(fetchImpl, version, warn, log);
+  await checkListing(fetchImpl, expected, warn, log);
 }
 
 async function main(): Promise<void> {

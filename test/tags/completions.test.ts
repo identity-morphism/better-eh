@@ -1,16 +1,16 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
+import { buildTagIndex } from "../../src/tags/db";
+import { tagIdentity } from "../../src/tags/model";
+import { buildSuggestions } from "../../src/tags/suggest";
 import {
-  buildTagIndex,
   COMPLETION_TTL_MS,
   completionId,
   recordTagCompletion,
   TAG_COMPLETIONS_KEY,
   tagCompletions,
-} from "../../src/tags/db";
-import type { TagCompletionInput } from "../../src/tags/db";
-import { buildSuggestions } from "../../src/tags/suggest";
-import { tagKeyId } from "../../src/tags/tag-counts-codec";
+} from "../../src/tags/usage";
+import type { TagCompletionInput } from "../../src/tags/usage";
 
 beforeEach(() => {
   GM_setValue(TAG_COMPLETIONS_KEY, {});
@@ -44,8 +44,11 @@ describe("tag completion memory", () => {
     const stale = completionId(input({ key: "stale" }));
     const fresh = completionId(input({ key: "fresh" }));
     GM_setValue(TAG_COMPLETIONS_KEY, {
-      [stale]: { count: 3, lastUsed: now - COMPLETION_TTL_MS - 1 },
-      [fresh]: { count: 1, lastUsed: now - 1000 },
+      version: 1,
+      values: {
+        [stale]: { count: 3, lastUsed: now - COMPLETION_TTL_MS - 1 },
+        [fresh]: { count: 1, lastUsed: now - 1000 },
+      },
     });
 
     const completions = tagCompletions(now);
@@ -70,8 +73,8 @@ describe("tag completion memory", () => {
       1,
       {
         counts: new Map([
-          [tagKeyId("entry"), 100],
-          [tagKeyId("english"), 100_000],
+          [tagIdentity("female", "entry"), 100],
+          [tagIdentity("female", "english"), 100_000],
         ]),
         max: 100_000,
       },

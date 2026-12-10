@@ -13,17 +13,21 @@ function tab(tl: string, label: string, group: string, active = false): ToplistT
   return { label, href: `https://e-hentai.org/toplist.php?tl=${tl}`, group, active };
 }
 
-function entry(
+type GalleryEntry = Extract<ToplistEntry, { kind: "gallery" }>;
+
+function gallery(
   rank: number,
   label: string,
-  href: string,
-  overrides: Partial<ToplistEntry> = {},
-): ToplistEntry {
+  gid: string,
+  token: string,
+  overrides: Partial<GalleryEntry> = {},
+): GalleryEntry {
   return {
+    kind: "gallery",
     rank,
     label,
-    href,
-    gid: null,
+    href: `https://e-hentai.org/g/${gid}/${token}/`,
+    gid,
     score: null,
     uploader: null,
     uploaderHref: null,
@@ -35,17 +39,13 @@ function entry(
   };
 }
 
-function gallery(
+function overview(
   rank: number,
   label: string,
-  gid: string,
-  token: string,
-  overrides: Partial<ToplistEntry> = {},
+  href: string | null,
+  gid: string | null,
 ): ToplistEntry {
-  return entry(rank, label, `https://e-hentai.org/g/${gid}/${token}/`, {
-    gid,
-    ...overrides,
-  });
+  return { kind: "overview", rank, label, href, gid };
 }
 
 const OVERVIEW: ToplistOverview = {
@@ -59,17 +59,17 @@ const OVERVIEW: ToplistOverview = {
     {
       title: "Galleries All-Time",
       entries: [
-        gallery(1, "Shapeshifter Part 1-3", "596447", "3894f02c20"),
-        gallery(2, "GAME OVER", "508505", "6b3c6730f0"),
-        gallery(4, "Unranked Gallery", "2030622", "1524b37ea2"),
+        overview(1, "Shapeshifter Part 1-3", "https://e-hentai.org/g/596447/3894f02c20/", "596447"),
+        overview(2, "GAME OVER", "https://e-hentai.org/g/508505/6b3c6730f0/", "508505"),
+        overview(4, "Unranked Gallery", "https://e-hentai.org/g/2030622/1524b37ea2/", "2030622"),
       ],
     },
     {
       title: "Uploader Past Year",
       entries: [
-        entry(1, "dune1998", "https://e-hentai.org/uploader/dune1998"),
-        entry(2, "Zero Angel", "https://e-hentai.org/uploader/Zero+Angel"),
-        entry(3, "Kungs0919", "https://e-hentai.org/uploader/Kungs0919"),
+        overview(1, "dune1998", "https://e-hentai.org/uploader/dune1998", null),
+        overview(2, "Zero Angel", "https://e-hentai.org/uploader/Zero+Angel", null),
+        overview(3, "Kungs0919", "https://e-hentai.org/uploader/Kungs0919", null),
       ],
     },
   ],

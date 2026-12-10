@@ -41,7 +41,7 @@ locality) follows the codebase-design skill.
 - **Search term**: one whitespace-separated piece of `f_search`, optionally signed (`-`/`~`),
   namespaced (`female:`), quoted, and exact (`$`).
 - **Tag index**: the compact namespace/key vocabulary behind suggestions. The bundle embeds a
-  generated core of the most popular tags (about 1,500); the full roughly 400 KB front-coded index
+  generated core of the most popular tags (about 1,500); the full gzipped text index (roughly 230 KB)
   stays remote and upgrades that core in the background on first use.
 - **Tag counts**: the cached gallery-frequency snapshot that ranks popular tags ahead of rare
   matches. The core embeds the counts of its selected tags; the remote snapshot refreshes the full
@@ -53,11 +53,11 @@ locality) follows the codebase-design skill.
 
 - **parse**: HTML document plus URL in, domain data out. No globals: functions take the URL they
   need, and parsed pages carry it, so views never read `location`.
-- **page-fetch**: the one interface for loading a page's HTML or parsed data, with caching,
-  prioritisation and typed failures behind it.
+- **loader** (`src/transport/loader.ts`): the one interface for loading a page's HTML or parsed
+  data, with caching, prioritisation and typed failures behind it.
 - **store**: the one persistence seam: one key, one versioned envelope, one shape guard, storage
-  failures swallowed. Adapters: userscript value storage, per-tab session storage, in-memory for
-  tests.
+  failures swallowed. Adapters: userscript value storage and per-tab session storage; tests
+  use the in-memory `testStorage` helper from `test/setup.ts`.
 - **settings**: the store for user settings; readers snapshot, writers update and notify. The scalar
   preferences are declared once in the **settings schema**, which also supplies their controls,
   bounds, validation and import/export.

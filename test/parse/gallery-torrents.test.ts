@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
 import { parseTorrentInfo } from "../../src/data/gallery-torrents";
-import { ParseMismatchError } from "../../src/fetch/errors";
+import { ParseMismatchError } from "../../src/parse/errors";
 import { parseGalleryTorrents } from "../../src/parse/gallery-torrents";
 import { assertGalleryTorrentsPage } from "../../src/parse/sanity";
-import { loadFixture, parseDocument } from "../dom";
+import { loadFixture, parseDocument } from "../parse-dom";
 
 const PAGE_URL = "https://e-hentai.org/gallerytorrents.php?gid=987654&t=abcdef1234";
 

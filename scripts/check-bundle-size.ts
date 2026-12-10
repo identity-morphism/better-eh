@@ -9,8 +9,9 @@
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 
-const ROOT = join(import.meta.dir, "..");
-const BUNDLE = join(ROOT, "dist", "better-eh.user.js");
+import { USERSCRIPT_FILE } from "./bundle-header";
+import { ROOT } from "./root";
+const BUNDLE = join(ROOT, "dist", USERSCRIPT_FILE);
 const RAW_LIMIT_KIB = 1024;
 const GZIP_LIMIT_KIB = 256;
 const KIB = 1024;
@@ -61,11 +62,19 @@ for (const measurement of measurements) {
  * bundler minifies nothing, but the payload is encoded), yet the share makes a regression visible.
  */
 const PARTS = [
-  { label: "compiled app css", path: join(ROOT, ".cache", "app.css") },
-  { label: "viewer css", path: join(ROOT, "src", "style.css") },
-  { label: "embedded vocabulary", path: join(ROOT, "src", "tags", "core-vocabulary.ts") },
+  { label: "compiled app css", path: join(ROOT, ".cache", "app.css"), limitKib: 140 },
+  { label: "viewer css", path: join(ROOT, "src", "style.css"), limitKib: 25 },
+  {
+    label: "embedded vocabulary",
+    path: join(ROOT, "src", "tags", "core-vocabulary.ts"),
+    // The core is plain text now (the binary codecs are gone), so its source is larger than the
+    // old base64 blob at the same 1,571-tag selection; growth in the selection itself still trips
+    // `check:generated`'s tag count in review. Gzipped, the text costs less than the blob did.
+    limitKib: 56,
+  },
 ] as const;
 
+const partBreaches: string[] = [];
 for (const part of PARTS) {
   const partFile = Bun.file(part.path);
   if (!(await partFile.exists())) {
@@ -73,10 +82,20 @@ for (const part of PARTS) {
   }
   const share = (partFile.size / source.byteLength) * 100;
   console.log(`bundle-size: ${part.label} ${partFile.size} bytes (${share.toFixed(1)}% of raw)`);
+  // A part ceiling catches one surface eating the global headroom silently.
+  if (partFile.size > part.limitKib * KIB) {
+    partBreaches.push(
+      `bundle-size: ${part.label} exceeds its ${part.limitKib} KiB ceiling (${kib(partFile.size)})`,
+    );
+  }
+}
+
+for (const breach of partBreaches) {
+  console.error(breach);
 }
 
 const breached = measurements.filter((measurement) => measurement.bytes > measurement.limitBytes);
-if (breached.length > 0) {
+if (breached.length > 0 || partBreaches.length > 0) {
   for (const measurement of breached) {
     const over = measurement.bytes - measurement.limitBytes;
     console.error(

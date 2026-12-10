@@ -1,4 +1,6 @@
 import { expect, test } from "bun:test";
+import { join } from "node:path";
+import { gzipSync } from "node:zlib";
 
 import { ReleaseCheckError, verifyRelease } from "../../scripts/verify-release";
 
@@ -18,7 +20,7 @@ const ENDPOINTS = {
 
 interface Reply {
   status?: number;
-  body?: string;
+  body?: string | Uint8Array;
   cors?: boolean;
   throws?: boolean;
 }
@@ -41,17 +43,27 @@ function fakeFetch(replies: Record<string, Reply>): typeof fetch {
     if (reply.cors !== false) {
       headers.set("access-control-allow-origin", "*");
     }
+    const body = reply.body ?? "";
     return Promise.resolve(
-      new Response(reply.body ?? "", { status: reply.status ?? 200, headers }),
+      new Response(body instanceof Uint8Array ? body.slice() : body, {
+        status: reply.status ?? 200,
+        headers,
+      }),
     );
   }) as typeof fetch;
 }
 
-function goodReplies(): Record<string, Reply> {
+async function goodReplies(): Promise<Record<string, Reply>> {
   const replies: Record<string, Reply> = {};
+  const indexBytes = new Uint8Array(
+    await Bun.file(join(import.meta.dir, "../../assets/tag-index.txt.gz")).arrayBuffer(),
+  );
+  const countsBytes = new Uint8Array(
+    await Bun.file(join(import.meta.dir, "../../assets/tag-counts.txt.gz")).arrayBuffer(),
+  );
   for (const base of [ENDPOINTS.raw, ENDPOINTS.cdn]) {
-    replies[`${base}/assets/tag-index.bin`] = { body: "" };
-    replies[`${base}/assets/tag-counts.bin`] = { body: "" };
+    replies[`${base}/assets/tag-index.txt.gz`] = { body: indexBytes };
+    replies[`${base}/assets/tag-counts.txt.gz`] = { body: countsBytes };
   }
   replies[ENDPOINTS.latest] = { body: header(VERSION) };
   replies[ENDPOINTS.sleazy] = { body: header("1.0.10") };
@@ -62,7 +74,7 @@ test("accepts the published set and warns when the listing lags", async () => {
   const warnings: string[] = [];
 
   await verifyRelease(
-    fakeFetch(goodReplies()),
+    fakeFetch(await goodReplies()),
     VERSION,
     (message) => warnings.push(message),
     () => undefined,
@@ -72,8 +84,8 @@ test("accepts the published set and warns when the listing lags", async () => {
 });
 
 test("rejects an asset without the CORS wildcard", async () => {
-  const replies = goodReplies();
-  replies[`${ENDPOINTS.raw}/assets/tag-index.bin`] = { cors: false };
+  const replies = await goodReplies();
+  replies[`${ENDPOINTS.raw}/assets/tag-index.txt.gz`] = { cors: false };
 
   await expect(
     verifyRelease(
@@ -86,7 +98,7 @@ test("rejects an asset without the CORS wildcard", async () => {
 });
 
 test("rejects a release asset with another version", async () => {
-  const replies = goodReplies();
+  const replies = await goodReplies();
   replies[ENDPOINTS.latest] = { body: header("1.0.0") };
 
   await expect(
@@ -100,7 +112,7 @@ test("rejects a release asset with another version", async () => {
 });
 
 test("rejects a release asset still advertising the old raw URL", async () => {
-  const replies = goodReplies();
+  const replies = await goodReplies();
   replies[ENDPOINTS.latest] = {
     body: `// ==UserScript==\n// @version ${VERSION}\n// @updateURL ${ENDPOINTS.raw}/dist/better-eh.user.js\n// ==/UserScript==\n`,
   };
@@ -116,7 +128,7 @@ test("rejects a release asset still advertising the old raw URL", async () => {
 });
 
 test("keeps the listing advisory when its host is unreachable", async () => {
-  const replies = goodReplies();
+  const replies = await goodReplies();
   replies[ENDPOINTS.sleazy] = { throws: true };
   const warnings: string[] = [];
 
@@ -128,4 +140,39 @@ test("keeps the listing advisory when its host is unreachable", async () => {
   );
 
   expect(warnings.join("\n")).toContain("could not check");
+});
+
+test("rejects an asset whose header source sha differs from the local asset", async () => {
+  const replies = await goodReplies();
+  const forged = gzipSync(
+    "#better-eh-tag-index 1 built=2026-01-02T03:04:05.000Z source=000000000000\n[female]\nentry\n",
+  );
+  replies[`${ENDPOINTS.raw}/assets/tag-index.txt.gz`] = { body: forged };
+
+  await expect(
+    verifyRelease(
+      fakeFetch(replies),
+      VERSION,
+      () => undefined,
+      () => undefined,
+    ),
+  ).rejects.toThrow("does not match the local asset");
+});
+
+test("warns instead of rejecting when only the CDN asset lags", async () => {
+  const replies = await goodReplies();
+  const forged = gzipSync(
+    "#better-eh-tag-index 1 built=2026-01-02T03:04:05.000Z source=000000000000\n[female]\nentry\n",
+  );
+  replies[`${ENDPOINTS.cdn}/assets/tag-index.txt.gz`] = { body: forged };
+  const warnings: string[] = [];
+
+  await verifyRelease(
+    fakeFetch(replies),
+    VERSION,
+    (message) => warnings.push(message),
+    () => undefined,
+  );
+
+  expect(warnings.join("\n")).toContain("CDN copy may lag");
 });

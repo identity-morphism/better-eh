@@ -7,20 +7,20 @@
  * Continue popover can all describe reading state from one place. The 30-day resume window still
  * derives from `lastReadAt`; what grew is the store's own bound (see {@link LIBRARY_LIMIT}).
  *
- * Legacy resume entries migrate on first read: the old key is folded into the library store and
- * removed, so no reader loses a saved position when they update.
+ * The parsed store is cached after the first read and updated in place by every write, so a page
+ * turn costs one storage write instead of a storage read, a re-normalisation of every entry, and
+ * then the same write. Cross-tab writes become visible on reload, like the usage store.
  */
 
 import type { Unsubscribe } from "../emitter";
 import { createEmitter } from "../emitter";
-import { isRecord } from "../guards";
-import { galleryHref, galleryIdentity } from "../parse/url";
+import { DAY_MS, isRecord } from "../guards";
+import { parseCounterTotal } from "../parse/helpers";
+import { galleryIdentity } from "../parse/url";
+import { STORAGE_KEYS } from "../storage-keys";
 import { createStore, gmStorage } from "../store";
 
-const LIBRARY_KEY = "eh:library:v1";
-const LEGACY_RESUME_KEY = "eh:resume:v1";
 const VERSION = 1;
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** How long a saved page stays offerable as a resume, measured from `lastReadAt`. */
 export const RESUME_TTL_MS = 30 * DAY_MS;
@@ -31,9 +31,6 @@ export const RESUME_TTL_MS = 30 * DAY_MS;
  * finite.
  */
 export const LIBRARY_LIMIT = 1024;
-
-/** @deprecated The library bound; kept so resume callers read the same number they always did. */
-export const RESUME_LIMIT = LIBRARY_LIMIT;
 
 /** The last page read in a gallery. */
 export interface LibraryLastPage {
@@ -57,21 +54,16 @@ export interface LibraryEntry {
   lastPage?: LibraryLastPage;
   firstSeenAt: number;
   lastReadAt?: number;
-  /** Reserved for the read-later queue; no surface writes it yet. */
-  queuedAt?: number;
 }
 
 /** Every valid library entry by gallery key, read from storage exactly once. */
 export type LibrarySnapshot = ReadonlyMap<string, LibraryEntry>;
 
 /** The resume record shape the pre-library store handed its callers. */
-export interface ResumeEntry {
-  /** Viewer URL that reopens the page. */
+export interface PageProgress {
   pageUrl: string;
   pageNum: number;
-  /** The site's "N / M" counter, shown on the resume control. */
   counterText: string;
-  savedAt: number;
 }
 
 /** Gallery metadata worth keeping beside the reading position. */
@@ -90,21 +82,6 @@ export function galleryKey(galleryUrl: string): string | null {
 /** Library key for a parsed identity (a list item carries both halves). */
 export function libraryKey(gid: string, token: string): string {
   return `${gid}/${token}`;
-}
-
-/** The gallery address an entry names, for callers that only hold the record. */
-export function entryHref(entry: LibraryEntry): string {
-  return galleryHref(entry);
-}
-
-/** Page total carried by a site "N / M" counter, or null when it carries none. */
-export function parseCounterTotal(counterText: string): number | null {
-  const match = /\/\s*([\d,]+)\s*$/.exec(counterText);
-  if (match?.[1] === undefined) {
-    return null;
-  }
-  const total = Number.parseInt(match[1].replaceAll(",", ""), 10);
-  return Number.isFinite(total) && total > 0 ? total : null;
 }
 
 function isFiniteNumber(value: unknown): value is number {
@@ -127,17 +104,18 @@ function isLastPage(value: unknown): value is LibraryLastPage {
 /**
  * Reduce an unknown stored value to a clean entry, or null when it is not one.
  *
- * Only known fields survive, and the identity falls back to the key it was stored under, so a
- * record written before it carried `gid`/`token` (or with them stripped) still loads.
+ * Only known fields survive. An entry without valid `gid`/`token` strings is dropped rather than
+ * repaired from the key it was stored under: inventing an identity would file the record under a
+ * gallery it may not describe. A bad `lastPage`, by contrast, costs only the saved page — the entry
+ * and its metadata survive.
  */
-function normalizeEntry(key: string, value: unknown): LibraryEntry | null {
+function normalizeEntry(value: unknown): LibraryEntry | null {
   if (!isRecord(value) || !isFiniteNumber(value.firstSeenAt)) {
     return null;
   }
-  const [keyGid, keyToken] = key.split("/");
-  const gid = typeof value.gid === "string" && value.gid !== "" ? value.gid : keyGid;
-  const token = typeof value.token === "string" && value.token !== "" ? value.token : keyToken;
-  if (gid === undefined || token === undefined || gid === "" || token === "") {
+  const gid = value.gid;
+  const token = value.token;
+  if (typeof gid !== "string" || gid === "" || typeof token !== "string" || token === "") {
     return null;
   }
   const entry: LibraryEntry = { gid, token, firstSeenAt: value.firstSeenAt };
@@ -150,120 +128,74 @@ function normalizeEntry(key: string, value: unknown): LibraryEntry | null {
   if (isFiniteNumber(value.pageCount) && value.pageCount > 0) {
     entry.pageCount = value.pageCount;
   }
-  const lastPage = value.lastPage;
-  if (lastPage !== undefined && !isLastPage(lastPage)) {
-    return null;
-  }
-  if (isLastPage(lastPage)) {
+  if (isLastPage(value.lastPage)) {
     entry.lastPage = {
-      url: lastPage.url,
-      num: lastPage.num,
-      counter: lastPage.counter,
-      at: lastPage.at,
+      url: value.lastPage.url,
+      num: value.lastPage.num,
+      counter: value.lastPage.counter,
+      at: value.lastPage.at,
     };
   }
   if (isFiniteNumber(value.lastReadAt)) {
     entry.lastReadAt = value.lastReadAt;
   }
-  if (isFiniteNumber(value.queuedAt)) {
-    entry.queuedAt = value.queuedAt;
-  }
   return entry;
 }
 
-const libraryStore = createStore<Record<string, unknown>>(
-  { key: LIBRARY_KEY, version: VERSION, empty: () => ({}), guard: isRecord },
-  gmStorage(),
-);
-
-const legacyResumeStore = createStore<Record<string, unknown>>(
-  { key: LEGACY_RESUME_KEY, version: VERSION, empty: () => ({}), guard: isRecord },
-  gmStorage(),
-);
-
-function isLegacyEntry(value: unknown): value is ResumeEntry {
-  if (!isRecord(value)) {
-    return false;
+/** The whole stored record reduced to its valid entries, keyed by each entry's own identity. */
+function decodeLibrary(raw: unknown): Record<string, LibraryEntry> {
+  if (!isRecord(raw)) {
+    return {};
   }
-  return (
-    typeof value.pageUrl === "string" &&
-    value.pageUrl !== "" &&
-    isFiniteNumber(value.pageNum) &&
-    typeof value.counterText === "string" &&
-    isFiniteNumber(value.savedAt)
-  );
-}
-
-/** Fold one legacy resume record into library shape. */
-function migratedEntry(key: string, legacy: ResumeEntry): LibraryEntry | null {
-  const [gid, token] = key.split("/");
-  if (gid === undefined || token === undefined || gid === "" || token === "") {
-    return null;
-  }
-  const pageCount = parseCounterTotal(legacy.counterText);
-  return {
-    gid,
-    token,
-    ...(pageCount === null ? {} : { pageCount }),
-    lastPage: {
-      url: legacy.pageUrl,
-      num: legacy.pageNum,
-      counter: legacy.counterText,
-      at: legacy.savedAt,
-    },
-    firstSeenAt: legacy.savedAt,
-    lastReadAt: legacy.savedAt,
-  };
-}
-
-/** When an entry was last touched, for ordering and eviction. */
-function lastActivity(entry: LibraryEntry): number {
-  return Math.max(entry.lastReadAt ?? 0, entry.queuedAt ?? 0, entry.firstSeenAt);
-}
-
-/** Read every stored entry, migrating the legacy resume store on first read. */
-function readAll(): Map<string, LibraryEntry> {
-  const entries = new Map<string, LibraryEntry>();
-  for (const [key, value] of Object.entries(libraryStore.read())) {
-    const entry = normalizeEntry(key, value);
+  const entries: Record<string, LibraryEntry> = {};
+  for (const value of Object.values(raw)) {
+    const entry = normalizeEntry(value);
     if (entry !== null) {
-      entries.set(libraryKey(entry.gid, entry.token), entry);
-    }
-  }
-
-  const legacy = legacyResumeStore.read();
-  const migrated: LibraryEntry[] = [];
-  for (const [key, value] of Object.entries(legacy)) {
-    if (!isLegacyEntry(value)) {
-      continue;
-    }
-    const entry = migratedEntry(key, value);
-    if (entry !== null) {
-      migrated.push(entry);
-    }
-  }
-  if (migrated.length > 0) {
-    for (const entry of migrated) {
-      const key = libraryKey(entry.gid, entry.token);
-      const current = entries.get(key);
-      // A library record written after the legacy save wins; migration never rewinds a reader.
-      if (current?.lastPage === undefined || (entry.lastPage?.at ?? 0) > current.lastPage.at) {
-        entries.set(key, entry);
-      }
-    }
-    writeAll(entries);
-    // Storage writes swallow failures (see store.ts), so the legacy key is removed only once a
-    // re-read proves the migrated records actually persisted. A refused write keeps the legacy
-    // data for the next read to retry instead of deleting the only copy.
-    const persisted = libraryStore.read();
-    if (migrated.every((entry) => libraryKey(entry.gid, entry.token) in persisted)) {
-      legacyResumeStore.remove();
+      entries[libraryKey(entry.gid, entry.token)] = entry;
     }
   }
   return entries;
 }
 
-/** Persist the entries, evicting the least recently touched beyond the library bound. */
+const libraryStore = createStore<Record<string, LibraryEntry>>(
+  { key: STORAGE_KEYS.library, version: VERSION, empty: () => ({}), decode: decodeLibrary },
+  gmStorage(),
+);
+
+/** The parsed store, read from storage once and kept current by every write. */
+let cache: Map<string, LibraryEntry> | null = null;
+
+/** Forget the cached store; tests reseed userscript storage between cases. */
+export function resetLibraryCache(): void {
+  cache = null;
+}
+
+/** A copy whose entry and last page cannot be mutated through the cached store. */
+function copyEntry(entry: LibraryEntry): LibraryEntry {
+  return entry.lastPage === undefined
+    ? { ...entry }
+    : { ...entry, lastPage: { ...entry.lastPage } };
+}
+
+/** When an entry was last touched, for ordering and eviction. */
+function lastActivity(entry: LibraryEntry): number {
+  return Math.max(entry.lastReadAt ?? 0, entry.firstSeenAt);
+}
+
+/** Every stored entry, parsed once and then served from the cache. */
+function readAll(): Map<string, LibraryEntry> {
+  if (cache !== null) {
+    return cache;
+  }
+  cache = new Map(Object.entries(libraryStore.read()));
+  return cache;
+}
+
+/**
+ * Persist the entries, evicting the least recently touched beyond the library bound.
+ *
+ * The cached store becomes exactly what was kept, so reads after a write never re-read storage.
+ */
 function writeAll(entries: Map<string, LibraryEntry>): void {
   let values = [...entries.values()];
   if (values.length > LIBRARY_LIMIT) {
@@ -271,10 +203,15 @@ function writeAll(entries: Map<string, LibraryEntry>): void {
     values = values.slice(0, LIBRARY_LIMIT);
   }
   const store: Record<string, LibraryEntry> = {};
+  const kept = new Map<string, LibraryEntry>();
   for (const entry of values) {
-    store[libraryKey(entry.gid, entry.token)] = entry;
+    const key = libraryKey(entry.gid, entry.token);
+    store[key] = entry;
+    kept.set(key, entry);
   }
-  libraryStore.write(store);
+  // A refused write leaves storage authoritative: the next read re-reads it instead of
+  // serving state that was never persisted.
+  cache = libraryStore.write(store) ? kept : null;
 }
 
 /**
@@ -285,7 +222,7 @@ function writeAll(entries: Map<string, LibraryEntry>): void {
  * may keep the snapshot while the store moves on.
  */
 export function snapshot(): LibrarySnapshot {
-  return readAll();
+  return new Map([...readAll()].map(([key, entry]) => [key, copyEntry(entry)]));
 }
 
 /** The last page, while it is still inside the resume window; otherwise null. */
@@ -303,22 +240,11 @@ export function liveLastPage(
 /** The library record for a gallery URL, or null when the library has never seen it. */
 export function getLibraryEntry(galleryUrl: string): LibraryEntry | null {
   const key = galleryKey(galleryUrl);
-  return key === null ? null : (readAll().get(key) ?? null);
+  const entry = key === null ? undefined : readAll().get(key);
+  return entry === undefined ? null : copyEntry(entry);
 }
 
 /** The save position for this gallery, or null when absent or outside the resume window. */
-export function getResume(galleryUrl: string, now = Date.now()): ResumeEntry | null {
-  const lastPage = liveLastPage(getLibraryEntry(galleryUrl), now);
-  return lastPage === null
-    ? null
-    : {
-        pageUrl: lastPage.url,
-        pageNum: lastPage.num,
-        counterText: lastPage.counter,
-        savedAt: lastPage.at,
-      };
-}
-
 function applyMeta(entry: LibraryEntry, meta: GalleryMeta): void {
   if (typeof meta.title === "string" && meta.title !== "") {
     entry.title = meta.title;
@@ -337,7 +263,7 @@ function applyMeta(entry: LibraryEntry, meta: GalleryMeta): void {
 /** Record the current page, keeping any title/cover the library already knows. */
 export function recordProgress(
   galleryUrl: string,
-  page: Omit<ResumeEntry, "savedAt"> & GalleryMeta,
+  page: PageProgress & GalleryMeta,
   now = Date.now(),
 ): void {
   const key = galleryKey(galleryUrl);
@@ -349,7 +275,9 @@ export function recordProgress(
   if (gid === undefined || token === undefined) {
     return;
   }
-  const entry: LibraryEntry = entries.get(key) ?? { gid, token, firstSeenAt: now };
+  const existing = entries.get(key);
+  const entry: LibraryEntry =
+    existing === undefined ? { gid, token, firstSeenAt: now } : copyEntry(existing);
   entry.lastPage = {
     url: page.pageUrl,
     num: page.pageNum,
@@ -368,16 +296,6 @@ export function recordProgress(
   writeAll(entries);
 }
 
-/** Record the current page; the resume store's original entry point, kept for its callers. */
-export function saveResume(
-  galleryUrl: string,
-  entry: Omit<ResumeEntry, "savedAt">,
-  now = Date.now(),
-  meta: GalleryMeta = {},
-): void {
-  recordProgress(galleryUrl, { ...entry, ...meta }, now);
-}
-
 /** Keep a gallery's title, cover and page count, without touching its reading position. */
 export function rememberGallery(galleryUrl: string, meta: GalleryMeta, now = Date.now()): void {
   const key = galleryKey(galleryUrl);
@@ -389,7 +307,9 @@ export function rememberGallery(galleryUrl: string, meta: GalleryMeta, now = Dat
   if (gid === undefined || token === undefined) {
     return;
   }
-  const entry: LibraryEntry = entries.get(key) ?? { gid, token, firstSeenAt: now };
+  const existing = entries.get(key);
+  const entry: LibraryEntry =
+    existing === undefined ? { gid, token, firstSeenAt: now } : copyEntry(existing);
   applyMeta(entry, meta);
   entries.set(key, entry);
   writeAll(entries);
@@ -409,16 +329,8 @@ function notifyLibraryChanged(): void {
 /** Forget the saved page for one gallery; a queued record (when one exists) survives. */
 export function clearResumeForKey(key: string): void {
   const entries = readAll();
-  const entry = entries.get(key);
-  if (entry === undefined) {
+  if (!entries.delete(key)) {
     return;
-  }
-  delete entry.lastPage;
-  delete entry.lastReadAt;
-  if (entry.queuedAt === undefined) {
-    entries.delete(key);
-  } else {
-    entries.set(key, entry);
   }
   writeAll(entries);
   notifyLibraryChanged();
@@ -434,13 +346,15 @@ export function clearResume(galleryUrl: string): void {
 
 /** Forget every library record. */
 export function clearLibrary(): void {
-  libraryStore.write({});
+  cache = libraryStore.write({}) ? new Map() : null;
   notifyLibraryChanged();
 }
 
 /** Galleries with a live resume, newest read first. */
 export function continueReading(now = Date.now(), limit = 64): LibraryEntry[] {
-  const live = [...readAll().values()].filter((entry) => liveLastPage(entry, now) !== null);
+  const live = [...readAll().values()]
+    .filter((entry) => liveLastPage(entry, now) !== null)
+    .map(copyEntry);
   live.sort((a, b) => (b.lastReadAt ?? 0) - (a.lastReadAt ?? 0));
   return live.slice(0, Math.max(0, limit));
 }

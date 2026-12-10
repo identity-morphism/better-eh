@@ -9,7 +9,7 @@ import { updateSetting } from "../../src/settings";
 import type { ListItem, ListPageData } from "../../src/types";
 import type { PageSource } from "../../src/ui/page-cursor";
 import { renderList } from "../../src/views/list";
-import { loadFixture } from "../dom";
+import { loadFixture } from "../parse-dom";
 import { installDom, mountHost, viewContext } from "./dom";
 import { installTestObservers, lastObserver, settle } from "./observers";
 
@@ -89,6 +89,8 @@ function routedList(url: string, doc: Document, appended?: Document): RoutedList
     document: (requested) => Promise.resolve({ doc: appended ?? doc, url: requested }),
     viewerPage: () => Promise.reject(new Error("unexpected viewer load")),
     seedViewerPage: () => undefined,
+    invalidate: () => undefined,
+    retryWithNl: () => Promise.resolve(null),
   });
   return {
     route,
@@ -98,8 +100,7 @@ function routedList(url: string, doc: Document, appended?: Document): RoutedList
 }
 
 function listSource(row: RoutedList): PageSource<ListItem> | undefined {
-  // The route view's feed is widened to `unknown` items; this route is a list.
-  return row.view.feed?.(row.route) as PageSource<ListItem> | undefined;
+  return row.view.feed?.(row.route);
 }
 
 function pagerNext(): HTMLAnchorElement | null {
@@ -111,6 +112,7 @@ function pagerNext(): HTMLAnchorElement | null {
 }
 
 function render(data: ListPageData, url = data.url, feed?: PageSource<ListItem>): void {
+  host.replaceChildren();
   const address = new URL(url);
   Object.assign(globalThis, { location: address });
   renderList(

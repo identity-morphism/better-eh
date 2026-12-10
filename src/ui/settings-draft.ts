@@ -5,7 +5,7 @@
  * write of a baseline value back into the control. The engine owns the snapshot taken when the
  * draft is created, so dirty comparison, Reset and the rebase after a successful save all have one
  * implementation. The site's uconfig form and the userscript panel bind into the same instance in
- * the settings view; the panel also keeps its own instance for standalone use.
+ * the settings view; tests wrap a panel's bindings in an instance of their own.
  */
 
 /**
@@ -28,7 +28,7 @@ interface SettingsDraftOptions {
   onChange?: () => void;
 }
 
-interface SettingsDraft {
+export interface SettingsDraft {
   /** Whether any binding differs from the baseline. */
   isDirty(): boolean;
   /** The current values that differ from the baseline. */
@@ -45,6 +45,11 @@ interface SettingsDraft {
   rebase(saved?: ReadonlyMap<string, unknown>): void;
 }
 
+/** One binding's baseline comparison, shared by `changed` and `isDirty` so they cannot drift. */
+function isSame(binding: DraftBinding, value: unknown, previous: unknown): boolean {
+  return binding.equals ? binding.equals(value, previous) : Object.is(value, previous);
+}
+
 export function createSettingsDraft({ bindings, onChange }: SettingsDraftOptions): SettingsDraft {
   const baseline = new Map<string, unknown>();
 
@@ -52,12 +57,8 @@ export function createSettingsDraft({ bindings, onChange }: SettingsDraftOptions
     const current = new Map<string, unknown>();
     for (const binding of bindings) {
       const value = binding.read();
-      if (baseline.has(binding.key)) {
-        const previous = baseline.get(binding.key);
-        const same = binding.equals ? binding.equals(value, previous) : Object.is(value, previous);
-        if (same) {
-          continue;
-        }
+      if (baseline.has(binding.key) && isSame(binding, value, baseline.get(binding.key))) {
+        continue;
       }
       current.set(binding.key, value);
     }
@@ -77,10 +78,7 @@ export function createSettingsDraft({ bindings, onChange }: SettingsDraftOptions
       if (!baseline.has(binding.key)) {
         return true;
       }
-      const previous = baseline.get(binding.key);
-      const value = binding.read();
-      const same = binding.equals ? binding.equals(value, previous) : Object.is(value, previous);
-      if (!same) {
+      if (!isSame(binding, binding.read(), baseline.get(binding.key))) {
         return true;
       }
     }

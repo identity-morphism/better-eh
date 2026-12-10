@@ -36,13 +36,13 @@ describe("gallery favorite button", () => {
     expect(button?.querySelector(".fav-label")?.textContent).toBe("Read later");
     expect(button?.getAttribute("aria-label")).toBe("Read later, edit favorite");
 
-    renderGalleryAt(host, { ...data, favorite: { folder: "", slot: 2 } });
+    renderGalleryAt(host, { ...data, favorite: { kind: "star", slot: 2 } });
     expect(host.querySelector(".fav-label")?.textContent).toBe("Favorited");
   });
 
   test("keeps the state unknown while signed out even when the page carries a mark", () => {
     // The fixture is favorited; without a session the parsed mark must not claim a known state.
-    expect(data.favorite).toEqual({ folder: "Read later", slot: 2 });
+    expect(data.favorite).toEqual({ kind: "folder", folder: "Read later", slot: 2 });
     renderGalleryAt(host, data);
 
     expect(host.querySelector(".fav-label")?.textContent).toBe("Favorite");

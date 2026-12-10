@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 
+import { parsePageFileInfo } from "../../src/parse/viewer";
 import type { ReaderHudState, ReaderNavigation } from "../../src/reader-navigation";
 import { DEFAULT_SETTINGS, updateSettings } from "../../src/settings";
 import type { PageData } from "../../src/types";
 import { flushMicrotasks } from "../ui/async";
 import { installDom } from "../ui/dom";
+import { pageData } from "../ui/fixtures";
 import { installTestObservers } from "../ui/observers";
 
 const ORIGIN = "https://e-hentai.org/s/hash/123456-";
@@ -20,7 +22,7 @@ const PAGE_ASPECTS = [
 ];
 const pages = new Map<string, PageData>();
 
-void mock.module("../../src/fetch/loader", () => ({
+void mock.module("../../src/transport/loader", () => ({
   loader: {
     viewerPage: (url: string) => {
       const found = pages.get(url);
@@ -35,7 +37,7 @@ void mock.module("../../src/fetch/loader", () => ({
 const { createReaderNavigation } = await import("../../src/reader-navigation");
 
 function page(num: number, overrides: Partial<PageData> = {}): PageData {
-  return {
+  return pageData({
     viewerUrl: `${ORIGIN}${num}`,
     pageNum: num,
     counterText: `${num} / 6`,
@@ -46,13 +48,12 @@ function page(num: number, overrides: Partial<PageData> = {}): PageData {
     prevHref: num > 1 ? `${ORIGIN}${num - 1}` : null,
     firstHref: num > 1 ? `${ORIGIN}1` : null,
     lastHref: num < 6 ? `${ORIGIN}6` : null,
-    fileInfo: "1,000 KB :: 800 x 1200",
     galleryHref: "https://e-hentai.org/g/123456/abcdef1234/",
     nlToken: null,
     forumHref: null,
     searchHref: null,
     ...overrides,
-  };
+  });
 }
 
 let document: Document;
@@ -111,7 +112,10 @@ async function appendUntil(count: number): Promise<void> {
 function setVariedAspects(): void {
   for (let num = 1; num <= 6; num += 1) {
     const fileInfo = PAGE_ASPECTS[num - 1];
-    pages.set(`${ORIGIN}${num}`, page(num, fileInfo === undefined ? {} : { fileInfo }));
+    pages.set(
+      `${ORIGIN}${num}`,
+      page(num, fileInfo === undefined ? {} : { fileInfo: parsePageFileInfo(fileInfo) }),
+    );
   }
 }
 
@@ -308,9 +312,9 @@ describe("continuous reader sync", () => {
 
 describe("continuous page reservations", () => {
   test("reserves each page's declared aspect and drops min-height on load", async () => {
-    pages.set(`${ORIGIN}2`, page(2, { fileInfo: "1,000 KB :: 1200 x 600" }));
-    pages.set(`${ORIGIN}3`, page(3, { fileInfo: "" }));
-    pages.set(`${ORIGIN}4`, page(4, { fileInfo: "1,000 KB :: 640 x 480" }));
+    pages.set(`${ORIGIN}2`, page(2, { fileInfo: parsePageFileInfo("1,000 KB :: 1200 x 600") }));
+    pages.set(`${ORIGIN}3`, page(3, { fileInfo: parsePageFileInfo("") }));
+    pages.set(`${ORIGIN}4`, page(4, { fileInfo: parsePageFileInfo("1,000 KB :: 640 x 480") }));
     mountNavigation();
     Object.defineProperty(container, "clientWidth", { value: 640, configurable: true });
     const first = pages.get(`${ORIGIN}1`);

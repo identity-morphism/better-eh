@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { gzipSync } from "node:zlib";
 
 import { assetUrls, fetchAsset } from "../../src/tags/mirror";
 
@@ -27,10 +28,10 @@ describe("asset download", () => {
     const calls = stubFetch((url) =>
       url.includes("raw.githubusercontent.com")
         ? new Response(oversized, { headers: { "content-length": String(oversized.byteLength) } })
-        : new Response(new Uint8Array([1, 2, 3])),
+        : new Response(gzipSync("abc")),
     );
 
-    const { value } = await fetchAsset(assetUrls("tag-index.bin"), (bytes) => bytes.byteLength, {
+    const { value } = await fetchAsset(assetUrls("tag-index.txt.gz"), (text) => text.length, {
       label: "Tag index",
     });
 
@@ -42,7 +43,7 @@ describe("asset download", () => {
     const chunk = new Uint8Array(1024 * 1024);
     const calls = stubFetch((url) => {
       if (!url.includes("raw.githubusercontent.com")) {
-        return new Response(new Uint8Array([7]));
+        return new Response(gzipSync("7"));
       }
       const body = new ReadableStream<Uint8Array>({
         start(controller) {
@@ -56,11 +57,26 @@ describe("asset download", () => {
       return new Response(body);
     });
 
-    const { value } = await fetchAsset(assetUrls("tag-counts.bin"), (bytes) => bytes.byteLength, {
+    const { value } = await fetchAsset(assetUrls("tag-counts.txt.gz"), (text) => text.length, {
       label: "Tag counts",
     });
 
     expect(value).toBe(1);
+    expect(calls).toHaveLength(2);
+  });
+
+  test("skips a mirror whose body is not gzip at all", async () => {
+    const calls = stubFetch((url) =>
+      url.includes("raw.githubusercontent.com")
+        ? new Response(new Uint8Array([1, 2, 3]))
+        : new Response(gzipSync("ok")),
+    );
+
+    const { value } = await fetchAsset(assetUrls("tag-index.txt.gz"), (text) => text, {
+      label: "Tag index",
+    });
+
+    expect(value).toBe("ok");
     expect(calls).toHaveLength(2);
   });
 });

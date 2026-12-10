@@ -23,6 +23,21 @@ beforeEach(() => {
 });
 
 describe("remembered listing filters", () => {
+  test("drops wrongly typed stored fields instead of spreading them into state", () => {
+    const gm = globalThis as unknown as { GM_setValue: (key: string, value: unknown) => void };
+    gm.GM_setValue("eh:list-filters:v1", {
+      version: 1,
+      values: { cats: "bad", rating: 3, expunged: "yes", pageFrom: 42, junk: true },
+    });
+
+    const route = applyPersistedListFilters(listing());
+
+    expect(search(route.url, "f_srdd")).toBe("3");
+    expect(search(route.url, "f_cats")).toBeNull();
+    expect(search(route.url, "f_sh")).toBeNull();
+    expect(search(route.url, "f_spf")).toBeNull();
+  });
+
   test("adds remembered filters to a bare listing", () => {
     saveListFilters({
       ...emptySearchQuery(),

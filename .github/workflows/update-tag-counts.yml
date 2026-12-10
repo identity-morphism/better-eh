@@ -8,7 +8,7 @@ on:
   push:
     branches: [master]
     paths:
-      - assets/tag-counts.bin
+      - assets/tag-counts.txt.gz
       - src/tags/core-vocabulary.ts
       - .github/workflows/update-tag-counts.yml
 
@@ -39,7 +39,7 @@ jobs:
       - name: Detect snapshot change
         id: snapshot
         run: |
-          if [ -z "$(git status --porcelain -- assets/tag-counts.bin src/tags/core-vocabulary.ts)" ]; then
+          if [ -z "$(git status --porcelain -- assets/tag-counts.txt.gz src/tags/core-vocabulary.ts)" ]; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"

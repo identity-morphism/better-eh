@@ -7,12 +7,10 @@ import {
   updateSettings,
 } from "../../src/settings";
 import { NUMBER_FIELDS, SCALAR_KEYS } from "../../src/settings-schema";
-import {
-  parseSettingsJson,
-  renderUserscriptSettings,
-  serializeSettings,
-} from "../../src/ui/settings-panel";
-import { flushMicrotasks } from "./async";
+import { createSettingsDraft } from "../../src/ui/settings-draft";
+import { parseSettingsJson, serializeSettings } from "../../src/ui/settings-io";
+import { renderUserscriptSettings } from "../../src/ui/settings-panel";
+import { dispatchKey, flushMicrotasks } from "./async";
 import { installDom, mountHost } from "./dom";
 
 let root: HTMLElement;
@@ -26,7 +24,16 @@ beforeEach(() => {
 function render(deps?: Parameters<typeof renderUserscriptSettings>[0]) {
   const panel = renderUserscriptSettings(deps);
   root.append(panel.element);
-  return panel;
+  // The panel is bound-only; the harness wraps its bindings in the one draft engine, once, and
+  // applies through it exactly as the settings view does.
+  const draft = createSettingsDraft({ bindings: panel.bindings, onChange: deps?.onChange });
+  const apply = (): void => {
+    const settings = panel.readDraft();
+    updateSettings(settings);
+    panel.loadDraft(settings);
+    draft.rebase();
+  };
+  return { ...panel, apply, isDirty: () => draft.isDirty(), reset: () => draft.reset() };
 }
 
 function control<T extends HTMLElement>(id: string): T {
@@ -53,12 +60,6 @@ function choose(id: string, value: string): void {
   }
   option.selected = true;
   option.setAttribute("selected", "");
-}
-
-function press(button: HTMLButtonElement, key: string): void {
-  const event = new Event("keydown", { bubbles: true, cancelable: true });
-  Object.defineProperty(event, "key", { value: key });
-  button.dispatchEvent(event);
 }
 
 function importFile(json: string): void {
@@ -108,9 +109,8 @@ describe("renderUserscriptSettings", () => {
   test("exposes one draft binding per control", () => {
     const panel = render();
 
-    expect(panel.bindings.map((binding) => binding.key).sort()).toEqual(
-      [...SCALAR_KEYS, "keymap"].sort(),
-    );
+    const keys: string[] = panel.bindings.map((binding) => binding.key).sort();
+    expect(keys).toEqual([...SCALAR_KEYS, "keymap"].sort());
   });
 
   test("number controls take their bounds from the schema", () => {
@@ -170,7 +170,7 @@ describe("renderUserscriptSettings", () => {
     expect(panel.isDirty()).toBe(false);
     control<HTMLInputElement>("settings-userscript-debug").checked = true;
     control<HTMLInputElement>("settings-userscript-gap").value = "40";
-    press(capture("next"), "N");
+    dispatchKey(capture("next"), "keydown", "N");
 
     panel.reset();
 
@@ -186,14 +186,14 @@ describe("renderUserscriptSettings", () => {
 
     capture("next").click();
     expect(capture("next").textContent).toBe("Press a key…");
-    press(capture("next"), "Z");
+    dispatchKey(capture("next"), "keydown", "Z");
 
     panel.apply();
     expect(getSettings().keymap.next).toContain("Z");
 
     // D starts on "next"; binding it to "prev" must move it rather than duplicate it.
     capture("prev").click();
-    press(capture("prev"), "D");
+    dispatchKey(capture("prev"), "keydown", "D");
 
     panel.apply();
     expect(getSettings().keymap.prev).toContain("D");
@@ -205,11 +205,11 @@ describe("renderUserscriptSettings", () => {
     const panel = render();
     for (const key of ["Z", "X", "C", "V", "B", "N"]) {
       capture("next").click();
-      press(capture("next"), key);
+      dispatchKey(capture("next"), "keydown", key);
     }
 
     capture("next").click();
-    press(capture("next"), "M");
+    dispatchKey(capture("next"), "keydown", "M");
 
     expect(root.querySelector(".settings-keymap-status")?.textContent).toContain("Up to 8");
     panel.apply();
@@ -226,10 +226,10 @@ describe("renderUserscriptSettings", () => {
     capture("next").dispatchEvent(modified);
     expect(root.querySelector(".settings-keymap-status")?.textContent).toContain("Ctrl");
 
-    press(capture("next"), "Tab");
+    dispatchKey(capture("next"), "keydown", "Tab");
     expect(capture("next").textContent).toBe("Press a key…");
 
-    press(capture("next"), "Escape");
+    dispatchKey(capture("next"), "keydown", "Escape");
     expect(capture("next").textContent).toBe("Add key");
     panel.apply();
     expect(getSettings().keymap.next).not.toContain("K");
@@ -238,7 +238,7 @@ describe("renderUserscriptSettings", () => {
 
   test("reset keys edits the draft until apply", () => {
     const panel = render();
-    press(capture("next"), "N");
+    dispatchKey(capture("next"), "keydown", "N");
     root.querySelector<HTMLButtonElement>(".settings-keymap-reset")?.click();
 
     panel.apply();
@@ -314,6 +314,17 @@ describe("renderUserscriptSettings", () => {
     expect(getSettings().keymap.next).toEqual(["N"]);
     // Actions missing from the file keep their defaults.
     expect(getSettings().keymap.prev).toEqual(DEFAULT_SETTINGS.keymap.prev);
+  });
+
+  test("clearing a number field after import keeps the imported value on apply", async () => {
+    const panel = render();
+    importFile(JSON.stringify({ values: { scrollStep: 333 } }));
+    await flushMicrotasks(8);
+
+    control<HTMLInputElement>("settings-userscript-scrollStep").value = "";
+    panel.apply();
+
+    expect(getSettings().scrollStep).toBe(333);
   });
 
   test("invalid imports are reported without changing the controls", async () => {

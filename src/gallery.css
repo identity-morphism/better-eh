@@ -1,0 +1,337 @@
+/* The gallery view: header, title, tags and cover. */
+/* ---------------------------------------------------------------- gallery */
+
+.gallery-header {
+  @apply mt-2 grid grid-cols-[250px_minmax(0,1fr)_auto] items-center gap-7 rounded-card bg-gradient-to-b from-panel to-surface p-5;
+  border: 1px solid var(--color-line);
+}
+
+/* Let a long translated title wrap instead of widening the header's middle column. */
+.gallery-details {
+  @apply min-w-0;
+}
+
+.gallery-rail {
+  @apply -mr-2 flex flex-col gap-0.5 text-meta leading-[1.4];
+}
+
+.rail-link {
+  @apply text-meta;
+}
+
+.gallery-cover {
+  @apply w-[250px] overflow-hidden rounded-control bg-surface;
+  border: 1px solid var(--color-line-strong);
+}
+
+.gallery-cover.is-missing {
+  @apply grid aspect-[250/364] place-items-center text-meta text-muted;
+}
+
+/* The title fragment is phrasing content (the viewer puts it inside its <h1>), so its blocks are
+   spans that the layout makes block-level. */
+.title-meta-wrap,
+.title-main {
+  display: block;
+}
+
+.gallery-title .title-meta-wrap {
+  @apply mb-1;
+}
+
+.gallery-title .meta-item {
+  @apply text-control;
+}
+
+/* Title metadata uses the same namespace palette as the tag chips, in the gallery header and the
+   reader's HUD alike. */
+.meta-artist {
+  color: var(--ns-artist);
+  font-weight: 600;
+}
+.meta-artist span {
+  color: var(--ns-group);
+  font-weight: 400;
+}
+.meta-event {
+  color: var(--ns-character);
+}
+.meta-anthology {
+  color: var(--ns-female);
+  font-weight: 600;
+}
+.meta-parody {
+  color: var(--ns-parody);
+}
+.meta-tag {
+  color: var(--ns-language);
+}
+.meta-lang {
+  color: var(--ns-mixed);
+  font-weight: 600;
+}
+
+.gallery-title .title-primary {
+  @apply block text-display leading-[1.22] tracking-[-0.01em] text-fg;
+  font-weight: 600;
+}
+
+.gallery-title .title-secondary,
+.gallery-title .title-alt {
+  @apply text-title-2 font-normal text-muted;
+}
+
+/* The primary title is its own block here, so the secondary starts a new line; a separator would
+   lead it with a bare pipe. The reader keeps the inline separator. */
+.gallery-title .title-sep {
+  display: none;
+}
+
+.gallery-meta {
+  @apply mt-3.5 flex flex-wrap items-center gap-x-3 gap-y-2 text-control text-muted;
+}
+
+.cat-badge {
+  /* Label and dot share the category hue; only lightness differs, so the light label clears
+     4.5:1 on the card panel for all ten categories. */
+  --cat-fg: oklch(0.85 calc(var(--cat-c, 0.1) * 0.45) var(--cat-h, 20));
+  --cat: oklch(0.72 var(--cat-c, 0.1) var(--cat-h, 20));
+  @apply inline-flex items-center gap-1.5 rounded-chip text-meta font-medium;
+  padding: 2px 8px;
+  border: 1px solid;
+  border-color: color-mix(in oklab, var(--cat) 40%, transparent);
+  background: color-mix(in oklab, var(--cat) 12%, transparent);
+  color: var(--cat-fg);
+}
+
+.cat-badge::before {
+  width: 5px;
+  height: 5px;
+  border-radius: var(--radius-chip);
+  background: var(--cat);
+  content: "";
+}
+
+/* The site's official category hues (`g.css` `.ct1`…`.cta`), kept as hue + chroma so chips and
+   badges can pick their own lightness. Values are the closest OKLCH hue to each official colour. */
+.ct1 {
+  --cat-h: 0;
+  --cat-c: 0.004;
+}
+.ct2 {
+  --cat-h: 25;
+  --cat-c: 0.16;
+}
+.ct3 {
+  --cat-h: 62;
+  --cat-c: 0.14;
+}
+.ct4 {
+  --cat-h: 104;
+  --cat-c: 0.13;
+}
+.ct5 {
+  --cat-h: 143;
+  --cat-c: 0.15;
+}
+.ct6 {
+  --cat-h: 265;
+  --cat-c: 0.15;
+}
+.ct7 {
+  --cat-h: 305;
+  --cat-c: 0.17;
+}
+.ct8 {
+  --cat-h: 330;
+  --cat-c: 0.13;
+}
+.ct9 {
+  --cat-h: 214;
+  --cat-c: 0.12;
+}
+.cta {
+  --cat-h: 133;
+  --cat-c: 0.15;
+}
+
+/* Separators live between items, never before the first one, so a wrapped line cannot start
+   with an orphan dot. */
+.meta-dot {
+  @apply relative;
+}
+
+.meta-dot + .meta-dot {
+  @apply pl-3;
+}
+
+.meta-dot + .meta-dot::before {
+  @apply absolute top-1/2 left-0 size-[3px] -translate-y-1/2 rounded-full bg-line-strong content-[''];
+}
+
+/* The field holds a draft that the rendered results do not match yet. */
+.draft-note strong {
+  @apply text-fg;
+  font-weight: 600;
+}
+
+.gallery-actions {
+  @apply mt-5 flex flex-wrap items-center gap-2.5;
+}
+
+.fav-btn {
+  @apply max-w-full overflow-hidden whitespace-nowrap text-body text-muted;
+  height: 32px;
+  padding-inline: 12px;
+  font-weight: 600;
+}
+
+.fav-btn:hover {
+  color: var(--color-star);
+  border-color: color-mix(in srgb, var(--color-star) 45%, var(--color-line-strong));
+}
+
+/* The star takes the folder's colour; `--fav-color` is set by the button and falls back to the
+   star gold for a mark without a known slot. The folder name beside it stays in the foreground
+   colour: several folder colours fail text contrast on the tinted button (axe on the gallery
+   header), while the star is a graphic and carries the colour fine. */
+.fav-btn.is-favorite {
+  color: var(--color-fg);
+  border-color: color-mix(in srgb, var(--fav-color, var(--color-star)) 40%, var(--color-line));
+  background: color-mix(in srgb, var(--fav-color, var(--color-star)) 12%, var(--color-panel));
+}
+
+.fav-btn.is-favorite svg {
+  color: var(--fav-color, var(--color-star));
+}
+
+.fav-label {
+  @apply min-w-0 truncate leading-none;
+}
+
+/* ------------------------------------------------------------------- tags */
+
+.tag-section {
+  @apply grid gap-2 py-5;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.tag-ns {
+  @apply w-[4.75rem] shrink-0 pt-1.5 text-meta tracking-[0.02em] lowercase;
+  color: var(--ns-color, var(--color-muted));
+}
+
+.tag-chips {
+  @apply flex min-w-0 flex-1 flex-wrap gap-1.5;
+}
+
+.tag-add {
+  @apply mt-1 flex max-w-[520px] items-center gap-2;
+}
+
+.tag-add-input {
+  @apply w-full flex-1;
+}
+
+.tag-chip {
+  @apply rounded-none bg-panel text-control text-muted no-underline;
+  padding: 4px 10px;
+  border: 1px solid;
+  border-color: var(--ns-color, var(--color-line));
+  transition:
+    color 0.15s,
+    background-color 0.15s,
+    border-color 0.15s;
+}
+
+.tag-chip-wrap {
+  @apply inline-flex items-stretch;
+}
+
+/* Touch has no context menu; coarse and no-hover pointers get a visible menu trigger. */
+.tag-menu-trigger {
+  display: none;
+}
+
+@media (pointer: coarse), (hover: none) {
+  .tag-menu-trigger {
+    @apply grid w-6 cursor-pointer place-items-center text-control text-muted;
+    border: 1px solid;
+    border-left-width: 0;
+    background: var(--color-panel);
+    border-color: var(--ns-color, var(--color-line));
+  }
+
+  .tag-menu-trigger:hover,
+  .tag-menu-trigger:focus-visible {
+    @apply border-accent text-fg;
+  }
+}
+
+/* A chip whose tag is already in the draft query reads as applied, with its sign. */
+.tag-chip.is-added {
+  @apply text-fg;
+  border-color: var(--ns-color, var(--color-line-strong));
+  background: color-mix(in srgb, var(--ns-color, var(--color-line-strong)) 26%, transparent);
+}
+
+.tag-chip.is-added.is-excluded {
+  border-color: color-mix(in srgb, var(--color-accent) 75%, var(--color-line-strong));
+  border-style: dashed;
+  text-decoration: line-through;
+  opacity: 0.85;
+}
+
+/* My Tags marks: a saved colour outlines the chip, a watch adds a dot, a hide mutes it. */
+.tag-chip.is-my-marked {
+  border-color: var(--tag-mark, var(--ns-color, var(--color-line)));
+}
+
+.tag-chip.is-my-watched::after {
+  @apply ml-1.5 inline-block h-1.5 w-1.5 rounded-full align-middle;
+  content: "";
+  background: var(--tag-mark, currentColor);
+}
+
+.tag-chip.is-my-hidden {
+  opacity: 0.55;
+  text-decoration: line-through;
+  text-decoration-color: var(--color-muted);
+}
+
+.ns-artist {
+  --ns-color: var(--ns-artist);
+}
+.ns-group {
+  --ns-color: var(--ns-group);
+}
+.ns-parody {
+  --ns-color: var(--ns-parody);
+}
+.ns-character {
+  --ns-color: var(--ns-character);
+}
+.ns-female {
+  --ns-color: var(--ns-female);
+}
+.ns-male {
+  --ns-color: var(--ns-male);
+}
+.ns-language {
+  --ns-color: var(--ns-language);
+}
+.ns-cosplayer {
+  --ns-color: var(--ns-cosplayer);
+}
+.ns-mixed {
+  --ns-color: var(--ns-mixed);
+}
+.ns-other {
+  --ns-color: var(--ns-other);
+}
+.ns-location {
+  --ns-color: var(--ns-location);
+}
+.ns-reclass {
+  --ns-color: var(--ns-reclass);
+}

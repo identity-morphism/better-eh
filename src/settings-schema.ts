@@ -1,4 +1,11 @@
-import type { DataSaverMode, ReaderMode, ReadingDirection } from "./types";
+/** Viewer layout: one page, a facing pair, or a vertical stack. */
+export type ReaderMode = "single" | "spread" | "continuous";
+
+/** Page order for spreads, click zones, and swipes. */
+export type ReadingDirection = "ltr" | "rtl";
+
+/** How the data-saver gate treats the browser's Save-Data/2G hint. */
+export type DataSaverMode = "auto" | "on" | "off";
 
 /**
  * One declaration of every scalar userscript preference.
@@ -35,16 +42,19 @@ export interface ScalarSettings {
 }
 
 /** Every setting that holds one value; the keymap is the only structured setting. */
-export type ScalarKey = keyof ScalarSettings;
+type ScalarKey = keyof ScalarSettings;
+
+/** Stored scalar values plus the structured keymap patch, as read from storage. */
+export type StoredSettingsPatch = Partial<Record<ScalarKey, unknown>> & { keymap?: unknown };
 
 type KeysOf<Value> = { [K in ScalarKey]: ScalarSettings[K] extends Value ? K : never }[ScalarKey];
 
 /** Scalar keys whose value is a boolean. */
 export type BooleanKey = KeysOf<boolean>;
 /** Scalar keys whose value is a number. */
-export type NumberKey = KeysOf<number>;
+type NumberKey = KeysOf<number>;
 /** Scalar keys whose value is one of several fixed strings. */
-export type SelectKey = KeysOf<string>;
+type SelectKey = KeysOf<string>;
 
 interface BooleanField<K extends BooleanKey = BooleanKey> {
   control: "boolean";
@@ -54,7 +64,7 @@ interface BooleanField<K extends BooleanKey = BooleanKey> {
   hint: string;
 }
 
-export interface NumberField<K extends NumberKey = NumberKey> {
+interface NumberField<K extends NumberKey = NumberKey> {
   control: "number";
   key: K;
   default: number;
@@ -73,7 +83,7 @@ interface SelectField<K extends SelectKey = SelectKey> {
   options: readonly { value: ScalarSettings[K]; label: string }[];
 }
 
-export type ScalarField = BooleanField | NumberField | SelectField;
+type ScalarField = BooleanField | NumberField | SelectField;
 
 type SchemaEntry<K extends ScalarKey> = K extends NumberKey
   ? NumberField<K>
@@ -83,7 +93,7 @@ type SchemaEntry<K extends ScalarKey> = K extends NumberKey
       ? SelectField<K>
       : never;
 
-export const SETTINGS_SCHEMA: { readonly [K in ScalarKey]: SchemaEntry<K> } = {
+const SETTINGS_SCHEMA: { readonly [K in ScalarKey]: SchemaEntry<K> } = {
   fitHeight: {
     control: "boolean",
     key: "fitHeight",
@@ -216,7 +226,7 @@ export const SETTINGS_SCHEMA: { readonly [K in ScalarKey]: SchemaEntry<K> } = {
     min: 1000,
     max: 120_000,
     label: "Request timeout",
-    hint: "Milliseconds before a request is aborted.",
+    hint: "Milliseconds a request may stall without any data arriving before it is aborted; a slow transfer that keeps arriving is not cut off.",
   },
   tagSuggestions: {
     control: "boolean",
@@ -310,8 +320,13 @@ function optionList(options: readonly { value: string }[]): string {
   return `${values.slice(0, -1).join(", ")}, or ${values[values.length - 1]}`;
 }
 
-export type ScalarValidation<K extends ScalarKey = ScalarKey> =
+type ScalarValidation<K extends ScalarKey = ScalarKey> =
   { ok: true; value: ScalarSettings[K] } | { ok: false; error: string };
+
+/** Wrap a validated value under its key type; the generic correlation needs this one cast. */
+function validScalar<K extends ScalarKey>(value: unknown): ScalarValidation<K> {
+  return { ok: true, value: value as ScalarSettings[K] };
+}
 
 /**
  * Check one incoming value against the schema.
@@ -320,20 +335,20 @@ export type ScalarValidation<K extends ScalarKey = ScalarKey> =
  * are rejected with a message the import dialog can show.
  */
 export function validateScalar<K extends ScalarKey>(key: K, value: unknown): ScalarValidation<K> {
-  const field: ScalarField = SETTINGS_SCHEMA[key];
+  const field = SETTINGS_SCHEMA[key];
   if (field.control === "boolean") {
     return typeof value === "boolean"
-      ? { ok: true, value: value as ScalarSettings[K] }
+      ? validScalar<K>(value)
       : { ok: false, error: `"${key}" must be true or false.` };
   }
   if (field.control === "number") {
     return typeof value === "number" && Number.isFinite(value)
-      ? { ok: true, value: clampNumber(field.key, value) as ScalarSettings[K] }
+      ? validScalar<K>(clampNumber(field.key, value))
       : { ok: false, error: `"${key}" must be a number.` };
   }
   const options: readonly { value: string }[] = field.options;
   return options.some((option) => option.value === value)
-    ? { ok: true, value: value as ScalarSettings[K] }
+    ? validScalar<K>(value)
     : { ok: false, error: `"${key}" must be ${optionList(options)}.` };
 }
 

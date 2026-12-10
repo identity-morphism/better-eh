@@ -60,10 +60,13 @@ export function showPageImage({
     }
     clearHandlers();
 
+    // A missing image (null, like the empty source it replaced) flows through the same
+    // load-failure ladder as any other broken source.
+    const src = data.imgSrc ?? "";
     // Only the *same* source can be reported as an instant cache hit; a fresh `src` resets the
     // element, so `complete` would describe the previous page, not this one.
-    if (img.src === data.imgSrc && img.complete && img.naturalWidth > 0) {
-      log("instant from cache", data.imgSrc);
+    if (img.src === src && img.complete && img.naturalWidth > 0) {
+      log("instant from cache", src);
       if (!stale()) {
         onLoaded?.(data);
       }
@@ -81,7 +84,7 @@ export function showPageImage({
         return;
       }
       clearHandlers();
-      warn(`image failed (attempt ${attempt + 1})`, data.imgSrc);
+      warn(`image failed (attempt ${attempt + 1})`, src);
       if (attempt >= maxRetries) {
         gaveUp = true;
         warn("giving up");
@@ -116,7 +119,7 @@ export function showPageImage({
           onGiveUp();
         });
     };
-    img.src = data.imgSrc;
+    img.src = src;
   };
 
   render(page, 0);
@@ -208,9 +211,23 @@ export function createPageImageSlotFactory({
         if (source === null || source === "") {
           return false;
         }
-        const base = source.replace(/([?&])nl=[^&]*/u, "");
-        const token = page.nlToken ?? String(Date.now());
-        img.src = `${base}${base.includes("?") ? "&" : "?"}nl=${token}`;
+        // Build through URL like the loader's nl retry: string surgery put `?nl=` inside a
+        // `#fragment`, where the site never saw it.
+        let url: URL;
+        try {
+          url = new URL(source);
+        } catch {
+          try {
+            url = new URL(
+              source,
+              (globalThis as { location?: Location }).location?.href ?? "https://e-hentai.org/",
+            );
+          } catch {
+            return false;
+          }
+        }
+        url.searchParams.set("nl", page.nlToken ?? String(Date.now()));
+        img.src = url.href;
         return true;
       };
 

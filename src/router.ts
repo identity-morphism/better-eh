@@ -1,8 +1,6 @@
 import { matchOwnedRoute } from "./routes";
-import type { ListScope, Route } from "./routes/types";
-
-export type { ListScope, Route };
-export { nativeUrl } from "./routes/identity";
+import { NATIVE_PARAM } from "./routes/identity";
+import type { Route } from "./routes/types";
 
 /**
  * Classify an address the reader may own. Anything outside the site's origin, explicitly marked
@@ -21,7 +19,7 @@ export function parseRoute(href: string, base: string | URL = location.href): Ro
   if (url.origin !== origin || !/^https?:$/.test(url.protocol)) {
     return { kind: "native", url: url.href };
   }
-  if (url.searchParams.has("eh_native")) {
+  if (url.searchParams.has(NATIVE_PARAM)) {
     return { kind: "native", url: url.href };
   }
 

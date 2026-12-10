@@ -1,6 +1,8 @@
 /** Shared version helpers for the release tooling. */
 
-export const DIST_PATH = "dist/better-eh.user.js";
+import { parseHeader, USERSCRIPT_FILE } from "./bundle-header";
+
+export const DIST_PATH = `dist/${USERSCRIPT_FILE}`;
 
 export type Bump = "major" | "minor" | "patch";
 
@@ -25,7 +27,7 @@ function parse(version: string): Parts {
 
 /** The `@version` value of a built userscript, or null when the header has none. */
 export function readHeaderVersion(code: string): string | null {
-  return /^\/\/\s*@version\s+(\S+)\s*$/m.exec(code)?.[1] ?? null;
+  return parseHeader(code)?.get("version")?.[0] ?? null;
 }
 
 export function isBump(value: string): value is Bump {

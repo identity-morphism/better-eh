@@ -1,5 +1,6 @@
-import { buttonEl, el } from "./dom";
-import { setPageAdvance } from "./page-advance";
+import { buttonEl, el, whenAborted } from "./dom";
+import { registerPageAdvance } from "./page-advance";
+import type { UnregisterPageAdvance } from "./page-advance";
 import type { PageCursorState, PageFeedOptions } from "./page-cursor";
 import { createPageCursor } from "./page-cursor";
 
@@ -195,23 +196,22 @@ export function infiniteScroll<T>({
     return fetchNext();
   };
 
+  let unregisterAdvance: UnregisterPageAdvance | null = null;
+
   const stop = (): void => {
     if (stopped) {
       return;
     }
     stopped = true;
-    setPageAdvance(null);
+    unregisterAdvance?.();
+    unregisterAdvance = null;
     cursor.stop();
     listeners.abort();
     observer.disconnect();
     signal.removeEventListener("abort", stop);
   };
 
-  if (signal.aborted) {
-    stop();
-  } else {
-    signal.addEventListener("abort", stop, { once: true });
-  }
+  whenAborted(signal, stop);
 
   retryButton.addEventListener("click", () => void retry(), { signal: listeners.signal });
   more.addEventListener("click", () => void loadNext(), { signal: listeners.signal });
@@ -223,7 +223,7 @@ export function infiniteScroll<T>({
   }
 
   // One page per call, so a history restore can pull as far down as the saved position needs.
-  setPageAdvance(loadNext);
+  unregisterAdvance = registerPageAdvance(loadNext);
 
   return {
     element,

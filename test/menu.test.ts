@@ -147,7 +147,7 @@ test("the keymap reset prompt can be declined or confirmed", () => {
   command(commands, "Reset keymap to defaults")();
   expect(prompt).toContain("Reset all keys to defaults?");
   expect(prompt).toContain("Next page: D/ARROWRIGHT");
-  expect(getSettings().keymap.next).toEqual(["x"]);
+  expect(getSettings().keymap.next).toEqual(["X"]);
 
   (globalThis as unknown as Record<string, unknown>).confirm = () => true;
   command(commands, "Reset keymap to defaults")();

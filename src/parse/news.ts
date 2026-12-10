@@ -1,4 +1,4 @@
-import { anchorHref, cleanText } from "./helpers";
+import { anchorHref, cleanText, textOf, walkText } from "./helpers";
 
 export interface NewsBlock {
   title: string;
@@ -19,42 +19,44 @@ export interface NewsPage {
   entries: readonly NewsEntry[];
 }
 
-const TEXT_NODE = 3;
-const ELEMENT_NODE = 1;
-
 /** Block-level tags whose boundaries become paragraph breaks. */
-const BLOCK_TAGS: Readonly<Record<string, true>> = {
-  DIV: true,
-  P: true,
-  LI: true,
-  UL: true,
-  OL: true,
-  TABLE: true,
-  TR: true,
-  TD: true,
-  H1: true,
-  H2: true,
-  H3: true,
-};
+const BLOCK_TAGS: ReadonlySet<string> = new Set([
+  "DIV",
+  "P",
+  "LI",
+  "UL",
+  "OL",
+  "TABLE",
+  "TR",
+  "TD",
+  "H1",
+  "H2",
+  "H3",
+]);
 
 function collectText(node: Node): string {
-  if (node.nodeType === TEXT_NODE) {
-    // Source indentation is not a paragraph; only `<br>` and block tags split.
-    return (node.textContent ?? "").replace(/\s+/gu, " ");
-  }
-  if (node.nodeType !== ELEMENT_NODE) {
-    return "";
-  }
-  const element = node as Element;
-  if (element.tagName === "BR") {
-    return "\n";
-  }
-  const text = [...element.childNodes].map(collectText).join("");
-  return BLOCK_TAGS[element.tagName] === true ? `\n${text}\n` : text;
+  let text = "";
+  walkText(
+    node,
+    {
+      // Source indentation is not a paragraph; only `<br>` and block tags split.
+      onText: (run) => {
+        text += run.replace(/\s+/gu, " ");
+      },
+      onBreak: () => {
+        text += "\n";
+      },
+      onBlock: () => {
+        text += "\n";
+      },
+    },
+    BLOCK_TAGS,
+  );
+  return text;
 }
 
 /** Text of one news body, one cleaned line per paragraph; links become their labels. */
-export function newsParagraphs(node: Element | null): string[] {
+function newsParagraphs(node: Element | null): string[] {
   if (node === null) {
     return [];
   }
@@ -70,7 +72,7 @@ function blockFrom(container: Element | null, base: string): NewsBlock | null {
   }
   const titleNode = container.querySelector("h2 a");
   const body = container.querySelector(".nwi");
-  const title = cleanText(titleNode?.textContent);
+  const title = textOf(titleNode);
   if (title === "" || body === null) {
     return null;
   }
@@ -83,16 +85,16 @@ function blockFrom(container: Element | null, base: string): NewsBlock | null {
 
 function entryFrom(container: Element, base: string): NewsEntry | null {
   const titleNode = container.querySelector(".newstitle a");
-  const title = cleanText(titleNode?.textContent);
+  const title = textOf(titleNode);
   if (title === "") {
     return null;
   }
   const comments = container.querySelector(".newslink a");
-  const commentsLabel = cleanText(comments?.textContent);
+  const commentsLabel = textOf(comments);
   return {
     title,
     href: anchorHref(titleNode, base),
-    date: cleanText(container.querySelector(".newsdate")?.textContent),
+    date: textOf(container.querySelector(".newsdate")),
     paragraphs: newsParagraphs(container.querySelector(".newstext")),
     commentsLabel: commentsLabel === "" ? null : commentsLabel,
     commentsHref: anchorHref(comments ?? null, base),

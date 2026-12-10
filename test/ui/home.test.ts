@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 
 import { parseHome } from "../../src/parse/home";
 import { renderHome } from "../../src/views/home";
-import { loadFixture } from "../dom";
+import { loadFixture } from "../parse-dom";
 import { installDom, mountHost, viewContext } from "./dom";
 
 const HOME_URL = "https://e-hentai.org/home.php";

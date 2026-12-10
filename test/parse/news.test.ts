@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { parseNews } from "../../src/parse/news";
-import { loadFixture, parseDocument } from "../dom";
+import { loadFixture, parseDocument } from "../parse-dom";
 
 const NEWS_URL = "https://e-hentai.org/news.php";
 const doc = await loadFixture("news.html");

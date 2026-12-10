@@ -1,14 +1,19 @@
 import type { CommentTransports, GalleryActionDeps } from "../data/gallery-actions";
 import { voteTag } from "../data/gallery-actions";
-import { clearResume, getResume, rememberGallery, subscribeLibrary } from "../data/library";
+import {
+  clearResume,
+  getLibraryEntry,
+  liveLastPage,
+  rememberGallery,
+  subscribeLibrary,
+} from "../data/library";
 import type { MyTagChange } from "../data/my-tags";
 import { applyMyTag, lookupUserTag, preloadUserTags, removeUserTag } from "../data/my-tags";
-import type { DocumentOptions, HtmlResponse } from "../fetch/loader";
-import { loader } from "../fetch/loader";
-import { priorityOf } from "../net/priority";
-import { formatPageRange, parseGalleryPage } from "../parse/gallery";
+import { warn } from "../log";
+import { parseGalleryPage } from "../parse/gallery";
+import { formatPageRange } from "../parse/pager";
 import { buildSearchUrl } from "../parse/query";
-import { galleryGid } from "../parse/url";
+import { galleryGid, zeroBasedPageUrl } from "../parse/url";
 import {
   getSearchDraft,
   setSearchDraftText,
@@ -19,10 +24,13 @@ import { isLoggedIn } from "../session";
 import { getSettings } from "../settings";
 import { SITE_PATHS } from "../site";
 import { toggleTagInSearch } from "../tags/model";
+import type { DocumentOptions, HtmlResponse, PageLoader } from "../transport/loader";
+import { loader } from "../transport/loader";
 import type { GalleryApiConfig, GalleryData, GalleryThumb } from "../types";
 import type { ActionMenuItem } from "../ui/action-menu";
 import { bindContextMenu, openActionMenu } from "../ui/action-menu";
-import { appendChildren, buttonEl, el, icon } from "../ui/dom";
+import { coverImg } from "../ui/cover-image";
+import { appendChildren, buttonEl, el, icon, whenAborted } from "../ui/dom";
 import { favoriteButton } from "../ui/favmenu";
 import { createFavoriteState } from "../ui/favorite-state";
 import { commentsSection } from "../ui/gallery-comments";
@@ -37,7 +45,7 @@ import { openPopup } from "../ui/popup-window";
 import { starRow } from "../ui/stars";
 import { nativeEmptyPanel, nativePageAction } from "../ui/state-panel";
 import { countText } from "../ui/text";
-import { titleNodes } from "../ui/title";
+import { displayTitlePrimary, titleNodes } from "../ui/title";
 import { showToast } from "../ui/toast";
 import { renderTopbar } from "../ui/topbar";
 import { bindViewScale } from "../ui/view-scale";
@@ -45,7 +53,12 @@ import type { ViewContext } from "./context";
 
 /** Optional transports so tests can drive mutations and refreshes without the network. */
 export interface GalleryViewDeps extends GalleryActionDeps, CommentTransports {
-  /** Re-fetch the gallery document after a mutation; defaults to the shared loader. */
+  /** Document loader for refetches; defaults to the shared loader. */
+  document?: PageLoader["document"];
+  /**
+   * Re-fetch the gallery document after a mutation; defaults to `document` with navigation
+   * priority.
+   */
   loadDocument?: (url: string, options: DocumentOptions) => Promise<HtmlResponse>;
   /** Route-owned next-page source for appended thumbnail pages. */
   pageSource?: PageSource<GalleryThumb>;
@@ -69,22 +82,16 @@ function cover(data: GalleryData): HTMLElement {
   // first page is landscape gets a landscape cover. Painting it as a CSS background with
   // `background-size: cover` in a fixed portrait box crops and upscales it, so pass the declared
   // size to the image and let it keep its own aspect.
-  const image = el("img", {
+  const image = coverImg({
     src: data.coverSrc,
-    alt: "",
-    decoding: "async",
-    fetchpriority: "high",
-    width: data.coverSize?.width ?? null,
-    height: data.coverSize?.height ?? null,
-  });
-  image.addEventListener(
-    "error",
-    () => {
+    width: data.coverSize?.width,
+    height: data.coverSize?.height,
+    priority: true,
+    onMissing: () => {
       node.classList.add("is-missing");
       node.textContent = "No cover";
     },
-    { once: true },
-  );
+  });
   node.append(image);
   return node;
 }
@@ -115,7 +122,6 @@ function siteActionItems(data: GalleryData): ActionMenuItem[] {
     items.push({
       label: "Petition to Rename",
       href: renameHref,
-      native: true,
       popup: { width: 675, height: 415 },
     });
   }
@@ -128,26 +134,26 @@ function siteActionRail(items: readonly ActionMenuItem[]): HTMLElement {
   const rail = el("nav", { class: "gallery-rail", "aria-label": "Site actions" });
   rail.append(el("span", { class: "rail-label", text: "Site actions" }));
   for (const item of items) {
-    if (item.href === undefined) {
+    if (!("href" in item)) {
       continue;
     }
     // Same affordance as the More menu, without an external glyph: these are site pages, not
     // another host.
     const href = item.href;
-    const popup = item.popup;
+    const popup = "popup" in item ? item.popup : undefined;
     rail.append(
       el(
         "a",
         {
           class: "rail-link",
           href,
-          "data-native": item.native === true ? "" : null,
+          "data-native": "native" in item && item.native === true ? "" : null,
           onclick: popup
             ? (event: Event) => {
                 event.preventDefault();
                 openPopup(href, popup.width, popup.height);
               }
-            : null,
+            : undefined,
         },
         el("span", { text: item.label }),
       ),
@@ -162,9 +168,12 @@ function thumbTile(thumb: GalleryThumb): HTMLElement {
     href: thumb.href,
     "aria-label": `Page ${thumb.label}`,
   });
-  tile.style.aspectRatio = `${thumb.width} / ${thumb.height}`;
+  // A tile whose sprite declares no size keeps the grid's assumed 100px cell.
+  const width = thumb.size?.width ?? 100;
+  const height = thumb.size?.height ?? 100;
+  tile.style.aspectRatio = `${width} / ${height}`;
   tile.style.setProperty("--sprite-x", `${thumb.x}px`);
-  tile.style.setProperty("--sprite-w", `${thumb.width}px`);
+  tile.style.setProperty("--sprite-w", `${width}px`);
   tile.style.setProperty("--sprite-count", String(thumb.spriteCount));
   tile.dataset.sprite = thumb.sprite;
   return el(
@@ -180,11 +189,11 @@ function readAction(data: GalleryData): { href: string; label: string } | null {
   const page = Number.parseInt(url.searchParams.get("p") ?? "0", 10) || 0;
 
   if (page === 0) {
-    return data.firstPageHref ? { href: data.firstPageHref, label: "Read" } : null;
+    const firstHref = data.thumbs[0]?.href ?? null;
+    return firstHref !== null ? { href: firstHref, label: "Read" } : null;
   }
 
-  url.searchParams.delete("p");
-  return { href: url.href, label: "Start from page 1" };
+  return { href: zeroBasedPageUrl(url.href, 0), label: "Start from page 1" };
 }
 
 /**
@@ -209,7 +218,7 @@ function primaryAction(
         )
       : el("span", { class: "btn is-disabled", text: "No pages" });
 
-  const entry = getResume(data.url);
+  const entry = liveLastPage(getLibraryEntry(data.url));
   if (entry === null) {
     return fallback();
   }
@@ -217,10 +226,10 @@ function primaryAction(
     "a",
     {
       class: "btn btn-primary gallery-resume",
-      href: entry.pageUrl,
-      title: `${entry.counterText} · saved ${new Date(entry.savedAt).toLocaleDateString()}`,
+      href: entry.url,
+      title: `${entry.counter} · saved ${new Date(entry.at).toLocaleDateString()}`,
     },
-    el("span", { text: `Resume page ${entry.pageNum}` }),
+    el("span", { text: `Resume page ${entry.num}` }),
     icon("arrowRight"),
   );
   const clear = buttonEl({
@@ -261,11 +270,11 @@ function primaryAction(
   );
   // Clearing progress elsewhere (the Continue popover) reverts this button without a reload.
   const unsubscribe = subscribeLibrary(() => {
-    if (getResume(data.url) === null) {
+    if (liveLastPage(getLibraryEntry(data.url)) === null) {
       revert();
     }
   });
-  ctx.signal.addEventListener("abort", unsubscribe, { once: true });
+  whenAborted(ctx.signal, unsubscribe);
   return group;
 }
 
@@ -276,8 +285,6 @@ export function renderGallery(
   ctx: ViewContext,
   deps: GalleryViewDeps = {},
 ): void {
-  host.replaceChildren();
-
   let tagRow: TagRow | null = null;
   const topbar = renderTopbar({
     onSearch: (text) => {
@@ -293,13 +300,13 @@ export function renderGallery(
   const unsubscribe = subscribeSearchDraft(() => {
     tagRow?.refresh();
   });
-  ctx.signal.addEventListener("abort", unsubscribe, { once: true });
+  whenAborted(ctx.signal, unsubscribe);
 
   // The header button and the favorite count both read this one state, so a change made from
   // either surface keeps them in step without re-reading the page.
   const favoriteState = createFavoriteState(data, data.favorite, isLoggedIn());
   const stopFavoriteInvalidation = favoriteState.subscribe(() => ctx.invalidate());
-  ctx.signal.addEventListener("abort", stopFavoriteInvalidation, { once: true });
+  whenAborted(ctx.signal, stopFavoriteInvalidation);
   const favorite = favoriteButton(favoriteState, ctx.signal);
   const config = writableConfig(data);
   const siteItems = siteActionItems(data);
@@ -310,7 +317,7 @@ export function renderGallery(
   // Opening a gallery teaches the library its title, cover and length; recording a page stays
   // the viewer's job, so this never invents a resume position.
   rememberGallery(data.url, {
-    title: data.title.primary,
+    title: displayTitlePrimary(data.title),
     cover: data.coverSrc,
     pageCount: data.pageCount,
   });
@@ -345,14 +352,16 @@ export function renderGallery(
   }
   // Signed-in pages carry the interactive rating control, which already shows the average; guests
   // get the same star row the result cards use.
-  if (data.rating !== null && config === null) {
-    const stars = starRow(data.rating);
+  if (data.ratingInfo.average !== null && config === null) {
+    const stars = starRow(data.ratingInfo.average);
     if (stars !== null) {
       stars.classList.add("meta-dot");
       meta.append(stars);
     }
-    if (data.ratingCount) {
-      meta.append(el("span", { class: "meta-dot", text: countText(data.ratingCount, "vote") }));
+    if (data.ratingInfo.votes) {
+      meta.append(
+        el("span", { class: "meta-dot", text: countText(data.ratingInfo.votes, "vote") }),
+      );
     }
   }
   if (data.favCount !== null) {
@@ -365,7 +374,7 @@ export function renderGallery(
         favorited === favoritedAtLoad ? baseCount : Math.max(0, baseCount + (favorited ? 1 : -1));
       count.textContent = countText(total, "favorite");
     });
-    ctx.signal.addEventListener("abort", unsubscribeCount, { once: true });
+    whenAborted(ctx.signal, unsubscribeCount);
     meta.append(count);
   }
   if (data.parentHref) {
@@ -426,10 +435,11 @@ export function renderGallery(
       ? nativeEmptyPanel("No page thumbnails found for this gallery.")
       : null;
 
+  const documentLoader = deps.document ?? ((url, options) => loader.document(url, options));
   const load =
     deps.loadDocument ??
-    ((url, documentOptions) =>
-      loader.document(url, { priority: priorityOf("navigation"), ...documentOptions }));
+    ((url: string, documentOptions: DocumentOptions) =>
+      documentLoader(url, { priority: "navigation", ...documentOptions }));
 
   const fetchGallery = async (): Promise<GalleryData | null> => {
     const response = await load(data.url, { fresh: true, signal: ctx.signal });
@@ -580,7 +590,9 @@ export function renderGallery(
           tagRow?.refresh();
         }
       },
-      () => undefined,
+      (error: unknown) => {
+        warn("My Tags preload failed", error);
+      },
     );
   }
 
@@ -608,7 +620,7 @@ export function renderGallery(
     },
     { rootMargin: "800px 0px" },
   );
-  ctx.signal.addEventListener("abort", () => spriteObserver.disconnect(), { once: true });
+  whenAborted(ctx.signal, () => spriteObserver.disconnect());
 
   const enhanceTiles = (cells: readonly HTMLElement[]): void => {
     for (const cell of cells) {
@@ -667,7 +679,7 @@ export function renderGallery(
       signal: ctx.signal,
       next: data.nextHref,
       initial: data.thumbs,
-      key: (thumb) => thumb.href,
+      key: (thumb) => String(thumb.label),
       noun: "gallery pages",
       enabled: (settings) => settings.galleryInfiniteScroll,
       slot: navigation,
@@ -677,15 +689,18 @@ export function renderGallery(
           prev: data.prevHref,
           // Scrolling loads the thumbnail pages the site's Next link would open.
           next: withNext ? data.nextHref : null,
-          info: data.pageSummary,
+          info:
+            data.pageRange === null ? (data.pageSummary ?? "") : formatPageRange(data.pageRange),
           label: "Gallery pages",
         });
         node.classList.add("is-above");
         return node;
       },
       load: (url, signal) => {
+        // The route table always supplies a feed for these kinds; an absent one ends the feed
+        // with no append instead of failing the sentinel.
         if (deps.pageSource === undefined) {
-          return Promise.reject(new Error("No next-page source for this gallery route."));
+          return Promise.resolve({ items: [], next: null });
         }
         return deps.pageSource(url, signal);
       },
@@ -712,7 +727,7 @@ export function renderGallery(
   bindViewScale({
     signal: ctx.signal,
     apply: (settings) => {
-      const itemWidth = data.thumbs[0]?.width ?? 100;
+      const itemWidth = data.thumbs[0]?.size?.width ?? 100;
       // Never upscale a sprite cell: the site serves gallery thumbnails at a fixed 200px width, so a
       // larger setting would only blur them.
       const size = Math.min(window.innerWidth <= 720 ? 110 : settings.galleryThumbSize, itemWidth);

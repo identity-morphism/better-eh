@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { UconfigField } from "../../src/parse/uconfig";
 import { parseUconfig, uconfigBody } from "../../src/parse/uconfig";
-import { loadFixture, parseDocument } from "../dom";
+import { loadFixture, parseDocument } from "../parse-dom";
 
 const sections = parseUconfig(await loadFixture("uconfig.html"));
 const fields = sections.flatMap((entry) => entry.fields);
@@ -41,8 +41,11 @@ describe("parseUconfig", () => {
   test("models radio groups and selects with their prompts and option flags", () => {
     const uh = field("uh");
     expect(uh.kind).toBe("radio");
+    if (uh.kind !== "radio") {
+      throw new Error(`expected a radio field, got ${uh.kind}`);
+    }
     expect(uh.prompt).toBe("Load images through H@H?");
-    expect(uh.label).toBeNull();
+    expect("label" in uh).toBe(false);
     expect(uh.value).toBe("0");
     expect(uh.disabled).toBe(false);
     expect(
@@ -55,7 +58,10 @@ describe("parseUconfig", () => {
 
     const co = field("co");
     expect(co.kind).toBe("select");
-    expect(co.prompt).toBe("");
+    if (co.kind !== "select") {
+      throw new Error(`expected a select field, got ${co.kind}`);
+    }
+    expect(co.prompt).toBeNull();
     expect(co.label).toBe("H@H Region");
     expect(co.value).toBe("");
     expect(
@@ -99,7 +105,7 @@ describe("parseUconfig", () => {
       value: "1",
       category: { bit: 16, name: "Game CG", cls: "ct5", shown: false },
     });
-    expect(field("rx").category).toBeNull();
+    expect("category" in field("rx")).toBe(false);
 
     const custom = parseUconfig(
       parseDocument(`
@@ -114,7 +120,7 @@ describe("parseUconfig", () => {
       `),
     ).flatMap((entry) => entry.fields);
 
-    expect(custom.map((entry) => entry.category)).toEqual([
+    expect(custom.map((entry) => (entry.kind === "hidden" ? entry.category : null))).toEqual([
       { bit: 256, name: "Non-H", cls: "ct9", shown: true },
       null,
     ]);
@@ -149,7 +155,13 @@ describe("parseUconfig", () => {
     `);
 
     const parsed = parseUconfig(matrix).flatMap((entry) => entry.fields);
-    expect(parsed.map((entry) => [entry.name, entry.label, entry.value])).toEqual([
+    expect(
+      parsed.map((entry) => [
+        entry.name,
+        entry.kind === "checkbox" ? entry.label : null,
+        entry.value,
+      ]),
+    ).toEqual([
       ["xl_1024", "Japanese · Original", "on"],
       ["xl_2048", "Japanese · Translated", ""],
     ]);

@@ -1,7 +1,7 @@
 import type { GalleryPost } from "../data/gallery-actions";
 import { rateGallery } from "../data/gallery-actions";
 import type { GalleryApiConfig, GalleryRating } from "../types";
-import { buttonEl, el } from "./dom";
+import { buttonEl, el, whenAborted } from "./dom";
 import { createPendingAction } from "./pending-action";
 import { HALF_STEPS, halfClass, litHalves, starGlyphs } from "./stars";
 import { countText } from "./text";
@@ -211,7 +211,7 @@ export function ratingControl(options: RatingControlOptions): HTMLElement {
   // The average is display-only; only the viewer's own rating reads as pressed.
   paint(restingValue(), current !== null);
 
-  signal.addEventListener("abort", destroy, { once: true });
+  whenAborted(signal, destroy);
 
   return el(
     "div",

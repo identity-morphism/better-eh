@@ -1,5 +1,5 @@
 import type { ListItem } from "../types";
-import { cleanText, parseNumber } from "./helpers";
+import { cleanText, parseNumber, textOf } from "./helpers";
 import { parseListPage } from "./list";
 import { safeUrl } from "./url";
 
@@ -83,7 +83,7 @@ function folderName(tab: Element): string {
     return fromIcon;
   }
   const labels = tab.querySelectorAll("div");
-  return cleanText(labels[labels.length - 1]?.textContent);
+  return textOf(labels[labels.length - 1]);
 }
 
 interface FolderTabs {

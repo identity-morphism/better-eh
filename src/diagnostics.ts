@@ -7,7 +7,7 @@ interface ScriptManagerInfo {
 }
 
 /** The manager's `@version`, or a marker for a development bundle. */
-export function scriptVersion(): string {
+function scriptVersion(): string {
   const info = (globalThis as unknown as ScriptManagerInfo).GM_info;
   return info?.script?.version ?? "unknown";
 }

@@ -8,6 +8,7 @@
  * fetch of the exact thumbnail page (`?p=<index>`) holding the target page.
  */
 
+import { zeroBasedPageUrl } from "../parse/url";
 import type { GalleryData } from "../types";
 import { buttonEl, el, textInput } from "./dom";
 
@@ -50,22 +51,12 @@ function cacheKey(galleryUrl: string): string {
 
 /** The gallery address for one thumbnail-page index (`?p=`), as the site's pager builds it. */
 function thumbPageUrl(galleryUrl: string, index: number): string {
-  try {
-    const url = new URL(galleryUrl);
-    if (index === 0) {
-      url.searchParams.delete("p");
-    } else {
-      url.searchParams.set("p", String(index));
-    }
-    return url.href;
-  } catch {
-    return galleryUrl;
-  }
+  return zeroBasedPageUrl(galleryUrl, index);
 }
 
 function ingest(cache: ThumbCache, slice: GallerySlice, fetchedIndex: number): void {
   for (const thumb of slice.thumbs) {
-    if (thumb.label >= 1 && thumb.href !== "") {
+    if (thumb.label >= 1 && thumb.href !== null) {
       cache.hrefs.set(thumb.label, thumb.href);
     }
   }
@@ -138,7 +129,7 @@ export interface PageJumpDeps {
   /** View lifetime; aborting it tears the editor down and cancels an in-flight fetch. */
   signal: AbortSignal;
   /** The gallery address whose thumbnails resolve page numbers. */
-  galleryHref: () => string;
+  galleryHref: () => string | null;
   /** Total pages in the gallery, when the current counter carries one. */
   total: () => number | null;
   /** The page currently shown, used to prefill the field. */
@@ -247,7 +238,14 @@ export function bindPageJump(anchor: HTMLElement, deps: PageJumpDeps): PageJumpC
         field.removeAttribute("aria-invalid");
         field.disabled = true;
         go.disabled = true;
-        resolvePageHref(deps.galleryHref(), pageNum, deps.fetchGallery).then(
+        const galleryHref = deps.galleryHref();
+        if (galleryHref === null) {
+          fail("This page does not link back to its gallery.");
+          field.disabled = false;
+          go.disabled = false;
+          return;
+        }
+        resolvePageHref(galleryHref, pageNum, deps.fetchGallery).then(
           (href) => {
             if (deps.signal.aborted) {
               return;

@@ -9,6 +9,7 @@ import {
   liveLastPage,
   progressRatio,
 } from "../data/library";
+import { coverImg } from "./cover-image";
 import { buttonEl, el, icon } from "./dom";
 import { bindPopover } from "./popover";
 
@@ -21,6 +22,14 @@ function continueRow(entry: LibraryEntry, close: () => void, rerender: () => voi
   const title = entryTitle(entry);
   const row = el("div", { class: "continue-item" });
   if (lastPage !== null) {
+    let cover: HTMLImageElement | null = null;
+    if (entry.cover !== undefined) {
+      cover = coverImg({
+        src: entry.cover,
+        className: "continue-cover",
+        onMissing: () => cover?.remove(),
+      });
+    }
     const link = el(
       "a",
       {
@@ -28,15 +37,7 @@ function continueRow(entry: LibraryEntry, close: () => void, rerender: () => voi
         href: lastPage.url,
         title: `${title} — ${lastPage.counter}`,
       },
-      entry.cover !== undefined
-        ? el("img", {
-            class: "continue-cover",
-            src: entry.cover,
-            alt: "",
-            loading: "lazy",
-            decoding: "async",
-          })
-        : null,
+      cover,
     );
     const texts = el("span", { class: "continue-texts" });
     texts.append(
@@ -84,7 +85,7 @@ function continueRow(entry: LibraryEntry, close: () => void, rerender: () => voi
  * (or in this one) is reflected without keeping a second in-memory copy. The library is local, so
  * the popover works signed out.
  */
-export function continueButton(signal?: AbortSignal): HTMLButtonElement {
+export function continueButton(signal: AbortSignal): HTMLButtonElement {
   const button = buttonEl({
     class: "icon-btn topbar-continue",
     "aria-label": "Continue reading",

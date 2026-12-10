@@ -1,12 +1,13 @@
 /**
  * Repository data assets: mirror hosts, fetch policy and refresh cadence.
  *
- * Both tag datasets are published as binary files in this repository rather than in the bundle, so
- * weekly data refreshes do not need a userscript release. Raw GitHub and jsDelivr both send CORS
- * headers, so plain `fetch` works without an `GM_xmlhttpRequest` grant.
+ * Both tag datasets are published as gzipped plain text in this repository rather than in the
+ * bundle, so weekly data refreshes do not need a userscript release. Raw GitHub and jsDelivr both
+ * send CORS headers, so plain `fetch` works without an `GM_xmlhttpRequest` grant.
  */
 
 import { warn } from "../log";
+import { gunzipText } from "./text-codec";
 
 /** How long a downloaded asset is trusted before a refresh is attempted. */
 export const ASSET_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -24,7 +25,7 @@ export function assetUrls(name: string): readonly [string, string] {
   ];
 }
 
-/** Both assets are a few hundred KB; anything past this is a bad mirror, not a slow download. */
+/** Both assets are a few hundred KB gzipped; anything past this is a bad mirror, not a download. */
 const MAX_ASSET_BYTES = 2 * 1024 * 1024;
 
 /** Read a response body up to `limit` bytes, or null when it declares or delivers more. */
@@ -33,7 +34,8 @@ async function readCapped(response: Response, limit: number): Promise<Uint8Array
     return null;
   }
   if (response.body === null) {
-    return new Uint8Array(await response.arrayBuffer());
+    const buffer = await response.arrayBuffer();
+    return buffer.byteLength > limit ? null : new Uint8Array(buffer);
   }
   const reader = response.body.getReader();
   const chunks: Uint8Array[] = [];
@@ -65,16 +67,17 @@ export interface AssetOptions {
 }
 
 /**
- * Download one asset from the first mirror whose bytes decode.
+ * Download one gzipped text asset from the first mirror whose bytes gunzip and decode.
  *
- * A mirror that answers with an HTTP error, invalid data or a network failure is logged and
- * skipped, so one blocked host cannot take the dataset down. Throws when every mirror fails.
+ * A mirror that answers with an HTTP error, invalid gzip, a malformed payload or a network failure
+ * is logged and skipped, so one blocked host cannot take the dataset down. Throws when every mirror
+ * fails.
  */
 export async function fetchAsset<T>(
   urls: readonly string[],
-  decode: (bytes: Uint8Array) => T | null,
+  decode: (text: string) => T | Promise<T>,
   { label, timeoutMs }: AssetOptions,
-): Promise<{ value: T; bytes: Uint8Array }> {
+): Promise<{ value: T; text: string }> {
   for (const url of urls) {
     const controller = timeoutMs === undefined ? null : new AbortController();
     const timer = controller === null ? undefined : setTimeout(() => controller.abort(), timeoutMs);
@@ -95,12 +98,9 @@ export async function fetchAsset<T>(
         warn(`${label} is larger than ${MAX_ASSET_BYTES} bytes`, url);
         continue;
       }
-      const value = decode(bytes);
-      if (value === null) {
-        warn(`${label} returned invalid data`, url);
-        continue;
-      }
-      return { value, bytes };
+      const text = await gunzipText(bytes);
+      const value = await decode(text);
+      return { value, text };
     } catch (error) {
       warn(`${label} failed`, url, error);
     } finally {

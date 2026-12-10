@@ -8,9 +8,8 @@ repo = "local"
 id = "bun-lint"
 name = "bun lint"
 language = "system"
-# The pinned canary binary: `bun lint` does not exist in stable Bun, and the `lint` script
-# resolves to itself there.
-entry = "./node_modules/.bin/bun run scripts/lint.ts --fix"
+# The pinned canary binary, which provides the `lint` subcommand stable Bun lacks.
+entry = "./node_modules/.bin/bun lint --no-script --fix"
 pass_filenames = false
 types_or = ["javascript", "jsx", "ts", "tsx"]
 exclude_types = ["symlink"]

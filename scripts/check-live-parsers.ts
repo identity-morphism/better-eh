@@ -97,7 +97,7 @@ await check("gallery", async () => {
   if (data.thumbs.length === 0) {
     throw new Error("gallery parsed no thumbnails");
   }
-  firstViewerHref = data.firstPageHref ?? data.thumbs[0]?.href ?? null;
+  firstViewerHref = data.thumbs[0]?.href ?? null;
 });
 
 await check("viewer", async () => {

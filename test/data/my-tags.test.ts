@@ -13,11 +13,10 @@ import {
   resetUserTagCache,
   saveTagset,
 } from "../../src/data/my-tags";
-import type { DocumentOptions, HtmlResponse } from "../../src/fetch/loader";
-import { priorityOf } from "../../src/net/priority";
 import type { TagsetState, UserTagState } from "../../src/parse/my-tags";
+import type { DocumentOptions, HtmlResponse } from "../../src/transport/loader";
 import type { GalleryApiConfig } from "../../src/types";
-import { parseDocument } from "../dom";
+import { parseDocument } from "../parse-dom";
 
 const CONFIG: GalleryApiConfig = {
   apiUrl: "https://api.e-hentai.org/api.php",
@@ -478,7 +477,7 @@ describe("preloadUserTags", () => {
     await Promise.all([first, second]);
 
     expect(calls).toHaveLength(1);
-    expect(calls[0]?.priority).toBe(priorityOf("background"));
+    expect(calls[0]?.priority).toBe("background");
     expect(lookupUserTag("female:entry")).toMatchObject({
       watched: true,
       color: "#ff8800",
@@ -877,5 +876,45 @@ describe("tag sets", () => {
     expect(sent[0]?.url).toBe(`${MYTAGS_URL}?tagset=2`);
     expect(sent[0]?.body.getAll("modify_usertags[]")).toEqual(["43"]);
     expect(sent[0]?.body.get("usertag_target")).toBe("0");
+  });
+});
+
+describe("aborted reads", () => {
+  test("applyMyTag propagates the abort instead of reporting a fake update", async () => {
+    const controller = new AbortController();
+    const failure = new Error("view gone");
+    const promise = applyMyTag(
+      "female:entry",
+      { watched: true },
+      deps({
+        signal: controller.signal,
+        loadDocument: () => {
+          controller.abort(failure);
+          return Promise.resolve({ doc: doc(), url: MYTAGS_URL });
+        },
+      }),
+    );
+    await expect(promise).rejects.toBe(failure);
+  });
+
+  test("massUserTags does not purge the cache on an aborted confirmation read", async () => {
+    cacheUserTags(
+      [{ id: 42, name: "female:entry", watched: true, hidden: false, color: "", weight: 10 }],
+      "1",
+    );
+    const controller = new AbortController();
+    const failure = new Error("view gone");
+    await expect(
+      massUserTags([42], "0", {
+        myTagsUrl: MYTAGS_URL,
+        signal: controller.signal,
+        massTag: () => Promise.resolve(),
+        loadDocument: () => {
+          controller.abort(failure);
+          return Promise.resolve({ doc: doc(), url: MYTAGS_URL });
+        },
+      }),
+    ).rejects.toBe(failure);
+    expect(lookupUserTag("female:entry")).toBeDefined();
   });
 });

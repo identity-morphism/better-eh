@@ -3,7 +3,7 @@ import type { GalleryData } from "../../src/types";
 import type { ViewContext } from "../../src/views/context";
 import { renderGallery } from "../../src/views/gallery";
 import type { GalleryViewDeps } from "../../src/views/gallery";
-import { loadFixture } from "../dom";
+import { loadFixture } from "../parse-dom";
 import { installDom, installNoopObservers, mountHost, viewContext } from "./dom";
 
 /** The gallery URL every fixture is parsed against. */
@@ -44,5 +44,6 @@ export function renderGalleryAt(
   ctx: ViewContext = viewContext(),
   deps: GalleryViewDeps = {},
 ): void {
+  host.replaceChildren();
   renderGallery(host, data, ctx, deps);
 }

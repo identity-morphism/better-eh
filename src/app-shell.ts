@@ -1,36 +1,34 @@
-import {
-  HttpError,
-  isAbortError,
-  LoginRequiredError,
-  ParseMismatchError,
-  RateLimitedError,
-  RequestPurgedError,
-} from "./fetch/errors";
-import { log, LOG_TAG } from "./log";
+import { fail, log } from "./log";
 import { registerMenuCommands } from "./menu";
-import { shouldSaveData } from "./net/connection";
-import { isLoginPage, isNotFoundPage } from "./net/http";
-import type { Route } from "./router";
-import { nativeUrl, parseRoute, startLinkInterception } from "./router";
-import type { RouteView } from "./routes/types";
+import { isLoginPage, isNotFoundPage } from "./parse/classify";
+import { ParseMismatchError } from "./parse/errors";
+import { parseRoute, startLinkInterception } from "./router";
+import { nativeUrl } from "./routes/identity";
+import type { Route, RouteView, ShellHistoryState } from "./routes/types";
 import { getSettings } from "./settings";
 import { documentTitle, siteLabel } from "./site";
 import { blockSiteAds } from "./site-ads";
 import { onStorageFailure } from "./store";
 import { loadTagIndex } from "./tags/db";
+import type { NavigatorLike } from "./transport/connection";
+import { shouldSaveData } from "./transport/connection";
+import {
+  HttpError,
+  isAbortError,
+  LoginRequiredError,
+  RateLimitedError,
+  RequestPurgedError,
+} from "./transport/errors";
 import { showBanner } from "./ui/banner";
 import { el } from "./ui/dom";
-import { closeFavoriteMenu } from "./ui/favmenu";
 import { loginGate } from "./ui/login-gate";
 import { advancePage } from "./ui/page-advance";
 import { restoreScrollWhenReady } from "./ui/scroll-restore";
+import { siteNav } from "./ui/site-nav";
 import { nativePageAction, statePanel } from "./ui/state-panel";
-import { trackStickyChrome } from "./ui/sticky";
 import { injectStyles, isAppStyle } from "./ui/styles";
 import { showToast } from "./ui/toast";
-import { siteNav } from "./ui/topbar";
 import { createViewLifecycle } from "./view-lifecycle";
-import { resetViewMode } from "./view-mode";
 import type { ViewContext } from "./views/context";
 
 /** The browser's own address surface, as the shell uses it. */
@@ -60,7 +58,7 @@ export interface ShellEnvironment {
   location: ShellLocation;
   history: ShellHistory;
   document: Document;
-  navigator: Pick<Navigator, "onLine">;
+  navigator: Pick<Navigator, "onLine"> & NavigatorLike;
   window: Window;
   /** Defer one call without depending on the global timer. */
   setTimeout(handler: () => void, timeoutMs?: number): number;
@@ -115,10 +113,25 @@ export function createAppShell(env: ShellEnvironment): AppShell {
   let stopScrollRestore: (() => void) | null = null;
   let stopNativeErrorGuard: (() => void) | null = null;
   let stopSiteAds: (() => void) | null = null;
+  let booted = false;
 
-  function historyState(): Record<string, unknown> {
+  function historyState(): ShellHistoryState {
     const state = env.history.state;
-    return typeof state === "object" && state !== null ? (state as Record<string, unknown>) : {};
+    if (typeof state !== "object" || state === null) {
+      return {};
+    }
+    const record = state as Record<string, unknown>;
+    const typed: ShellHistoryState = {};
+    if (typeof record.eh === "boolean") {
+      typed.eh = record.eh;
+    }
+    if (typeof record.scrollY === "number") {
+      typed.scrollY = record.scrollY;
+    }
+    if (typeof record.fromGallery === "boolean") {
+      typed.fromGallery = record.fromGallery;
+    }
+    return typed;
   }
 
   /**
@@ -173,12 +186,10 @@ export function createAppShell(env: ShellEnvironment): AppShell {
     return stop;
   }
 
+  // Only the host (this shell's own element) and the retrying restore (bound to this shell's
+  // window and document) are overrides; every other step defaults inside the lifecycle.
   const lifecycle = createViewLifecycle({
     host: () => viewHost,
-    closePanels: closeFavoriteMenu,
-    resetViewMode,
-    trackSticky: trackStickyChrome,
-    scrollTo: (y) => viewWindow.scrollTo(0, y),
     restoreScroll,
   });
 
@@ -344,6 +355,25 @@ export function createAppShell(env: ShellEnvironment): AppShell {
     registerMenuCommands();
   }
 
+  /**
+   * The one boot-failure decision: a parse mismatch hands the tab to the site's own page, a login
+   * wall gets a shell of its own so the signed-out first load is not stuck behind the site's wall,
+   * and anything else reveals the document as-is.
+   */
+  function failBoot(error: unknown, route: Route): void {
+    fail("startup failed", error);
+    if (error instanceof ParseMismatchError) {
+      revealDocument();
+      env.location.replace(nativeUrl(env.location.href));
+      return;
+    }
+    if (error instanceof LoginRequiredError) {
+      ensureShell();
+      errorView(error, route);
+    }
+    revealDocument();
+  }
+
   function setLoading(active: boolean): void {
     doc.body.classList.toggle("is-loading", active);
     if (active) {
@@ -353,15 +383,22 @@ export function createAppShell(env: ShellEnvironment): AppShell {
     }
   }
 
-  function viewContext(route: Route, signal: AbortSignal): ViewContext {
+  function viewContext(route: Route, signal: AbortSignal, heading?: string): ViewContext {
     return {
       signal,
+      heading,
+      fromGallery: historyState().fromGallery === true,
       navigate,
+      replaceHash: (hash) => {
+        const url = new URL(env.url());
+        url.hash = hash;
+        env.history.replaceState({ ...historyState(), eh: true }, "", url.href);
+      },
       reload: () => {
         void transition(route, viewWindow.scrollY, { fresh: true });
       },
       invalidate: () => {
-        routeView(route).invalidate?.(route);
+        routeView(route).invalidate(route);
       },
       setLeaveGuard: (guard) => {
         lifecycle.setLeaveGuard(guard);
@@ -382,7 +419,7 @@ export function createAppShell(env: ShellEnvironment): AppShell {
       scrollY,
       focus,
       render: (host, signal) => {
-        view.render(host, data, viewContext(route, signal), route);
+        view.render(host, data, viewContext(route, signal, view.heading?.(data)), route);
       },
     });
   }
@@ -418,7 +455,7 @@ export function createAppShell(env: ShellEnvironment): AppShell {
       message = "Check your connection, then retry.";
     } else {
       // The raw text ("Failed to fetch", a parser stack) belongs in the console, not on screen.
-      console.error(LOG_TAG, "unhandled route error", error);
+      fail("unhandled route error", error);
       message = "The page could not be loaded. Retry, or open the site's own version below.";
       detail = "If this keeps happening, the site layout may have changed.";
     }
@@ -499,11 +536,11 @@ export function createAppShell(env: ShellEnvironment): AppShell {
       if (error instanceof ParseMismatchError) {
         // The owned view cannot trust this document. Replace the entry with the site's own page so
         // the back button cannot land on the owned URL and fall back again.
-        console.error(LOG_TAG, "parse mismatch, opening the native page", error);
+        fail("parse mismatch, opening the native page", error);
         env.location.replace(nativeUrl(route.url));
         return;
       }
-      console.error(LOG_TAG, "navigation failed", error);
+      fail("navigation failed", error);
       errorView(error, route);
     } finally {
       if (id === navId) {
@@ -574,8 +611,7 @@ export function createAppShell(env: ShellEnvironment): AppShell {
     if (prepared.route.url !== env.location.href) {
       env.history.replaceState(event.state, "", prepared.route.url);
     }
-    const state = event.state as { scrollY?: number } | null;
-    void transition(prepared.route, state?.scrollY ?? 0);
+    void transition(prepared.route, historyState().scrollY ?? 0);
   }
 
   /** Run a warm-up once the browser is idle; engines without the API get a task instead. */
@@ -610,7 +646,7 @@ export function createAppShell(env: ShellEnvironment): AppShell {
     }
 
     const initial = view.parse(doc, initialRoute);
-    view.seed?.(initialRoute, initial);
+    view.seed(initialRoute, initial);
     ensureShell();
     // The shell owns the body now, so a refused write can be reported instead of vanishing.
     let storageWarned = false;
@@ -625,7 +661,7 @@ export function createAppShell(env: ShellEnvironment): AppShell {
     try {
       present(initialRoute, view, initial, 0, false);
     } catch (error) {
-      console.error(LOG_TAG, "initial render failed", error);
+      fail("initial render failed", error);
       errorView(error, initialRoute);
     }
     revealDocument();
@@ -643,10 +679,14 @@ export function createAppShell(env: ShellEnvironment): AppShell {
 
   return {
     boot(): void {
+      if (booted) {
+        return;
+      }
       const route = parseRoute(env.url(), env.url());
       if (route.kind === "native") {
         return;
       }
+      booted = true;
 
       // Native routes keep the site's own page, ads included; owned routes do not need its loader.
       stopSiteAds = blockSiteAds();
@@ -669,21 +709,7 @@ export function createAppShell(env: ShellEnvironment): AppShell {
         try {
           startOwned(prepared.route);
         } catch (error) {
-          console.error(LOG_TAG, "startup failed", error);
-          if (error instanceof ParseMismatchError) {
-            // The document is hidden and the shell may not exist yet; the site's own page is
-            // next.
-            revealDocument();
-            env.location.replace(nativeUrl(env.location.href));
-            return;
-          }
-          // A signed-out first load has no shell yet, so the site's own login wall would stay
-          // visible.
-          if (error instanceof LoginRequiredError) {
-            ensureShell();
-            errorView(error, prepared.route);
-          }
-          revealDocument();
+          failBoot(error, prepared.route);
         }
       };
 

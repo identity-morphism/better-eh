@@ -31,6 +31,7 @@ let host: HTMLElement;
 let navigations: string[];
 
 function render(search: string): void {
+  host.replaceChildren();
   const url = new URL(`https://e-hentai.org/?${search}`);
   Object.assign(globalThis, { location: url });
   renderList(
@@ -238,7 +239,7 @@ describe("renderList", () => {
     }
     renderList(
       host,
-      { ...ONE, items: [{ ...item, favorite: { folder: "Read later", slot: 2 } }] },
+      { ...ONE, items: [{ ...item, favorite: { kind: "folder", folder: "Read later", slot: 2 } }] },
       parseSearchQuery(url),
       viewContext(),
     );

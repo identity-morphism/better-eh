@@ -16,8 +16,7 @@ function slice(start: number, end: number, total: number, paginated = true): Gal
         label,
         sprite: "https://img.example/sprite.jpg",
         x: 0,
-        width: 100,
-        height: 140,
+        size: { width: 100, height: 140 },
         spriteCount: 1,
       };
     }),

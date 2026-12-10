@@ -109,9 +109,9 @@ bun run release patch --push
 - Toplists are an e-hentai.org feature; ExHentai answers `/toplist.php` with a 404, so the tab is
   hidden there.
 - Gallery report and petition actions link to the site's own pages.
-- Tag data: the embedded core holds about 1,500 popular tags (~30 KB of source). The full ~400 KB
-  front-coded index (~220 KB gzipped) downloads after the first owned page renders, replaces the
-  core and is cached a week; popularity (~14 KB) is fetched separately, also cached a week. A failed
+- Tag data: the embedded core holds about 1,500 popular tags (~53 KB of plain-text source). The
+  full gzipped text index (~225 KB) downloads after the first owned page renders, replaces the
+  core and is cached a week; popularity (~21 KB gzipped) is fetched separately, also cached a week. A failed
   download leaves the core, so less-common tags stay missing until a retry succeeds.
 - The reader has a numeric page jump (`G` or clicking the counter) but no thumbnail rail: a viewer
   document carries only the current page's links, so the first jump in a gallery fetches the
@@ -135,10 +135,10 @@ Strip session values from logs and screenshots before posting.
 - **EhTagTranslation** — namespace and tag names come from
   [EhTagTranslation/Database](https://github.com/EhTagTranslation/Database) via its
   [DatabaseReleases](https://github.com/EhTagTranslation/DatabaseReleases) artifact. This project
-  redistributes only the compact front-coded key list (`assets/tag-index.bin`).
+  redistributes only the compact gzipped key list (`assets/tag-index.txt.gz`).
 - **e-hentai-tag-count** — gallery popularity counts come from
   [mokurin000/e-hentai-tag-count](https://github.com/mokurin000/e-hentai-tag-count), reduced to the
-  compact `assets/tag-counts.bin` snapshot.
+  compact `assets/tag-counts.txt.gz` snapshot.
 - **Pepper&Carrot** — the README screenshots use cover art and pages from
   [Pepper&Carrot](https://www.peppercarrot.com/) by David Revoy, licensed
   [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

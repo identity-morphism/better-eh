@@ -1,7 +1,11 @@
 import { beforeEach, describe, expect, test, vi } from "bun:test";
 
 import type { FavoriteMark } from "../../src/types";
-import { closeFavoriteMenu, createStatusRegion, openFavoriteMenu } from "../../src/ui/favmenu";
+import {
+  closeFavoriteMenu,
+  createStatusRegion,
+  openFavoriteMenu,
+} from "../../src/ui/favmenu-panel";
 import type { FavoriteState } from "../../src/ui/favorite-state";
 import { createFavoriteState } from "../../src/ui/favorite-state";
 import { closePopovers } from "../../src/ui/popover";
@@ -69,14 +73,16 @@ describe("favorite menu status region", () => {
       return document.querySelector<HTMLElement>(".fav-item.is-current");
     };
 
-    const bySlot = await openWith(favoriteState({ folder: "Good Stuff", slot: 1 }));
+    const bySlot = await openWith(favoriteState({ kind: "folder", folder: "Good Stuff", slot: 1 }));
     expect(bySlot?.textContent).toContain("Good Stuff");
     expect(bySlot?.getAttribute("aria-current")).toBe("true");
     expect(document.querySelectorAll(".fav-item.is-current")).toHaveLength(1);
     expect(bySlot?.querySelector(".fav-check")?.textContent).toBe("✓");
 
     closeFavoriteMenu();
-    const byName = await openWith(favoriteState({ folder: "plan to read", slot: null }));
+    const byName = await openWith(
+      favoriteState({ kind: "folder", folder: "plan to read", slot: null }),
+    );
     expect(byName?.textContent).toContain("Plan to Read");
   });
 
@@ -123,7 +129,7 @@ describe("favorite menu status region", () => {
 
     openFavoriteMenu({
       anchor,
-      state: favoriteState({ folder: "Good Stuff", slot: 1 }),
+      state: favoriteState({ kind: "folder", folder: "Good Stuff", slot: 1 }),
       loadFolders: () =>
         Promise.resolve([
           { slot: 1, name: "Good Stuff", color: "#c8c8c8" },
@@ -157,7 +163,7 @@ describe("favorite menu status region", () => {
 
     openFavoriteMenu({
       anchor,
-      state: favoriteState({ folder: "Good Stuff", slot: 1 }),
+      state: favoriteState({ kind: "folder", folder: "Good Stuff", slot: 1 }),
       loadFolders: () =>
         Promise.resolve([
           { slot: 1, name: "Good Stuff", color: "#c8c8c8" },

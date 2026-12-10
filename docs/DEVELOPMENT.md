@@ -5,9 +5,9 @@
 - [Bun](https://bun.sh/) bundles, type-checks, lints, formats and serves. The exact canary is pinned
   twice in `package.json` (`packageManager` and the `bun` devDependency); every script that runs
   JavaScript goes through `./node_modules/.bin/bun`, and CI bootstraps with released 1.4.4 only to
-  install that binary. `prek` runs the same pinned commands. Stable Bun has no `bun lint`, so
-  `bun run lint` goes through `scripts/lint.ts`, which reports the mismatch instead of letting
-  `bun lint` resolve back to the `lint` script and exit 0.
+  install that binary. `prek` runs the same pinned commands. Every script invokes the pinned
+  binary directly (`./node_modules/.bin/bun lint --no-script`), so the stable bootstrap Bun never
+  interprets a subcommand it lacks; the canary provides `lint`, `fmt` and `check` itself.
 - Tailwind CSS v4 is compiled by `build.ts`; no separate step is required.
 
 ## Setup
@@ -22,18 +22,17 @@ bun install
 bun run check            # format check + lint + type check
 bun run test             # fixtures across parse, fetch, routes, viewer and ui; one global per file
 bun run test:coverage    # the same suite, then the src/ line-coverage floor CI enforces
-bun run coverage:html    # same lcov run, rendered to .cache/coverage/html/index.html
 bun run test:browser     # built userscript smoke gate (Playwright, local fixtures, axe)
 bun run check:header     # built bundle metadata: matches, grants, update URLs, version
 bun run typecheck        # built-in type checker through the pinned Bun
-bun run lint             # bun lint through scripts/lint.ts
+bun run lint             # pinned bun lint
 bun run lint:fix         # bun lint --fix
 bun run format           # bun fmt
 bun run format:check     # bun fmt --check
 bun run check:pr-version # fails when a pull request moves the release version
 ```
 
-Lint and format options live in [`bunfig.toml`](../bunfig.toml). Bun has no DOM: `test/dom.ts`
+Lint and format options live in [`bunfig.toml`](../bunfig.toml). Bun has no DOM: `test/ui/dom.ts`
 supplies a linkedom document over `test/fixtures/`, and `bunfig.toml` preloads `test/setup.ts`,
 which stubs `GM_getValue`/`GM_setValue`.
 
@@ -49,12 +48,14 @@ PORT=8081 bun run dev   # --port 8081 / --port=8081 also work when :8080 is take
 injected with `GM_addStyle` next to the viewer stylesheet.
 
 **Two stylesheets, two cascade roles.** `.cache/app.css` sits entirely inside Tailwind layers
-(`theme`, `base`, `components`, `utilities`); `src/style.css` is injected unlayered and outside the
-pipeline. Unlayered beats layered regardless of specificity, so the viewer sheet outranks the whole
-app: keep every selector in it viewer-scoped (`#id`, `body.<state>`, or a
-`reader-`/`hud-`/`img-error-`/`page-nav-` class), because one unscoped rule there silently outranks
-the app. The rule cuts both ways: a page's own unlayered CSS outranks every layered app rule, and
-the fixture and smoke pages carry no site CSS, so no gate observes that contest.
+(`theme`, `base`, `components`, `utilities`); `src/style.css` is injected by a second `GM_addStyle`
+call, unlayered and outside the pipeline. Unlayered beats layered regardless of specificity, so the
+viewer sheet outranks the whole app: keep every selector in it viewer-scoped (`#id`, `body.<state>`,
+`html:has(…)`, or a `reader-`/`hud-`/`img-error-`/`page-nav-` class), because one unscoped rule
+there silently outranks the app. `test/ui/style-scope.test.ts` enforces the scoping and snapshots
+the Tailwind import order. The rule cuts both ways: a page's own unlayered CSS outranks every
+layered app rule, and the fixture and smoke pages carry no site CSS, so no gate observes that
+contest.
 
 **Live reload.** The dev server serves `http://localhost:8080/better-eh.user.js`. Open that URL and
 click **Track external edits** (not "Install") in the Violentmonkey installer, then tick **Reload
@@ -65,7 +66,7 @@ A rebuild is a full page reload, and `localhost` installs have "check for update
 ([violentmonkey#1020](https://github.com/violentmonkey/violentmonkey/issues/1020)), so reinstall
 from the URL after closing the installer tab.
 
-**Size budget**: at most 700 KiB raw and 170 KiB gzipped, the size a manager downloads.
+**Size budget**: at most 1024 KiB raw and 256 KiB gzipped (the limits in `scripts/check-bundle-size.ts`, the one place they are defined), with per-part ceilings for the app CSS (140 KiB), viewer sheet (25 KiB) and embedded vocabulary (56 KiB, plain text since the sixth audit pass); the gzip figure is the size a manager downloads.
 `bun run check:size` enforces both, prints the measured sizes, and prints the app CSS, viewer sheet
 and embedded vocabulary as a share of the raw bundle. `bun run check:header` checks the same file's
 metadata: both matches, the four grants, `@noframes`, `@run-at document-start`, update URLs,
@@ -135,8 +136,8 @@ The build publishes Bun's output verbatim: no formatter or minifier, and Tailwin
 ## Tag data refresh
 
 `Update tag popularity` (Mondays 05:17 UTC) and `Update tag vocabulary` (Mondays 05:47 UTC) rewrite
-`assets/*.bin` and regenerate `src/tags/core-vocabulary.ts`, and exit when the upstream release has
-not moved. A real refresh also changes the built bundle, because it inlines the core counts; the
+`assets/*.txt.gz` and regenerate `src/tags/core-vocabulary.ts`, and exit when the upstream release
+has not moved (an unchanged body keeps its header `built=` stamp, so the bytes stay identical). A real refresh also changes the built bundle, because it inlines the core counts; the
 release build picks that up, so the refresh pull request never touches `dist/`.
 
 Master requires the `check` status, and only a run triggered by `push`, `pull_request` (or
@@ -145,8 +146,8 @@ Master requires the `check` status, and only a run triggered by `push`, `pull_re
 run. So `scripts/publish-data.ts` publishes through the `TAG_DATA_TOKEN` secret (fine-grained,
 **Contents** and **Pull requests** write): it commits the refreshed data and bundle on the runner,
 force-pushes `automation/tag-popularity` (or `automation/tag-vocabulary`), opens the pull request
-with that token so `ci.yml` runs, waits for `mergeStateStatus` `CLEAN`, and squash-merges with
-`--match-head-commit`. A rerun reuses the open pull request and overwrites the branch. Missing
+with that token so `ci.yml` runs, watches its checks with `gh pr checks --watch`, and
+squash-merges with `--match-head-commit` (retrying through check-registration lag). A rerun reuses the open pull request and overwrites the branch. Missing
 secret: `TAG_DATA_TOKEN is required`; missing token event: the merge stays `BLOCKED`. Rerun from the
 Actions tab or `gh workflow run update-tag-counts.yml`.
 
@@ -160,12 +161,11 @@ Actions tab or `gh workflow run update-tag-counts.yml`.
 - Posted-date ranges use app-owned `eh_since`/`eh_until`, not site filters. Boot rewrites the range
   to the site's date cursor (`seek`) and bounds results client-side; the pager's Seek field still
   uses the site cursor.
-- Storage keys: tag index `eh:tag-index:v2` and popularity `eh:tag-counts:v3` (both refreshed
-  weekly), `eh:tag-usage:v1`, `eh:tag-completions:v1`, `eh:search-history:v1`, quick tags
-  `eh:saved-expressions:v1` (old name kept), `eh:library:v1` (migrates `eh:resume:v1`), the tab's `eh:search-context:v1` and
-  `eh:search-draft:v1`, remembered filters `eh:list-filters:v1`, and the filter panel's
-  `eh:list-filters-open:v1`. The embedded core powers suggestions before any download; the full
-  index upgrades in the background and refreshes weekly.
+- Storage keys: every key string is defined once in `src/storage-keys.ts` (envelope versions stay
+  per module). The tag caches are `eh:tag-index:v3` and `eh:tag-counts:v4` (plain-text payloads
+  since the text codecs); the embedded core powers suggestions before any download, the full index
+  upgrades in the background and refreshes weekly, and the cache stamp is the asset header's
+  `built=` time, not the download time.
 - Picking a suggestion teaches the combobox that tag for the exact typed prefix (namespace-scoped
   searches learn their own). Remembered picks outweigh the popularity prior, halve every 30 days,
   expire after 90 days, and stay in a bounded 256-entry store.

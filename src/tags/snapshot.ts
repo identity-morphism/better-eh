@@ -11,6 +11,7 @@
 
 import { createEmitter } from "../emitter";
 import { warn } from "../log";
+import type { Store } from "../store";
 
 /** A value read from storage together with the time it was stored. */
 export interface CachedSnapshot<T> {
@@ -31,6 +32,8 @@ export interface SnapshotOptions<T> {
   readCache: () => CachedSnapshot<T> | null;
   /** Persist a downloaded value and its stamp. */
   writeCache: (value: T, updated: number) => void;
+  /** Stamp for a downloaded value; defaults to the download time. Assets pass their build time. */
+  stamp?: (value: T) => number;
   /** What a failed download does: reject the load, or resolve with the cached value. */
   onError: "throw" | "cached";
 }
@@ -61,7 +64,7 @@ export interface Snapshot<T> {
 }
 
 export function createSnapshot<T>(options: SnapshotOptions<T>): Snapshot<T> {
-  const { label, ttlMs, retryMs, load: download, readCache, writeCache, onError } = options;
+  const { label, ttlMs, retryMs, load: download, readCache, writeCache, stamp, onError } = options;
 
   let current: CachedSnapshot<T> | null = null;
   let cacheRead = false;
@@ -105,7 +108,7 @@ export function createSnapshot<T>(options: SnapshotOptions<T>): Snapshot<T> {
         if (token !== generation) {
           return cached()?.value ?? value;
         }
-        const updated = Date.now();
+        const updated = stamp?.(value) ?? Date.now();
         current = { value, updated };
         cacheRead = true;
         writeCache(value, updated);
@@ -187,6 +190,56 @@ export function createSnapshot<T>(options: SnapshotOptions<T>): Snapshot<T> {
       cacheRead = false;
       inFlight = null;
       lastAttempt = 0;
+    },
+  };
+}
+
+/** Options for {@link createAssetSnapshot}: the stored shape stays with the adapter. */
+export interface AssetSnapshotOptions<Stored, T> {
+  label: string;
+  ttlMs: number;
+  retryMs: number;
+  onError: "throw" | "cached";
+  /** The adapter's own record store (key, version, decode). */
+  store: Store<Stored>;
+  /** Decode one stored record; `null` when absent or unusable. */
+  decodeStored: (stored: Stored) => CachedSnapshot<T> | null;
+  /** Encode a downloaded value for storage. */
+  encodeStored: (value: T, updated: number) => Stored;
+  /** Download and decode the remote asset. */
+  download: () => Promise<T>;
+  /** The asset's own build stamp, carried by the value; 0 when the asset has none. */
+  updatedOf: (value: T) => number;
+}
+
+export interface AssetSnapshot<T> {
+  snapshot: Snapshot<T>;
+  /** Forget the in-memory value and drop the stored record. */
+  clearCache(): void;
+}
+
+/**
+ * One stored-asset snapshot: the store reading, cache decode/encode and download wiring the tag
+ * index and popularity adapters repeated around {@link createSnapshot}.
+ */
+export function createAssetSnapshot<Stored, T>(
+  options: AssetSnapshotOptions<Stored, T>,
+): AssetSnapshot<T> {
+  const snapshot = createSnapshot<T>({
+    label: options.label,
+    ttlMs: options.ttlMs,
+    retryMs: options.retryMs,
+    load: options.download,
+    readCache: () => options.decodeStored(options.store.read()),
+    writeCache: (value, updated) => options.store.write(options.encodeStored(value, updated)),
+    stamp: options.updatedOf,
+    onError: options.onError,
+  });
+  return {
+    snapshot,
+    clearCache: () => {
+      snapshot.reset();
+      options.store.remove();
     },
   };
 }

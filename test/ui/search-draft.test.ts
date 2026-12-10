@@ -1,10 +1,16 @@
-import { beforeEach, describe, expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 
 import { emptySearchQuery } from "../../src/parse/query";
-import { getSearchDraft, setSearchDraftText, setSearchQuery } from "../../src/search-draft";
 import { installDom } from "./dom";
 
 const DRAFT_KEY = "eh:search-draft:v1";
+
+// The draft module binds its flush listeners once, to the window and document installed at
+// import time, so the DOM must be in place before the module loads. One window serves both
+// cases; each case resets state through the committed query.
+installDom();
+const { getSearchDraft, setSearchDraftText, setSearchQuery } =
+  await import("../../src/search-draft");
 
 /** A sessionStorage stand-in; the store adapter reads it lazily from the global. */
 function installStorage(): Map<string, string> {
@@ -35,10 +41,6 @@ function storedDraft(entries: Map<string, string>): unknown {
   }
   return parsed.values;
 }
-
-beforeEach(() => {
-  installDom();
-});
 
 describe("draft persistence", () => {
   test("keeps typing in memory and persists only when the page hides", () => {

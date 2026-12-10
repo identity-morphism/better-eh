@@ -1,50 +1,70 @@
 import { isRecord } from "../guards";
 import type { SearchFilters, SearchQuery } from "../parse/query";
-import { emptySearchFilters, parseSearchQuery, writeSearchFilters } from "../parse/query";
+import {
+  emptySearchFilters,
+  FILTER_DESCRIPTORS,
+  FILTER_PARAMS,
+  hasAdvancedFilters,
+  parseSearchQuery,
+  setFilterField,
+  writeSearchFilters,
+} from "../parse/query";
 import { categoryPathBit } from "../routes/identity";
 import type { RouteOf } from "../routes/types";
+import { STORAGE_KEYS } from "../storage-keys";
 import { createStore, gmStorage } from "../store";
 
-const KEY = "eh:list-filters:v1";
-const PANEL_KEY = "eh:list-filters-open:v1";
 const VERSION = 1;
 
-/** URL parameters that mean the address already chose its own filters. */
-const FILTER_PARAMS = [
-  "f_cats",
-  "f_srdd",
-  "f_sh",
-  "f_sto",
-  "f_spf",
-  "f_spt",
-  "f_sfl",
-  "f_sfu",
-  "f_sft",
-  "f_sname",
-  "f_stags",
-  "f_sdesc",
-  "f_storr",
-  "f_sdt1",
-  "f_sdt2",
-  "eh_since",
-  "eh_until",
-] as const;
-
-function isStoredFilters(value: unknown): value is Partial<SearchFilters> {
-  return isRecord(value);
+/**
+ * Field-by-field validation of a stored filter record, like the library's entry normaliser. Unknown
+ * fields are dropped and wrongly typed fields fall back to the empty filter. The descriptor table
+ * in `parse/query.ts` is the field inventory, so a new filter validates itself here.
+ */
+function normalizeStoredFilters(value: unknown): Partial<SearchFilters> {
+  if (!isRecord(value)) {
+    return {};
+  }
+  const out: Partial<SearchFilters> = {};
+  for (const descriptor of FILTER_DESCRIPTORS) {
+    const fieldValue = value[descriptor.key];
+    switch (descriptor.kind) {
+      case "number":
+        if (typeof fieldValue === "number" && Number.isFinite(fieldValue)) {
+          setFilterField(out, descriptor.key, fieldValue);
+        }
+        break;
+      case "string":
+        if (typeof fieldValue === "string") {
+          setFilterField(out, descriptor.key, fieldValue);
+        }
+        break;
+      case "boolean":
+        if (typeof fieldValue === "boolean") {
+          setFilterField(out, descriptor.key, fieldValue);
+        }
+        break;
+    }
+  }
+  return out;
 }
 
 const filters = createStore<Partial<SearchFilters>>(
-  { key: KEY, version: VERSION, empty: () => ({}), guard: isStoredFilters },
+  {
+    key: STORAGE_KEYS.listFilters,
+    version: VERSION,
+    empty: () => ({}),
+    decode: normalizeStoredFilters,
+  },
   gmStorage(),
 );
 
 const panel = createStore<boolean>(
   {
-    key: PANEL_KEY,
+    key: STORAGE_KEYS.listFiltersPanel,
     version: VERSION,
     empty: () => false,
-    guard: (value): value is boolean => typeof value === "boolean",
+    decode: (value) => (typeof value === "boolean" ? value : false),
   },
   gmStorage(),
 );
@@ -70,9 +90,7 @@ export function setListPanelOpen(open: boolean): void {
 }
 
 function hasFilters(prefs: SearchFilters): boolean {
-  const params = new URLSearchParams();
-  writeSearchFilters(params, prefs);
-  return params.toString() !== "";
+  return prefs.cats !== 0 || hasAdvancedFilters(prefs);
 }
 
 /**

@@ -1,31 +1,50 @@
 import { SITE_PATHS } from "../site";
-import { cleanText, parseNumber } from "./helpers";
+import type { CategoryRef } from "../types";
+import { anchorHref, cleanText, parseNumber, rowCells, tdCells, textOf } from "./helpers";
 import { parseListPage } from "./list";
 import { pagerData, pagerTable } from "./pager";
-import { GALLERY_PATH, safeUrl } from "./url";
+import { galleryIdentity, safeUrl } from "./url";
 
 export interface ToplistTab {
   label: string;
   href: string;
-  group: string;
+  /** Period group the tab belongs to, or null when it is ungrouped. */
+  group: string | null;
   active: boolean;
 }
 
-export interface ToplistEntry {
-  rank: number;
-  label: string;
-  href: string | null;
-  gid: string | null;
-  /** Secondary metric shown after the rank: view count on gallery lists, score on user lists. */
-  score: string | null;
-  /** Gallery rows carry the same metadata the result cards show; user rows leave these null. */
-  uploader: string | null;
-  uploaderHref: string | null;
-  posted: string;
-  pages: number | null;
-  category: { name: string; cls: string } | null;
-  torrentsHref: string | null;
-}
+/** One ranked row: a gallery result, a user row, or a bare overview row. */
+export type ToplistEntry =
+  | {
+      kind: "gallery";
+      rank: number;
+      label: string;
+      href: string;
+      gid: string;
+      /** View count shown after the rank, or null when the row prints none. */
+      score: string | null;
+      uploader: string | null;
+      uploaderHref: string | null;
+      posted: string | null;
+      pages: number | null;
+      category: CategoryRef | null;
+      torrentsHref: string | null;
+    }
+  | {
+      kind: "user";
+      rank: number;
+      label: string;
+      href: string | null;
+      /** Score shown after the rank, or null when the row prints none. */
+      score: string | null;
+    }
+  | {
+      kind: "overview";
+      rank: number;
+      label: string;
+      href: string | null;
+      gid: string | null;
+    };
 
 export interface ToplistSection {
   title: string;
@@ -85,17 +104,17 @@ interface TabSource {
   label: string;
 }
 
-function periodFor(key: string, label: string): string {
+function periodFor(key: string, label: string): string | null {
   const digit = key.slice(-1);
   const byDigit = PERIODS.find((period) => period.digit === digit);
   if (byDigit) {
     return byDigit.name;
   }
-  return PERIODS.find((period) => label.endsWith(period.name))?.name ?? "";
+  return PERIODS.find((period) => label.endsWith(period.name))?.name ?? null;
 }
 
-function labelFor(rawLabel: string, period: string): string {
-  if (period !== "" && rawLabel.endsWith(period)) {
+function labelFor(rawLabel: string, period: string | null): string {
+  if (period !== null && rawLabel.endsWith(period)) {
     const stripped = cleanText(rawLabel.slice(0, -period.length));
     if (stripped !== "") {
       return stripped;
@@ -107,25 +126,6 @@ function labelFor(rawLabel: string, period: string): string {
 /** The `tl` value of a URL, or null when it is absent or unparsable. */
 function toplistKey(url: string | null): string | null {
   return url === null ? null : (safeUrl(url)?.searchParams.get("tl") ?? null);
-}
-
-/**
- * Resolve one anchor against the page URL once, yielding both the absolute href and its gallery id.
- * Rows otherwise parse the same href twice, once for the link and once for the identity.
- */
-function resolveAnchor(
-  anchor: Element | null | undefined,
-  base: string,
-): { href: string | null; gid: string | null } {
-  const raw = anchor?.getAttribute("href");
-  if (raw === null || raw === undefined) {
-    return { href: null, gid: null };
-  }
-  const url = safeUrl(raw, base);
-  if (url === null) {
-    return { href: null, gid: null };
-  }
-  return { href: url.href, gid: GALLERY_PATH.exec(url.pathname)?.[1] ?? null };
 }
 
 function buildTabs(sources: readonly TabSource[], requested: string | null): ToplistTab[] {
@@ -177,10 +177,8 @@ function galleryMetrics(doc: Document, url: string): Map<string, Metric> {
   const metrics = new Map<string, Metric>();
 
   for (const row of doc.querySelectorAll("table.itg tr")) {
-    // linkedom rows have no `cells`; children keep the same order and cells in a real DOM.
-    const tableRow = row as unknown as { cells?: HTMLCollection };
     let cell: Element | undefined;
-    for (const candidate of tableRow.cells ?? row.children) {
+    for (const candidate of rowCells(row)) {
       if (candidate.tagName === "TD") {
         cell = candidate;
         break;
@@ -189,7 +187,7 @@ function galleryMetrics(doc: Document, url: string): Map<string, Metric> {
     if (!cell) {
       continue;
     }
-    const gid = resolveAnchor(row.querySelector("a[href*='/g/']"), url).gid;
+    const gid = galleryIdentity(anchorHref(row.querySelector("a[href*='/g/']"), url))?.gid;
     if (!gid) {
       continue;
     }
@@ -197,7 +195,7 @@ function galleryMetrics(doc: Document, url: string): Map<string, Metric> {
     let score: string | null = null;
     let index = 0;
     for (const line of cell.querySelectorAll("p")) {
-      const text = cleanText(line.textContent);
+      const text = textOf(line);
       if (index === 0) {
         rank = parseNumber(text);
       } else if (index === 1) {
@@ -220,6 +218,7 @@ function galleryEntries(doc: Document, url: string): ToplistEntry[] {
   return page.items.map((item, index) => {
     const metric = metrics.get(item.gid);
     return {
+      kind: "gallery" as const,
       rank: metric?.rank ?? index + 1,
       label: item.title.primary,
       href: item.href,
@@ -243,7 +242,7 @@ function userEntries(doc: Document, url: string): ToplistEntry[] {
     const ranks: Element[] = [];
     const scores: Element[] = [];
     const links: (Element | null)[] = [];
-    for (const cell of row.children) {
+    for (const cell of tdCells(row)) {
       if (cell.classList.contains("dr")) {
         ranks.push(cell);
       } else if (cell.classList.contains("ds")) {
@@ -260,17 +259,11 @@ function userEntries(doc: Document, url: string): ToplistEntry[] {
       }
       const anchor = links[index] ?? null;
       entries.push({
+        kind: "user",
         rank,
-        label: cleanText(anchor?.textContent) || cleanText(cell.textContent),
-        href: resolveAnchor(anchor, url).href,
-        gid: null,
-        score: cleanText(scores[index]?.textContent) || null,
-        uploader: null,
-        uploaderHref: null,
-        posted: "",
-        pages: null,
-        category: null,
-        torrentsHref: null,
+        label: textOf(anchor) || textOf(cell),
+        href: anchorHref(anchor, url),
+        score: textOf(scores[index]) || null,
       });
     }
   }
@@ -286,7 +279,7 @@ function parsePager(doc: Document, url: string): ToplistPager | null {
   const data = pagerData(table, url);
   return {
     page: data.current ?? 1,
-    pages: data.pages.reduce((max, page) => Math.max(max, page), 1),
+    pages: data.total ?? 1,
     prevHref: data.prevHref,
     nextHref: data.nextHref,
   };
@@ -296,9 +289,7 @@ function parseEntries(block: Element, url: string): ToplistEntry[] {
   const entries: ToplistEntry[] = [];
 
   for (const row of block.querySelectorAll("tr")) {
-    // linkedom rows have no `cells`; children keep the same order and cells in a real DOM.
-    const tableRow = row as unknown as { cells?: HTMLCollection };
-    const cells = tableRow.cells ?? row.children;
+    const cells = rowCells(row);
     let rankNode: Element | null = null;
     let anyAnchor: Element | null = null;
     let tunAnchor: Element | null = null;
@@ -317,27 +308,20 @@ function parseEntries(block: Element, url: string): ToplistEntry[] {
       continue;
     }
 
-    const resolved = resolveAnchor(anchor, url);
+    const href = anchorHref(anchor, url);
     const lastCell = cells[cells.length - 1];
     const label =
-      cleanText(anchor?.textContent) ||
-      cleanText(lastCell?.tagName === "TD" ? lastCell.textContent : undefined);
-    if (label === "" && resolved.href === null) {
+      textOf(anchor) || cleanText(lastCell?.tagName === "TD" ? lastCell.textContent : undefined);
+    if (label === "" && href === null) {
       continue;
     }
 
     entries.push({
+      kind: "overview",
       rank: parseNumber(rankNode?.textContent) ?? entries.length + 1,
       label,
-      href: resolved.href,
-      gid: resolved.gid,
-      score: null,
-      uploader: null,
-      uploaderHref: null,
-      posted: "",
-      pages: null,
-      category: null,
-      torrentsHref: null,
+      href,
+      gid: galleryIdentity(href)?.gid ?? null,
     });
   }
 
@@ -352,7 +336,7 @@ function parseOverview(doc: Document, url: string): ToplistOverview {
     for (const anchor of blockAnchors) {
       anchors.push(anchor);
     }
-    const title = cleanText(blockAnchors[0]?.textContent);
+    const title = textOf(blockAnchors[0]);
     const entries = parseEntries(block, url);
     if (title === "" && entries.length === 0) {
       continue;
@@ -362,10 +346,10 @@ function parseOverview(doc: Document, url: string): ToplistOverview {
 
   const sources: TabSource[] = [];
   for (const anchor of anchors) {
-    const resolved = resolveAnchor(anchor, url);
-    const key = toplistKey(resolved.href);
-    if (resolved.href !== null && key !== null) {
-      sources.push({ key, href: resolved.href, label: cleanText(anchor.textContent) });
+    const href = anchorHref(anchor, url);
+    const key = toplistKey(href);
+    if (href !== null && key !== null) {
+      sources.push({ key, href, label: textOf(anchor) });
     }
   }
 
@@ -374,8 +358,8 @@ function parseOverview(doc: Document, url: string): ToplistOverview {
 }
 
 function categoryTitle(doc: Document): string {
-  const crumb = cleanText(doc.querySelector("h1.ih a[href*='tl=']")?.textContent);
-  return crumb !== "" ? crumb : cleanText(doc.querySelector("h1.ih")?.textContent);
+  const crumb = textOf(doc.querySelector("h1.ih a[href*='tl=']"));
+  return crumb !== "" ? crumb : textOf(doc.querySelector("h1.ih"));
 }
 
 function parseCategory(doc: Document, url: string): ToplistCategory {

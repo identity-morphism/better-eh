@@ -1,3 +1,6 @@
+import { warn } from "../log";
+import { whenAborted } from "./dom";
+
 /** One fetched page and the cursor that follows it. */
 export interface CursorPage<T> {
   items: readonly T[];
@@ -80,11 +83,7 @@ export function createPageCursor<T>({
   const abort = (): void => {
     controller.abort();
   };
-  if (signal.aborted) {
-    controller.abort();
-  } else {
-    signal.addEventListener("abort", abort, { once: true });
-  }
+  whenAborted(signal, abort);
 
   const isAborted = (): boolean => controller.signal.aborted;
   const seen = new Set(initialKeys);
@@ -113,9 +112,11 @@ export function createPageCursor<T>({
     let request: Promise<CursorPage<T>>;
     try {
       request = load(url, controller.signal);
-    } catch {
+    } catch (error) {
       loading = false;
       if (!isAborted()) {
+        // The generic sentinel line is the user surface; the cause goes to diagnostics.
+        warn("appended page load failed", url, error);
         failed = true;
       }
       return Promise.resolve(null);
@@ -147,8 +148,9 @@ export function createPageCursor<T>({
         }
         return fresh;
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         if (!isAborted()) {
+          warn("appended page load failed", url, error);
           failed = true;
         }
         return null;

@@ -1,4 +1,5 @@
 import type { TorrentPage, TorrentRow, TorrentStatus } from "../parse/torrents";
+import { patchUrl } from "../parse/url";
 import { memberId } from "../session";
 import { SITE_PATHS } from "../site";
 import { buttonEl, el, searchInput } from "../ui/dom";
@@ -27,54 +28,50 @@ interface FilterPatch {
  * filter starts a new result set.
  */
 function filterUrl(baseUrl: string, patch: FilterPatch): string {
-  const url = new URL(baseUrl);
-  url.searchParams.delete("page");
+  const set: Record<string, string> = {};
+  const del: string[] = ["page"];
 
   if (patch.status !== undefined) {
     if (patch.status === "all") {
-      url.searchParams.delete("s");
+      del.push("s");
     } else {
-      url.searchParams.set("s", patch.status);
+      set.s = patch.status;
     }
   }
 
   if (patch.mine === true) {
     const member = memberId();
     if (member !== null) {
-      url.searchParams.set("u", member);
+      set.u = member;
     }
   } else if (patch.mine === false) {
-    url.searchParams.delete("u");
+    del.push("u");
   }
 
   if (patch.search !== undefined) {
     if (patch.search.trim() === "") {
-      url.searchParams.delete("search");
+      del.push("search");
     } else {
-      url.searchParams.set("search", patch.search.trim());
+      set.search = patch.search.trim();
     }
   }
 
-  return url.href;
+  return patchUrl(baseUrl, { set, delete: del });
 }
 
 /** Column sort the index exposes through `o`; null is the site's default newest-first order. */
 function sortHref(baseUrl: string, key: string | null): string {
-  const url = new URL(baseUrl);
-  url.searchParams.delete("page");
-  if (key === null) {
-    url.searchParams.delete("o");
-  } else {
-    url.searchParams.set("o", key);
-  }
-  return url.href;
+  return patchUrl(baseUrl, {
+    set: key === null ? {} : { o: key },
+    delete: key === null ? ["page", "o"] : ["page"],
+  });
 }
 
 function searchForm(data: TorrentPage, ctx: ViewContext): HTMLElement {
   const input = searchInput({
     class: "field-input torrent-search-input",
     name: "search",
-    value: data.search,
+    value: data.search ?? "",
     placeholder: "Search torrents",
     "aria-label": "Search torrents",
   });
@@ -284,8 +281,8 @@ function torrentRow(row: TorrentRow): HTMLTableRowElement {
     el("td", {
       class: "torrent-cell torrent-added",
       "data-label": "Added",
-      "aria-label": `Added: ${row.added}`,
-      text: row.added,
+      "aria-label": row.added === null ? "Added: unknown" : `Added: ${row.added}`,
+      text: row.added ?? "—",
     }),
     nameCell(row),
     galleryCell(row),
@@ -294,26 +291,26 @@ function torrentRow(row: TorrentRow): HTMLTableRowElement {
     el("td", {
       class: "torrent-cell is-right torrent-size",
       "data-label": "Size",
-      "aria-label": `Size: ${row.size}`,
-      text: row.size,
+      "aria-label": row.size === null ? "Size: unknown" : `Size: ${row.size}`,
+      text: row.size ?? "—",
     }),
     el("td", {
       class: "torrent-cell is-right torrent-seeds",
       "data-label": "Seeds",
-      "aria-label": `Seeds: ${row.seeds}`,
-      text: String(row.seeds),
+      "aria-label": row.seeds === null ? "Seeds: unknown" : `Seeds: ${row.seeds}`,
+      text: row.seeds === null ? "—" : String(row.seeds),
     }),
     el("td", {
       class: "torrent-cell is-right torrent-peers",
       "data-label": "Peers",
-      "aria-label": `Peers: ${row.peers}`,
-      text: String(row.peers),
+      "aria-label": row.peers === null ? "Peers: unknown" : `Peers: ${row.peers}`,
+      text: row.peers === null ? "—" : String(row.peers),
     }),
     el("td", {
       class: "torrent-cell is-right torrent-downloads",
       "data-label": "Dls",
-      "aria-label": `Downloads: ${row.downloads}`,
-      text: String(row.downloads),
+      "aria-label": row.downloads === null ? "Downloads: unknown" : `Downloads: ${row.downloads}`,
+      text: row.downloads === null ? "—" : String(row.downloads),
     }),
     uploaderCell(row),
   );
@@ -336,7 +333,7 @@ function torrentTable(data: TorrentPage): HTMLTableElement {
 /** Render the torrent index with its filters, table and numeric pager. */
 export function renderTorrents(host: HTMLElement, data: TorrentPage, ctx: ViewContext): void {
   pageScaffold(host, {
-    title: "Torrents",
+    title: ctx.heading ?? "Torrents",
     summary: [
       el("span", {
         text: data.summary ?? countText(data.rows.length, "torrent"),
@@ -345,7 +342,7 @@ export function renderTorrents(host: HTMLElement, data: TorrentPage, ctx: ViewCo
     signal: ctx.signal,
   });
 
-  const filtered = data.search !== "" || data.status !== "all" || data.uploaderFilter !== null;
+  const filtered = data.search !== null || data.status !== "all" || data.uploaderFilter !== null;
   const body =
     data.rows.length === 0
       ? statePanel({
@@ -364,7 +361,7 @@ export function renderTorrents(host: HTMLElement, data: TorrentPage, ctx: ViewCo
   host.append(filterBar(data, ctx), body);
 
   // The site's own pager shows the first and last page, so its last number is the page count.
-  const total = data.pages[data.pages.length - 1] ?? data.page;
+  const total = data.total ?? data.page;
   if (total > 1) {
     host.append(
       numberedPager({

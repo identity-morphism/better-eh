@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import { postComment, rateGallery } from "../../src/data/gallery-actions";
 import { getSettings, updateSettings } from "../../src/settings";
 import type { GalleryApiConfig } from "../../src/types";
-import { parseDocument } from "../dom";
+import { parseDocument } from "../parse-dom";
 
 Object.assign(globalThis, { location: new URL("https://e-hentai.org/g/123456/abcdef1234/") });
 
@@ -34,7 +34,7 @@ function requestUrl(input: RequestInfo | URL): string {
 
 beforeEach(() => {
   calls.length = 0;
-  // Stub the transport, not `net/http`: a `mock.module` registration outlives the file and would
+  // Stub the transport, not `transport/http`: a `mock.module` registration outlives the file and would
   // replace the real functions for every later test in a shared `bun test` process.
   globalThis.fetch = ((input: RequestInfo | URL, init?: RequestInitWithBody) => {
     calls.push({

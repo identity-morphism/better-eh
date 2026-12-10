@@ -2,8 +2,8 @@ import { CATEGORIES } from "../parse/query";
 import { POPULAR_PATH, WATCHED_PATH } from "../site";
 import type { ListScope } from "./types";
 
-/** A gallery page: `/g/<gid>/<token>/`, the strict shape the gallery route owns. */
-export { GALLERY_PATH } from "../parse/url";
+/** The query flag that hands a page back to the site's own renderer. */
+export const NATIVE_PARAM = "eh_native";
 
 /** A viewer page: `/s/<hash>/<gid>-<n>`. */
 export const VIEWER_PATH = /^\/s\/[^/]+\/\d+-\d+\/?$/;
@@ -44,13 +44,13 @@ export const SCOPE_PATHS: Record<string, ListScope> = {
 /** The same address without the reader, so the site can render it natively. */
 export function nativeUrl(href: string = location.href): string {
   const url = new URL(href);
-  url.searchParams.set("eh_native", "1");
+  url.searchParams.set(NATIVE_PARAM, "1");
   return url.href;
 }
 
 /** A relative site path carrying the native marker. */
 export function nativePath(path: string): string {
   const url = new URL(path, location.origin);
-  url.searchParams.set("eh_native", "1");
+  url.searchParams.set(NATIVE_PARAM, "1");
   return `${url.pathname}${url.search}${url.hash}`;
 }

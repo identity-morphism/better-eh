@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { parseGalleryPage } from "../../src/parse/gallery";
-import { loadFixture, parseDocument } from "../dom";
+import { loadFixture, parseDocument } from "../parse-dom";
 
 const GALLERY_URL = "https://e-hentai.org/g/123456/abcdef1234/";
 
@@ -69,8 +69,6 @@ describe("parseGalleryPage comments, rating and actions", () => {
 
   test("parses the rating average, vote count and the viewer's half-star rating", () => {
     expect(data.ratingInfo).toEqual({ average: 4.52, votes: 9, user: 4.5 });
-    expect(data.rating).toBe(4.52);
-    expect(data.ratingCount).toBe(9);
   });
 
   test("keeps display_rating out of the user rating while the star sprite is uncoloured", async () => {

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { parseToplist } from "../../src/parse/toplist";
-import { loadFixture } from "../dom";
+import { loadFixture } from "../parse-dom";
 
 const TOPLIST_URL = "https://e-hentai.org/toplist.php";
 
@@ -52,48 +52,48 @@ describe("parseToplist overview", () => {
     }
     expect(overview.sections[0]?.entries).toMatchObject([
       {
+        kind: "overview",
         rank: 1,
         label: "Shapeshifter Part 1-3",
         href: "https://e-hentai.org/g/596447/3894f02c20/",
         gid: "596447",
-        score: null,
       },
       {
+        kind: "overview",
         rank: 2,
         label: "[保安] 火影忍者之无限欲望",
         href: "https://e-hentai.org/g/2030622/1524b37ea2/",
         gid: "2030622",
-        score: null,
       },
       {
+        kind: "overview",
         rank: 3,
         label: "GAME OVER",
         href: "https://e-hentai.org/g/508505/6b3c6730f0/",
         gid: "508505",
-        score: null,
       },
     ]);
     expect(overview.sections[1]?.entries).toMatchObject([
       {
+        kind: "overview",
         rank: 1,
         label: "dune1998",
         href: "https://e-hentai.org/uploader/dune1998",
         gid: null,
-        score: null,
       },
       {
+        kind: "overview",
         rank: 2,
         label: "Zero Angel",
         href: "https://e-hentai.org/uploader/Zero+Angel",
         gid: null,
-        score: null,
       },
       {
+        kind: "overview",
         rank: 3,
         label: "Kungs0919",
         href: "https://e-hentai.org/uploader/Kungs0919",
         gid: null,
-        score: null,
       },
     ]);
   });
@@ -130,6 +130,7 @@ describe("parseToplist category", () => {
     }
     expect(category.entries).toMatchObject([
       {
+        kind: "gallery",
         rank: 1,
         label: "Shapeshifter Part 1-3",
         href: "https://e-hentai.org/g/596447/3894f02c20/",
@@ -140,6 +141,7 @@ describe("parseToplist category", () => {
         category: { name: "Western", cls: "cta" },
       },
       {
+        kind: "gallery",
         rank: 2,
         label: "火影忍者之无限欲望",
         href: "https://e-hentai.org/g/2030622/1524b37ea2/",
@@ -179,13 +181,13 @@ describe("parseToplist category", () => {
       "qq3870990",
       "Goukenimaru",
     ]);
-    expect(users.entries.map((entry) => entry.score)).toEqual([
+    expect(users.entries.map((entry) => (entry.kind === "overview" ? null : entry.score))).toEqual([
       "13,822,240,373",
       "13,646,410,325",
       "12,908,217,602",
       "11,874,331,004",
     ]);
-    expect(users.entries.every((entry) => entry.gid === null)).toBe(true);
+    expect(users.entries.every((entry) => entry.kind === "user")).toBe(true);
     expect(users.entries[2]?.href).toBe("https://e-hentai.org/uploader/qq3870990");
     expect(users.pager?.pages).toBe(2);
   });

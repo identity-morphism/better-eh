@@ -9,43 +9,34 @@
 
 import { join } from "node:path";
 
+import { fail, readPackageJson, ROOT, spawnSync } from "./root";
 import { DIST_PATH, newestReleaseTag, readHeaderVersion } from "./version.ts";
 
-interface PackageJson {
-  version: string;
+const pkg = await readPackageJson();
+const distFile = Bun.file(join(ROOT, DIST_PATH));
+if (!(await distFile.exists())) {
+  fail("release-tag", `${DIST_PATH} is missing; run \`bun run build\` first`);
 }
-
-const ROOT = join(import.meta.dir, "..");
-
-function fail(message: string): never {
-  console.error(`release-tag: ${message}`);
-  process.exit(1);
-}
-
-const pkg = (await Bun.file(join(ROOT, "package.json")).json()) as PackageJson;
-const built = readHeaderVersion(await Bun.file(join(ROOT, DIST_PATH)).text());
+const built = readHeaderVersion(await distFile.text());
 if (built !== pkg.version) {
   fail(
+    "release-tag",
     `dist reports @version ${built ?? "<missing>"} but package.json is ${pkg.version}; run build`,
   );
 }
 
-const tags = Bun.spawnSync({
-  cmd: ["git", "tag", "--merged", "HEAD", "--list", "v*"],
-  cwd: ROOT,
-  stdout: "pipe",
-  stderr: "pipe",
-});
+const tags = spawnSync(["git", "tag", "--merged", "HEAD", "--list", "v*"]);
 if (tags.exitCode !== 0) {
-  fail(`cannot list tags: ${tags.stderr.toString().trim() || "not a git checkout"}`);
+  fail("release-tag", `cannot list tags: ${tags.stderr.trim() || "not a git checkout"}`);
 }
-const newest = newestReleaseTag(tags.stdout.toString().split("\n").filter(Boolean));
+const newest = newestReleaseTag(tags.stdout.split("\n").filter(Boolean));
 if (newest === null) {
   console.log(`release-tag: no release tags yet; package.json ${pkg.version} starts the series`);
   process.exit(0);
 }
 if (newest !== `v${pkg.version}`) {
   fail(
+    "release-tag",
     `package.json is ${pkg.version} but the newest merged release tag is ${newest}; ` +
       "release versions are tagged where they are bumped. Run " +
       "`bun run release <patch|minor|major> --push` instead of committing a version on its own.",

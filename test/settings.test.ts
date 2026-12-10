@@ -8,37 +8,41 @@ import {
   getSettings,
   loadSettings,
   onSettingsChange,
+  settingsFromStored,
   updateSetting,
   updateSettings,
 } from "../src/settings";
 import { NUMBER_FIELDS, SELECT_FIELDS } from "../src/settings-schema";
-import type { ReaderMode, ReadingDirection, UserSettings } from "../src/types";
+import type { ReaderMode, ReadingDirection } from "../src/settings-schema";
+import type { UserSettings } from "../src/types";
 import { storedValue } from "./setup";
 
 const STORAGE_KEY = "eh:settings:v2";
-
-function readFrom(values: Record<string, unknown>): (key: string) => unknown {
-  return (key) => values[key] ?? null;
-}
 
 function keyEvent(key: string, init: KeyboardEventInit = {}): KeyboardEvent {
   return { key, ...init } as KeyboardEvent;
 }
 
-describe("loadSettings", () => {
+describe("settingsFromStored", () => {
+  test("loadSettings reads the stored envelope through the store", () => {
+    GM_setValue(STORAGE_KEY, { version: 2, values: { gap: 42 } });
+    expect(loadSettings().gap).toBe(42);
+  });
+
+  test("loadSettings falls back to defaults when the stored payload is junk", () => {
+    GM_setValue(STORAGE_KEY, { version: 2, values: "not a patch" });
+    expect(loadSettings()).toEqual(DEFAULT_SETTINGS);
+  });
+
   test("falls back to defaults on empty storage", () => {
-    const loaded = loadSettings(readFrom({}));
+    const loaded = settingsFromStored({});
 
     expect(loaded).toEqual(DEFAULT_SETTINGS);
     expect(loaded.keymap).toEqual(DEFAULT_KEYMAP);
   });
 
   test("merges stored v2 values over defaults", () => {
-    const loaded = loadSettings(
-      readFrom({
-        [STORAGE_KEY]: { version: 2, values: { scrollStep: 400, debug: true } },
-      }),
-    );
+    const loaded = settingsFromStored({ scrollStep: 400, debug: true });
 
     expect(loaded.scrollStep).toBe(400);
     expect(loaded.debug).toBe(true);
@@ -47,38 +51,29 @@ describe("loadSettings", () => {
   });
 
   test("merges a stored keymap over DEFAULT_KEYMAP and ignores a malformed one", () => {
-    const merged = loadSettings(
-      readFrom({
-        [STORAGE_KEY]: {
-          version: 2,
-          values: { keymap: { next: ["N"], fit: [] } },
-        },
-      }),
-    );
+    const merged = settingsFromStored({ keymap: { next: ["N"], fit: [] } });
 
     expect(merged.keymap.next).toEqual(["N"]);
     expect(merged.keymap.fit).toEqual([]);
     expect(merged.keymap.prev).toEqual(DEFAULT_KEYMAP.prev);
     expect(merged.keymap.down).toEqual(DEFAULT_KEYMAP.down);
 
-    const malformed = loadSettings(
-      readFrom({
-        [STORAGE_KEY]: { version: 2, values: { keymap: { next: 5 } } },
-      }),
-    );
+    const malformed = settingsFromStored({ keymap: { next: 5 } });
 
     expect(malformed.keymap).toEqual(DEFAULT_KEYMAP);
   });
 
+  test("salvages valid keymap actions around malformed entries", () => {
+    const loaded = settingsFromStored({
+      keymap: { next: ["N", 5, "Shift", "N", "  "], prev: "nope", bogus: ["X"] },
+    });
+
+    expect(loaded.keymap.next).toEqual(["N"]);
+    expect(loaded.keymap.prev).toEqual(DEFAULT_KEYMAP.prev);
+  });
+
   test("normalizes stored v2 values through the schema", () => {
-    const loaded = loadSettings(
-      readFrom({
-        [STORAGE_KEY]: {
-          version: 2,
-          values: { netConcurrency: 999, readerMode: "strip" },
-        },
-      }),
-    );
+    const loaded = settingsFromStored({ netConcurrency: 999, readerMode: "strip" });
 
     expect(loaded.netConcurrency).toBe(8);
     expect(loaded.readerMode).toBe(DEFAULT_SETTINGS.readerMode);
@@ -107,6 +102,23 @@ describe("the settings store", () => {
 
     updateSetting("scrollStep", 12.4);
     expect(getSettings().scrollStep).toBe(20);
+  });
+
+  test("does not write or notify for a no-op patch", () => {
+    let notifications = 0;
+    const stop = onSettingsChange(() => {
+      notifications += 1;
+    });
+    try {
+      updateSettings({ gap: getSettings().gap });
+      updateSettings({});
+      expect(notifications).toBe(0);
+
+      updateSetting("gap", getSettings().gap === 0 ? 1 : 0);
+      expect(notifications).toBe(1);
+    } finally {
+      stop();
+    }
   });
 
   test("keeps the current value when a select gets an unknown option", () => {

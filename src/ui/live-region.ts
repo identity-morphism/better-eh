@@ -1,5 +1,38 @@
 /** Live-region helpers shared by the toast, banner and favorite-status surfaces. */
 
+import { el } from "./dom";
+
+/**
+ * The one singleton live host with `id`, created under `#eh-root` (or the body) when missing.
+ *
+ * Toast and banner each built this lookup by hand; both now share it. `prepend` puts the host first
+ * in its root (banners stack above app chrome); the default appends.
+ */
+export function ensureLiveHost(
+  id: string,
+  className: string,
+  options: { prepend?: boolean; atomic?: string } = {},
+): HTMLElement {
+  const existing = document.getElementById(id);
+  if (existing) {
+    return existing;
+  }
+  const host = el("div", {
+    id,
+    class: className,
+    role: "status",
+    "aria-live": "polite",
+    "aria-atomic": options.atomic ?? "true",
+  });
+  const root = document.getElementById("eh-root") ?? document.body;
+  if (options.prepend === true) {
+    root.prepend(host);
+  } else {
+    root.append(host);
+  }
+  return host;
+}
+
 /**
  * Write `text` into a live region through `write`.
  *
