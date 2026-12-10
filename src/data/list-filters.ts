@@ -20,6 +20,12 @@ const FILTER_PARAMS = [
   "f_sfl",
   "f_sfu",
   "f_sft",
+  "f_sname",
+  "f_stags",
+  "f_sdesc",
+  "f_storr",
+  "f_sdt1",
+  "f_sdt2",
   "eh_since",
   "eh_until",
 ] as const;
