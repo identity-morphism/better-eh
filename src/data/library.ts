@@ -28,7 +28,7 @@ export const RESUME_TTL_MS = 30 * DAY_MS;
  * now, not just a resume hint, so the bound is roomier while still keeping userscript storage
  * finite.
  */
-export const LIBRARY_LIMIT = 500;
+export const LIBRARY_LIMIT = 1024;
 
 /** @deprecated The library bound; kept so resume callers read the same number they always did. */
 export const RESUME_LIMIT = LIBRARY_LIMIT;
@@ -415,7 +415,7 @@ export function clearLibrary(): void {
 }
 
 /** Galleries with a live resume, newest read first. */
-export function continueReading(now = Date.now(), limit = 50): LibraryEntry[] {
+export function continueReading(now = Date.now(), limit = 64): LibraryEntry[] {
   const live = [...readAll().values()].filter((entry) => liveLastPage(entry, now) !== null);
   live.sort((a, b) => (b.lastReadAt ?? 0) - (a.lastReadAt ?? 0));
   return live.slice(0, Math.max(0, limit));

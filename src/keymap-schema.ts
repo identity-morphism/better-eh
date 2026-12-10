@@ -33,8 +33,8 @@ export type KeyMap = Record<KeyAction, string[]>;
  * browser and app shortcuts; Shift is part of the effective `KeyboardEvent.key` (`?`, `D`), so a
  * binding stores that key, never a modifier combination.
  */
-export const MAX_KEYS_PER_ACTION = 6;
-export const MAX_KEY_LENGTH = 20;
+export const MAX_KEYS_PER_ACTION = 8;
+export const MAX_KEY_LENGTH = 32;
 
 /** `KeyboardEvent.key` values that modify another key; capture ignores them. */
 export const MODIFIER_KEYS: ReadonlySet<string> = new Set([

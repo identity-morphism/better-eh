@@ -165,13 +165,13 @@ Actions tab or `gh workflow run update-tag-counts.yml`.
   uses the site cursor.
 - Storage keys: tag index `eh:tag-index:v2` and popularity `eh:tag-counts:v3` (both refreshed
   weekly), `eh:tag-usage:v1`, `eh:tag-completions:v1`, `eh:search-history:v1`, quick tags
-  `eh:saved-expressions:v1` (old name kept), `eh:resume:v1`, the tab's `eh:search-context:v1` and
+  `eh:saved-expressions:v1` (old name kept), `eh:library:v1` (migrates `eh:resume:v1`), the tab's `eh:search-context:v1` and
   `eh:search-draft:v1`, remembered filters `eh:list-filters:v1`, and the filter panel's
   `eh:list-filters-open:v1`. The embedded core powers suggestions before any download; the full
   index upgrades in the background and refreshes weekly.
 - Picking a suggestion teaches the combobox that tag for the exact typed prefix (namespace-scoped
   searches learn their own). Remembered picks outweigh the popularity prior, halve every 30 days,
-  expire after 90 days, and stay in a bounded 200-entry store.
+  expire after 90 days, and stay in a bounded 256-entry store.
 - The **Better EH** settings section edits every preference, including reader layout/direction,
   data-saver mode, key bindings and JSON backup. The userscript menu toggles the default reading
   mode, infinite scroll (feed and gallery independently, applied to open views), tag suggestions and

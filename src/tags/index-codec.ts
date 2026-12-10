@@ -23,7 +23,7 @@ const MAGIC = [0x45, 0x48, 0x54, 0x49] as const;
 const FORMAT_VERSION = 1;
 const HEADER_BYTES = 7;
 const MAX_NAMESPACES = 128;
-const MAX_KEYS_PER_NAMESPACE = 200_000;
+const MAX_KEYS_PER_NAMESPACE = 262_144;
 const MAX_KEY_BYTES = 4096;
 
 function writeVarint(value: number, out: number[]): void {

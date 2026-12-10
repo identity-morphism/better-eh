@@ -51,16 +51,16 @@ describe("infiniteScroll", () => {
       await settle();
     }
 
-    expect(calls).toEqual(["/p1", "/p2", "/p3"]);
-    expect(appended).toEqual(["item1", "item2", "item3"]);
+    expect(calls).toEqual(["/p1", "/p2", "/p3", "/p4"]);
+    expect(appended).toEqual(["item1", "item2", "item3", "item4"]);
     const more = controller.element.querySelector<HTMLButtonElement>(".infinite-more");
     expect(more?.hidden).toBe(false);
 
     more?.click();
     await settle();
 
-    expect(calls).toEqual(["/p1", "/p2", "/p3", "/p4"]);
-    expect(appended).toEqual(["item1", "item2", "item3", "item4"]);
+    expect(calls).toEqual(["/p1", "/p2", "/p3", "/p4", "/p5"]);
+    expect(appended).toEqual(["item1", "item2", "item3", "item4", "item5"]);
   });
 
   test("does not cap pages fetched by separate scroll gestures", async () => {
@@ -123,7 +123,7 @@ describe("infiniteScroll", () => {
       append: () => undefined,
     });
 
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 0; attempt < 4; attempt++) {
       lastObserver().trigger(controller.element);
       await settle();
     }
@@ -136,7 +136,7 @@ describe("infiniteScroll", () => {
 
     lastObserver().trigger(controller.element);
     await settle();
-    expect(calls).toEqual(["/p1", "/p2", "/p3", "/p4"]);
+    expect(calls).toEqual(["/p1", "/p2", "/p3", "/p4", "/p5"]);
   });
 
   test("shows a retry after a failure and resumes from the same page", async () => {

@@ -29,7 +29,7 @@ import { openPopover } from "./popover";
 import type { Popover } from "./popover";
 import { countText } from "./text";
 
-const LIMIT = 50;
+const LIMIT = 64;
 
 let nextId = 0;
 

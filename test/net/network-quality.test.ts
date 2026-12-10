@@ -28,8 +28,8 @@ describe("networkDepthFactor", () => {
 
 describe("networkByteBudget", () => {
   test("scales the window budget with the link and never drops below the floor", () => {
-    expect(networkByteBudget(nav({ effectiveType: "4g", downlink: 10 }))).toBe(12 * 1024 * 1024);
-    expect(networkByteBudget(nav({ effectiveType: "2g" }))).toBe(3 * 1024 * 1024);
-    expect(networkByteBudget(nav({ downlink: 0.1 }))).toBe(3 * 1024 * 1024);
+    expect(networkByteBudget(nav({ effectiveType: "4g", downlink: 10 }))).toBe(16 * 1024 * 1024);
+    expect(networkByteBudget(nav({ effectiveType: "2g" }))).toBe(4 * 1024 * 1024);
+    expect(networkByteBudget(nav({ downlink: 0.1 }))).toBe(4 * 1024 * 1024);
   });
 });

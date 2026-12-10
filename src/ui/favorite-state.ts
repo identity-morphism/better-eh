@@ -34,7 +34,7 @@ export interface FavoriteState {
 
 /** Recent completed changes, keyed by gallery id, so a cached page cannot undo them. */
 const completed = new Map<string, FavoriteSnapshot>();
-const COMPLETED_LIMIT = 200;
+const COMPLETED_LIMIT = 256;
 
 function remember(gid: string, snapshot: FavoriteSnapshot): void {
   completed.delete(gid);
