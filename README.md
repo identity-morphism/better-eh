@@ -18,57 +18,77 @@ Tag completion in the search bar — namespace-aware, popularity-ranked, and rea
 
 ## Features
 
-- **One shell**: sticky header, pagination, empty/error panel and SPA transitions, including
-  back/forward and per-entry scroll restoration. `?eh_native=1` falls back to the site's own page.
-- **Browse**: cover grid at each gallery's real thumbnail aspect, category chips,
-  rating/date/page-count metadata, favorite marks, result counts, per-view infinite scroll and the
-  site's seek/jump; remembered filters and panel state. An app-owned `eh_since`/`eh_until` range
-  narrows a listing client-side, so counts are approximate.
-- **Tags**: namespace-aware autocomplete (quoted/exact/signed terms, `f:`/`a:` aliases, popularity
-  ranking, local usage learning, and word-initials abbreviations such as `bb` for `big breasts`)
-  from an embedded core vocabulary; quick tags and filter chips flip
-  between include/exclude/optional without retyping. Clicking a gallery tag adds it to the search,
-  `Alt+click` excludes it.
-- **Gallery**: parsed title hierarchy, grouped tags with actions and My Tags marks, rating and
-  editable comments, favorite folders with notes, the in-app archive chooser (size and GP price) and
-  torrent list, resume position, and a sprite thumbnail grid with the site's pager.
-- **Reader**: fit-height/zoom/pan or natural-width scrolling in single, spread or continuous
-  layout, right-to-left direction, prefetching with a live strip of each nearby page's image state
-  (on by default, toggleable in settings), a loading panel while the visible image is still on the
-  wire, `nl` retry, original-file fallback on deep zoom, keyboard and click zones, edge chevrons,
-  swipes and an optional timed slideshow that skips pages whose images fail. Switching layout
-  keeps the page on screen, and prefetch waits while the tab is hidden.
-- **Account**: My Home overview; favorites folders (search, notes, ordering, bulk move/delete);
-  ranked toplists; torrent index (search, status, only-mine, sortable); `/uconfig.php`; My Tags
-  editing; and a settings panel with keybinding editor and JSON backup. `/archiver.php`,
-  `/gallerytorrents.php` and `/news.php` also render in-app.
-- **Robust**: request priorities and caching, rate-limit purge with a banner and a prefetch pause
-  until a foreground request succeeds again, a Save-Data/2G gate over the background vocabulary
-  and prefetch, and a login gate instead of a broken page.
-- **Accessible**: keyboard paths, managed dialog focus, forced colors, reduced motion, coarse-pointer
-  touch targets. The smoke gate runs axe with the WCAG A/AA rules, so a control that fails name,
-  contrast or landmark checks fails CI.
+- **Shell**: one sticky header, pager, and empty/error panel for every owned page. Navigation
+  does not reload the document. Back and forward restore the scroll position of each history
+  entry. Adding `?eh_native=1` loads the site's own page instead.
+- **Browse**: a cover grid sized to each gallery's thumbnail. Cards show the category, rating,
+  date, page count, and favorite mark. The listing shows a result count. Category chips filter
+  the listing.
+  Infinite scroll is per view and off until you enable it in settings. The site's seek/jump
+  control stays. Filters and panel state persist between visits. The `eh_since`/`eh_until`
+  range is app-owned and narrows results in the browser, so counts are approximate.
+- **Tags**: the search field completes tag names by namespace. It handles quoted, exact (`$`),
+  and signed terms, plus the `f:` and `a:` aliases. Ranking uses popularity and your own past
+  selections. Word initials match too: `bb` completes `big breasts`. Suggestions come from an
+  embedded core vocabulary first. Quick tags and filter chips cycle through include, exclude,
+  and optional without retyping. Clicking a gallery tag adds it to the search. `Alt`+click
+  excludes it.
+- **Gallery**: the title hierarchy, tags grouped by namespace with actions and My Tags marks, a
+  rating control, and comments you can edit in place. Favorite folders take notes. The archive
+  chooser shows sizes and GP prices and downloads in-app. Torrents list on the same page. The
+  reader resumes at your last page. Thumbnails use the site's sprite grid and pager.
+- **Reader**: single page, two-page spread, or continuous scroll. Fit-height supports zoom and
+  pan. Natural-width scrolls. Direction can read right to left. Prefetch warms nearby page
+  images, two pages deep each way by default. Set the depth to 0 to turn it off. A strip beside
+  the reader shows each nearby page's image state and is on by default. A loading panel covers
+  the wait when the visible image has not arrived. Failed images retry with `nl`, and deep zoom
+  falls back to the original file. Keys, click zones, and swipes turn pages. Chevron buttons
+  at the screen edges turn pages too. An optional slideshow advances on a timer and skips pages whose
+  images fail. Switching layout keeps the current page on screen. Prefetch pauses while the
+  tab is hidden.
+- **Account**: My Home shows an overview. Favorites folders support search, notes, ordering,
+  and bulk move or delete. Toplists rank galleries. The torrent index filters by status and
+  your own torrents, and sorts. `/uconfig.php` edits site settings. My Tags edits your tag
+  sets. The settings panel holds a keybinding editor and a JSON backup. `/archiver.php`,
+  `/gallerytorrents.php`, and `/news.php` also render in-app.
+- **Requests**: loads run at set priorities and cache their results. A rate-limit notice purges
+  queued speculative work. When the page load itself is rate-limited, a banner says so.
+  Prefetch stays paused until a foreground request succeeds again. Save-Data and 2G
+  connections skip the background vocabulary download and prefetch, unless you turn the gate
+  off. A signed-out visit to a page that needs an account shows a login prompt.
+- **Input and display**: every action has a keyboard path. Dialogs manage focus. Forced colors
+  and reduced motion are honored. Coarse pointers get larger touch targets. The browser smoke
+  gate runs axe with the WCAG A and AA rules. A control that fails a name, contrast, or
+  landmark check fails CI.
 
 ## Controls
 
-| Key                   | Action                             |
-| --------------------- | ---------------------------------- |
-| `→` / `D`             | Next page                          |
-| `←` / `A`             | Previous page                      |
-| `↓` / `S`             | Scroll down / pan down when zoomed |
-| `↑` / `W`             | Scroll up / pan up when zoomed     |
-| `F`                   | Toggle fit-height / natural-width  |
-| `Space`               | Scroll a screen                    |
-| `Shift` + `Space`     | Scroll back a screen               |
-| `R`                   | Reload the current image           |
-| `Home` / `End`        | Jump to the first / last page      |
-| `Q` / `Esc`           | Return to the gallery              |
-| `?`                   | List the reader shortcuts          |
-| `Ctrl` + `+/-/Scroll` | Image zoom                         |
-| `Ctrl` + `0`          | Reset zoom                         |
-| Click left 30%        | Previous page                      |
-| Click right 30%       | Next page                          |
-| Click middle 40%      | Pin/unpin the HUD and page buttons |
+| Key                    | Action                             |
+| ---------------------- | ---------------------------------- |
+| `→` / `D`              | Next page                          |
+| `←` / `A`              | Previous page                      |
+| `↓` / `S`              | Scroll or pan down (see below)     |
+| `↑` / `W`              | Scroll or pan up (see below)       |
+| `F`                    | Toggle fit-height / natural-width  |
+| `Space`                | Scroll three quarters of a screen  |
+| `Shift` + `Space`      | Scroll back three quarters         |
+| `R`                    | Reload the current image           |
+| `Home` / `End`         | Jump to the first / last page      |
+| `G`                    | Go to page (numeric jump)          |
+| `Q` / `Esc`            | Return to the gallery              |
+| `?`                    | List the reader shortcuts          |
+| `Ctrl`/`Cmd` + `+`/`-` | Zoom in fit-height mode            |
+| `Ctrl` + scroll wheel  | Zoom in fit-height mode            |
+| `Ctrl`/`Cmd` + `0`     | Reset zoom                         |
+| Click left 30%         | Previous page (right in RTL)       |
+| Click right 30%        | Next page (left in RTL)            |
+| Click middle 40%       | Pin/unpin the HUD and page buttons |
+
+`↓`/`↑` (and `W`/`S`) scroll in natural-width and continuous modes and pan the image when zoomed
+in fit-height; in fit-height single/spread at 1× they do nothing. `Esc` closes the help panel
+first when it is open. Zoom needs fit-height mode. Press `F` first if needed. The letter, arrow,
+`?`, `Home`, and `End` keys are rebindable in settings. `Space`, `Shift`+`Space`, and the
+`Ctrl`/`Cmd` zoom keys are fixed.
 
 `Ctrl/Cmd + K` focuses search. In the field, arrows and `PageUp`/`PageDown` move through
 suggestions, `Enter` applies or submits, `Tab`/`Esc` close, and holding `Ctrl`/`Cmd` while choosing
@@ -105,21 +125,22 @@ bun run release patch --push
 
 ## Known Limits
 
-- `/lofi/` stays native: a separate mobile listing, gallery and reader under its own URL space.
-  `/mpv/` no longer exists on the site (404).
-- My Home is read-only. Actions that spend GP or reset account state — quota unlock,
-  personalized-torrent key reset — open the native page.
+- `/lofi/` and `/mpv/` stay native: neither URL space has an owned route.
+- My Home is read-only. Quota unlock and resetting the personalized-torrent key open the native
+  page. An archive option with a known GP price downloads in-app; unknown prices stay reachable
+  on the native page.
 - Toplists are an e-hentai.org feature; ExHentai answers `/toplist.php` with a 404, so the tab is
   hidden there.
 - Gallery report and petition actions link to the site's own pages.
-- Tag data: the embedded core holds about 1,500 popular tags (~53 KB of plain-text source). The
-  full gzipped text index (~225 KB) downloads after the first owned page renders, replaces the
-  core and is cached a week; popularity (~21 KB gzipped) is fetched separately, also cached a week. A failed
-  download leaves the core, so less-common tags stay missing until a retry succeeds.
+- Tag data: the embedded core holds 1,571 popular tags (~52 KiB of plain-text source). The full
+  gzipped text index (~226 KiB) downloads at idle after the first owned page renders, replaces
+  the core and is cached a week; popularity (~21 KiB gzipped) is fetched separately, also cached
+  a week. A failed download leaves the core, so less-common tags stay missing until a retry
+  succeeds.
 - The reader has a numeric page jump (`G` or clicking the counter) but no thumbnail rail: a viewer
   document carries only the current page's links, so the first jump in a gallery fetches the
-  gallery's thumbnail page for the target range at background priority, then caches it for the
-  session. Gallery thumbnails remain the visual jump surface.
+  gallery's first thumbnail page, then the target range's page if needed, at background priority,
+  and caches them for the tab session. Gallery thumbnails remain the visual jump surface.
 - Dark theme only: every token compiles from one palette, so a light/system theme needs a second
   token set plus its own forced-colors and contrast audits.
 - Site HTML changes can break parsers; the native escape path stays available.
@@ -128,8 +149,8 @@ bun run release patch --push
 
 Bug reports and feature requests go through the
 [issue templates](https://github.com/identity-morphism/better-eh/issues/new/choose);
-[CONTRIBUTING.md](CONTRIBUTING.md) has the local checks and fixture rules, and
-[Development](docs/DEVELOPMENT.md) the release detail. Report security problems through
+[Development](docs/DEVELOPMENT.md) has the local checks, fixture rules, reporting guidance and
+the release detail. Report security problems through
 [advisories](https://github.com/identity-morphism/better-eh/security/advisories/new), not an issue.
 Strip session values from logs and screenshots before posting.
 

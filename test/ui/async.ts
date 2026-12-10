@@ -45,7 +45,7 @@ export async function until(ready: () => boolean, turns = 500): Promise<void> {
   throw new Error("the asynchronous flow never reached its observable state");
 }
 
-/** Dispatch a primary-button click the way the local helpers did: a plain Event with button props. */
+/** Dispatch a primary-button click as a plain Event with button props. */
 export function dispatchClick(
   node: EventTarget,
   init: { button?: number; altKey?: boolean; clientX?: number } = {},

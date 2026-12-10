@@ -512,8 +512,8 @@ export function createPageLoader(deps: PageLoaderDeps): PageLoader {
         log("nl retry skipped, newer page cached", page.viewerUrl);
         return newer;
       }
-      // Build through URL: string concatenation put `?nl=` inside a `#fragment`, where the site
-      // never saw it, so the retry silently fetched the limited page again.
+      // Build through URL: concatenating `?nl=` by hand would put it inside a `#fragment`, where
+      // the site never sees it, and the retry would silently fetch the limited page again.
       const retryUrl = new URL(page.viewerUrl);
       retryUrl.hash = "";
       retryUrl.search = `?nl=${encodeURIComponent(page.nlToken)}`;

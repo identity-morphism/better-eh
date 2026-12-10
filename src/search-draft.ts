@@ -4,8 +4,7 @@
  * A gallery page carries no search parameters, so without this the query disappears as soon as a
  * result is opened. One module owns both halves, so views never push or copy them by hand: typing,
  * tag clicks and chip edits change the draft; submitting commits it. The records live in
- * `sessionStorage`, so they survive reloads and stay inside the tab's own origin, and the committed
- * query keeps the key the old context module used, so an open tab loses nothing.
+ * `sessionStorage`, so they survive reloads and stay inside the tab's own origin.
  */
 
 import type { Unsubscribe } from "./emitter";
@@ -15,7 +14,7 @@ import { buildSearchUrl, emptySearchQuery, parseSearchQuery } from "./parse/quer
 import { STORAGE_KEYS } from "./storage-keys";
 import { createStore, sessionStorageAdapter } from "./store";
 
-/** The committed query keeps its pre-split key so a session written by the old code still reads. */
+/** Session-storage record versions for the committed query and the draft. */
 const QUERY_VERSION = 1;
 const DRAFT_VERSION = 1;
 

@@ -67,9 +67,8 @@ const PARTS = [
   {
     label: "embedded vocabulary",
     path: join(ROOT, "src", "tags", "core-vocabulary.ts"),
-    // The core is plain text now (the binary codecs are gone), so its source is larger than the
-    // old base64 blob at the same 1,571-tag selection; growth in the selection itself still trips
-    // `check:generated`'s tag count in review. Gzipped, the text costs less than the blob did.
+    // The core is plain text at a 1,571-tag selection. Growth in the selection itself trips
+    // `check:generated`'s tag count in review.
     limitKib: 56,
   },
 ] as const;

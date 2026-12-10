@@ -1,11 +1,10 @@
 /**
  * Library: one versioned record per gallery.
  *
- * The record generalises the old resume store (`eh:resume:v1`), which knew only the page a reader
- * stopped on. A library entry also carries the gallery's title, cover and page count, when it was
- * first seen, and reserved room for a read-later queue, so search results, favorites and the
- * Continue popover can all describe reading state from one place. The 30-day resume window still
- * derives from `lastReadAt`; what grew is the store's own bound (see {@link LIBRARY_LIMIT}).
+ * One record per gallery carries the reading position plus the gallery's title, cover and page
+ * count, when it was first seen, and room for a read-later queue, so search results, favorites and
+ * the Continue popover can all describe reading state from one place. The 30-day resume window
+ * derives from `lastReadAt`; the store bound is {@link LIBRARY_LIMIT}.
  *
  * The parsed store is cached after the first read and updated in place by every write, so a page
  * turn costs one storage write instead of a storage read, a re-normalisation of every entry, and
@@ -26,9 +25,8 @@ const VERSION = 1;
 export const RESUME_TTL_MS = 30 * DAY_MS;
 
 /**
- * The library's own bound. This replaces the resume store's 100-entry cap: records are the library
- * now, not just a resume hint, so the bound is roomier while still keeping userscript storage
- * finite.
+ * The library's own bound: records hold the whole reading history, not just a resume hint, and the
+ * cap keeps userscript storage finite.
  */
 export const LIBRARY_LIMIT = 1024;
 
@@ -59,7 +57,7 @@ export interface LibraryEntry {
 /** Every valid library entry by gallery key, read from storage exactly once. */
 export type LibrarySnapshot = ReadonlyMap<string, LibraryEntry>;
 
-/** The resume record shape the pre-library store handed its callers. */
+/** One saved reading position: the last page reached in a gallery. */
 export interface PageProgress {
   pageUrl: string;
   pageNum: number;

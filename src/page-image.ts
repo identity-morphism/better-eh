@@ -211,8 +211,8 @@ export function createPageImageSlotFactory({
         if (source === null || source === "") {
           return false;
         }
-        // Build through URL like the loader's nl retry: string surgery put `?nl=` inside a
-        // `#fragment`, where the site never saw it.
+        // Build through URL like the loader's nl retry: string surgery would put `?nl=` inside a
+        // `#fragment`, where the site never sees it.
         let url: URL;
         try {
           url = new URL(source);

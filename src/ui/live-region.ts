@@ -5,8 +5,8 @@ import { el } from "./dom";
 /**
  * The one singleton live host with `id`, created under `#eh-root` (or the body) when missing.
  *
- * Toast and banner each built this lookup by hand; both now share it. `prepend` puts the host first
- * in its root (banners stack above app chrome); the default appends.
+ * Toast and banner share this lookup. `prepend` puts the host first in its root (banners stack
+ * above app chrome); the default appends.
  */
 export function ensureLiveHost(
   id: string,

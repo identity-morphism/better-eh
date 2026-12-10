@@ -1,9 +1,9 @@
 /**
  * One animation-frame seam for the UI.
  *
- * Browsers always have `requestAnimationFrame`; the linkedom test DOM does not. Without this
- * wrapper every coalescing module carried its own `typeof` fallback, with two different "pending"
- * sentinels. `null` here always means “already ran synchronously”.
+ * Browsers always have `requestAnimationFrame`; the linkedom test DOM does not. This one wrapper
+ * gives every coalescing module the same `typeof` fallback when rAF is missing, and `null` always
+ * means “already ran synchronously”.
  */
 
 /** A scheduled frame, or null when the callback ran synchronously because rAF is missing. */

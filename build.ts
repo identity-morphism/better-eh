@@ -28,8 +28,8 @@ function buildTailwind(): void {
  * The bundle is published exactly as Bun prints it.
  *
  * Sleazy Fork requires unminified output, and Bun's printer already keeps names and statement
- * breaks, so a formatter pass would only re-wrap lines: measured at ~11% more lines and ~9 KB for
- * this script. Skipping it also drops a subprocess and any drift between Bun's formatter versions.
+ * breaks, so a formatter pass would only re-wrap lines. Skipping it also drops a subprocess and any
+ * drift between Bun's formatter versions.
  */
 async function build(): Promise<void> {
   const header = makeHeader(await readPackageJson());

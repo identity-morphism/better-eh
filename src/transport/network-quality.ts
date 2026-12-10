@@ -2,9 +2,8 @@
  * How much speculative image data the current link can afford.
  *
  * Save-Data is a separate gate (see `connection.ts`): this factor only scales the byte budget for
- * links that are not metered but are still slow. Unknown connections get the full budget, so a
- * browser without the Network Information API behaves as before. The factor is applied once, to the
- * byte budget only; prefetch depth is the configured count.
+ * links that are not metered but are still slow. Unknown connections get the full budget. The
+ * factor is applied once, to the byte budget only; prefetch depth is the configured count.
  */
 
 import type { NavigatorLike } from "./connection";

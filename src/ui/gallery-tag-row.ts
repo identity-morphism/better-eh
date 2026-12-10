@@ -58,7 +58,7 @@ function tagTitle(tag: TagRef, hint: string): string {
  * What a plain click does to a tag already in the query.
  *
  * An included or optional tag is dropped; an excluded tag is flipped back to inclusion. Saying
- * "remove" for every applied state sent excluded terms the wrong way.
+ * "remove" for every applied state would send excluded terms the wrong way.
  */
 function tagHint(match: SearchTerm | undefined, actionsHint: string): string {
   if (match === undefined) {

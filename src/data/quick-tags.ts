@@ -2,8 +2,8 @@
  * Named quick tags.
  *
  * A quick tag is a name plus a search expression. Clicking one adds the expression's terms to the
- * current search, or removes them when every term is already present. The storage key keeps its
- * original `saved-expressions` name so quick tags saved under it keep loading.
+ * current search, or removes them when every term is already present. The storage key is
+ * `eh:saved-expressions:v1` (`STORAGE_KEYS.quickTags`).
  */
 
 import type { Unsubscribe } from "../emitter";
@@ -21,7 +21,7 @@ export interface QuickTag {
 const VERSION = 1;
 export const QUICK_TAG_LIMIT = 32;
 
-/** Old records also carry `mode` and `pinned`; extra fields are ignored, not rejected. */
+/** Records may carry extra fields such as `mode` and `pinned`; they are ignored, not rejected. */
 function isQuickTag(value: unknown): value is QuickTag {
   if (typeof value !== "object" || value === null) {
     return false;

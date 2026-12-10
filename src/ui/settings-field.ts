@@ -19,7 +19,7 @@ export function bindValue<T>(
 /**
  * The hint paragraph for one control, referenced by `aria-describedby` so screen readers read it
  * with the field instead of as stray text after it. Without a control id there is nothing stable to
- * reference, and the hint renders unassociated as before.
+ * reference, and the hint then renders without an association.
  */
 function hintNode(control: HTMLElement, hint: string): HTMLElement | null {
   if (hint === "" || control.id === "") {

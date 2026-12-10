@@ -207,7 +207,7 @@ function readAction(data: GalleryData): { href: string; label: string } | null {
  *
  * With a live library record the primary button itself becomes "Resume page N" (the counter rides
  * in its title), and a small clear control beside it forgets the record and turns the button back
- * into the plain Read action. Without one it is the Read action exactly as before.
+ * into the plain Read action. Without a record it is the plain Read action.
  */
 function primaryAction(
   data: GalleryData,

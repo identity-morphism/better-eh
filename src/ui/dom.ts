@@ -68,9 +68,8 @@ export function el<K extends keyof HTMLElementTagNameMap>(
 /**
  * A `<button>` that cannot submit a form by accident.
  *
- * A button inside a form defaults to `type=submit`, so every non-submitting control used to repeat
- * the attribute at its call site. `props` wins, so the site's own forms still pass `type:
- * "submit"`.
+ * A button inside a form defaults to `type=submit`, so this helper sets `type="button"` once for
+ * every non-submitting control. `props` wins, so the site's own forms still pass `type: "submit"`.
  */
 export function buttonEl(props: Props = {}, ...children: Child[]): HTMLButtonElement {
   return el("button", { type: "button", ...props }, ...children);

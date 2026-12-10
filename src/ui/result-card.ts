@@ -28,8 +28,8 @@ import { displayTitlePrimary, titleSegments } from "./title";
  * Tallest card cover, as height divided by width.
  *
  * Normal portrait covers sit near 1.4. Long-strip galleries can declare a thumbnail tens of times
- * taller than wide; preserving that literally made one masonry column thousands of pixels taller
- * than its neighbours. Extreme covers are capped and top-cropped instead.
+ * taller than wide; preserving that literally would make one masonry column thousands of pixels
+ * taller than its neighbours. Extreme covers are capped and top-cropped instead.
  */
 const MAX_COVER_ASPECT = 2.5;
 

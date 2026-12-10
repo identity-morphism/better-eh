@@ -7,14 +7,14 @@ body:
     attributes:
       value: |
         Read [Known Limits](https://github.com/identity-morphism/better-eh#known-limits) and the
-        scope section of [CONTRIBUTING.md](https://github.com/identity-morphism/better-eh/blob/master/CONTRIBUTING.md)
+        scope section of [DEVELOPMENT.md](https://github.com/identity-morphism/better-eh/blob/master/docs/DEVELOPMENT.md#scope)
         first. Several native pages are deliberate.
 
   - type: textarea
     id: today
     attributes:
       label: What the page does today
-      placeholder: The My Tags page stays native, so hiding a tagset means leaving the shell.
+      placeholder: The /lofi/ site stays native, so reading there means leaving the shell.
     validations:
       required: true
 

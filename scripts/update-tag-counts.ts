@@ -8,7 +8,8 @@
  * The weekly workflow commits just the asset, so data refreshes do not require a userscript
  * release.
  *
- * Bun run update:tag-counts bun run update:tag-counts --check
+ * `bun run update:tag-counts` refreshes the asset. `--check` re-encodes the upstream release and
+ * fails without writing when the checked-in asset differs.
  */
 
 import { join } from "node:path";

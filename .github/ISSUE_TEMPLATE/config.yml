@@ -5,4 +5,4 @@ contact_links:
     about: The listing page for installs, updates and userscript-manager questions.
   - name: Development and architecture
     url: https://github.com/identity-morphism/better-eh/blob/master/docs/DEVELOPMENT.md
-    about: Setup, the dev server, releases and the module map.
+    about: Setup, checks, the dev server and releases. The module map is in ARCHITECTURE.md in the same folder.

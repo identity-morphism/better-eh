@@ -137,8 +137,8 @@ function parseKeymap(value: Record<string, unknown>): KeyMap | string {
 /**
  * Parse an exported settings file.
  *
- * Missing values fall back to the built-in defaults, so a file written by an older version still
- * imports. Invalid types are reported instead of being silently dropped.
+ * Missing values fall back to the built-in defaults, so files written by older versions still
+ * import. Invalid types are reported instead of being silently dropped.
  */
 export function parseSettingsJson(text: string): SettingsImportResult {
   let raw: unknown;

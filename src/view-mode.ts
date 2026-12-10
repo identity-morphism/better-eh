@@ -17,7 +17,7 @@ interface ViewMode {
  * then the reader layout classes, with `no-cursor` left independent.
  *
  * The classes are toggled in sequence rather than rebuilt so unrelated body classes keep their
- * positions, and so the e2e gate sees the same order it did before this module existed.
+ * positions and consumers see a stable class order.
  */
 export function applyViewMode(body: HTMLElement, mode: ViewMode): void {
   const { viewer, fitHeight, cursorHidden, readerMode, readingDirection } = mode;

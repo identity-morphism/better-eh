@@ -8,11 +8,11 @@ _Browse: real cover shapes, category, rating, page count and favorite marks, wit
 
 ### What changes
 
-- **Browse and search** — a cover grid built from each gallery's own thumbnail, with the metadata that matters, remembered filters and infinite scroll.
+- **Browse and search** — a cover grid built from each gallery's own thumbnail, with the metadata that matters, remembered filters and optional infinite scroll.
 - **Gallery pages** — the title hierarchy, grouped tags you can include or exclude in one click, the rating, comments you can edit in place, favorite folders with notes, archive sizes, torrents and a resume point for the reader.
 - **Reader** — single page, two-page spread or continuous scrolling; fit to height or natural width; zoom, pan and right-to-left; prefetching the next images so page turns feel instant; keyboard, click zones, swipes and an optional timed slideshow.
 - **Tag suggestions** — namespace-aware completion in the search box, ranked by popularity, with `f:`/`a:` aliases, quoted phrases and excluded terms. Click a tag on a gallery to add it to the search; Alt-click to exclude it.
-- **Your account** — a My Home overview, favorites folders you can search and reorder, toplists, the torrent index, My Tags and a settings screen with an editable key map and a JSON backup.
+- **Your account** — a My Home overview, favorites folders you can search and reorder, toplists (tab hidden on ExHentai), the torrent index, the news page, My Tags and a settings screen with an editable key map and a JSON backup.
 
 | Gallery                                                                                                                                    | Reader                                                                                                                                      |
 | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -32,8 +32,8 @@ To go back to the site's own page at any time, add `?eh_native=1` to the address
 
 ### Good to know
 
-- **No account, no tracking.** The script only talks to E-Hentai/ExHentai and downloads its public tag data from GitHub. All settings live in your browser.
-- **GP and account actions stay native.** Spending GP to unlock an archive, resetting your personalized torrent key, reporting a gallery and petitions open the site's own pages.
+- **No account, no tracking.** The script only talks to E-Hentai/ExHentai and downloads its public tag data from GitHub or jsDelivr. All settings live in your browser.
+- **Some GP and account actions stay native.** Quota unlock, resetting your personalized torrent key, reporting a gallery and petitions open the site's own pages. An archive with a known GP price downloads without leaving the page.
 - **The mobile `/lofi/` site is not reskinned.**
 - **Dark theme only.**
 - **Site changes can break a page.** The native page is always one `?eh_native=1` away. Broken pages are best reported on [GitHub](https://github.com/identity-morphism/better-eh/issues/new/choose).

@@ -22,8 +22,8 @@ export interface ParsedTitle {
  * The viewer info bar (`1,234 KB :: 800 x 1200`) parsed once at the edge.
  *
  * `label` is the verbatim text the HUD prints; `bytes`, `width` and `height` are the numbers
- * downstream consumers (the prefetch budget, the continuous reader's aspect estimate) used to
- * re-parse out of the label with their own regexes.
+ * downstream consumers (the prefetch budget, the continuous reader's aspect estimate) consume
+ * directly instead of re-parsing the label with their own regexes.
  */
 export interface PageFileInfo {
   label: string;

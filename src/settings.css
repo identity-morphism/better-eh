@@ -1,7 +1,7 @@
 /* settings feature styles. Compiled through Tailwind (see src/tailwind.css). */
 
-/* Left-aligned to the shell gutter: centring it moved the whole form sideways relative to the
-   header and every other view. */
+/* Left-aligned to the shell gutter: centring it would move the whole form sideways relative to
+   the header and every other view. */
 .settings-page {
   @apply flex w-full max-w-[900px] flex-col gap-4 pb-6;
 }

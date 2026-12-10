@@ -127,8 +127,8 @@ export class RequestQueue {
           return;
         }
         // Still queued: drop it here. Leaving it in the queue would burn a concurrency slot and
-        // the start interval on a request nobody is waiting for, which is how a burst of
-        // canceled prefetches used to stall the pages the reader actually asked for.
+        // the start interval on a request nobody is waiting for, and a burst of canceled
+        // prefetches would stall the pages the reader actually asked for.
         this.pending.splice(index, 1);
         this.finish(task);
         reject(userSignal.reason);
