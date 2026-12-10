@@ -118,3 +118,56 @@ describe("tag menu My Tags actions", () => {
     expect(calls[1]).toEqual(["remove", "female:entry", ""]);
   });
 });
+
+describe("tag menu EHWiki link", () => {
+  let anchor: HTMLButtonElement;
+  let signal: AbortSignal;
+
+  beforeEach(() => {
+    installDom();
+    anchor = document.createElement("button");
+    document.body.append(anchor);
+    signal = new AbortController().signal;
+  });
+
+  function wikiLink(): HTMLAnchorElement | undefined {
+    return [...document.querySelectorAll<HTMLAnchorElement>("a")].find((link) =>
+      link.textContent.includes("Tag definition"),
+    );
+  }
+
+  const handlers: TagMenuHandlers = {
+    vote: () => Promise.resolve(),
+    addTags: () => Promise.resolve(),
+    add: () => undefined,
+    token: null,
+  };
+
+  test("links the tag name to its EHWiki page in a new tab", () => {
+    openTagMenu(
+      anchor,
+      { ns: "female", name: "big breasts" },
+      "https://e-hentai.org/tag/female:big+breasts",
+      handlers,
+      signal,
+    );
+
+    const link = wikiLink();
+    expect(link?.getAttribute("href")).toBe("https://ehwiki.org/wiki/big_breasts");
+    expect(link?.target).toBe("_blank");
+    expect(link?.rel).toContain("noopener");
+    expect(link?.hasAttribute("data-native")).toBe(true);
+  });
+
+  test("URL-encodes names with characters the wiki path cannot carry raw", () => {
+    openTagMenu(
+      anchor,
+      { ns: "artist", name: "rock & roll" },
+      "https://e-hentai.org/tag/artist:rock+%26+roll",
+      handlers,
+      signal,
+    );
+
+    expect(wikiLink()?.getAttribute("href")).toBe("https://ehwiki.org/wiki/rock_%26_roll");
+  });
+});
