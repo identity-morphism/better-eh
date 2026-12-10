@@ -37,6 +37,29 @@ describe("comment editing", () => {
     expect(host.querySelector(".comment-edit")).toBeNull();
   });
 
+  test("renders comment links as anchors and a non-http link as plain text", () => {
+    render();
+
+    const body = requireNode<HTMLElement>(host, '.comment[data-comment-id="9002"] .comment-body');
+    const links = [...body.querySelectorAll<HTMLAnchorElement>("a.comment-link")];
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "https://example.com/thread",
+      "https://example.com/bare/path",
+      "https://e-hentai.org/g/123456/abcdef1234/",
+    ]);
+    expect(links.map((link) => link.textContent)).toEqual([
+      "this thread",
+      "https://example.com/bare/path",
+      "the gallery",
+    ]);
+    // Off-site links open apart from the app; a site link stays in-tab for the router.
+    expect(links[0]?.getAttribute("target")).toBe("_blank");
+    expect(links[0]?.getAttribute("rel")).toContain("noopener");
+    expect(links[2]?.getAttribute("target")).toBeNull();
+    expect(body.querySelector("a[href^='javascript:']")).toBeNull();
+    expect(body.textContent).toContain("bad link");
+  });
+
   test("saves through the native endpoint and re-renders the page the edit answered with", async () => {
     const calls: Array<[string, number, string]> = [];
     const updatedDoc = await loadFixture("gallery-comments.html");

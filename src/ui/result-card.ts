@@ -166,22 +166,34 @@ export function resultCard(
 ): HTMLElement {
   const favorite = createFavoriteState(item, item.favorite);
   const { element: meta, posted } = cardMeta(item);
-  const repaint = (snapshot: FavoriteSnapshot): void => {
-    if (posted === null) {
-      return;
-    }
-    setFavoriteMark(
-      posted,
-      snapshot.favorited === true ? { folder: snapshot.folder ?? "", slot: snapshot.slot } : null,
-    );
-  };
-  repaint(favorite.get());
-  const unsubscribe = favorite.subscribe(repaint);
-  signal.addEventListener("abort", unsubscribe, { once: true });
 
   const article = el("article", {
     class: options.className === undefined ? "card" : `card ${options.className}`,
   });
+
+  // One repaint paints every favorite surface: the posted-date bar, the card's folder-coloured
+  // outline, and (inside the button) the star and its folder name.
+  const repaint = (snapshot: FavoriteSnapshot): void => {
+    const favorited = snapshot.favorited === true;
+    article.classList.toggle("is-favorite", favorited);
+    if (favorited) {
+      article.style.setProperty(
+        "--fav-color",
+        snapshot.slot === null ? "var(--color-star)" : folderColor(snapshot.slot),
+      );
+    } else {
+      article.style.removeProperty("--fav-color");
+    }
+    if (posted !== null) {
+      setFavoriteMark(
+        posted,
+        favorited ? { folder: snapshot.folder ?? "", slot: snapshot.slot } : null,
+      );
+    }
+  };
+  repaint(favorite.get());
+  const unsubscribe = favorite.subscribe(repaint);
+  signal.addEventListener("abort", unsubscribe, { once: true });
   const cover = el("div", { class: "card-cover-wrap" }, cardCover(item));
   if (options.favorite !== false) {
     cover.append(favoriteButton(favorite, signal));

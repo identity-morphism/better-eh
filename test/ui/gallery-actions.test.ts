@@ -202,12 +202,12 @@ describe("gallery parity actions", () => {
     host
       .querySelector("form.comment-composer")
       ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-    await until(() => host.querySelector(".comments-title")?.textContent === "Comments (3)", 50);
+    await until(() => host.querySelector(".comments-title")?.textContent === "Comments (4)", 50);
 
     expect(submitted).toEqual([{ url: GALLERY_URL, text: "Nice pacing" }]);
     expect(loads).toEqual([]);
     expect(count()).toBe(1);
-    expect(host.querySelector(".comments-title")?.textContent).toBe("Comments (3)");
+    expect(host.querySelector(".comments-title")?.textContent).toBe("Comments (4)");
     expect([...host.querySelectorAll(".comment-body")].map((node) => node.textContent)).toContain(
       "Fresh from the server",
     );
@@ -471,7 +471,7 @@ describe("gallery parity actions", () => {
     data = { ...data, apiConfig: null };
     render();
 
-    expect(host.querySelectorAll(".comment")).toHaveLength(2);
+    expect(host.querySelectorAll(".comment")).toHaveLength(3);
     expect(host.querySelectorAll(".comment-vote")).toHaveLength(0);
     expect(host.querySelector(".comment-composer")).toBeNull();
     expect(host.querySelector(".rating-control")).toBeNull();

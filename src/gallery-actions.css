@@ -237,6 +237,17 @@
 
 .comment-body {
   @apply mt-2 text-body whitespace-pre-line text-fg;
+  overflow-wrap: anywhere;
+}
+
+.comment-link {
+  color: var(--color-link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.comment-link:hover {
+  color: var(--color-accent-text);
 }
 
 .comment-votes {
