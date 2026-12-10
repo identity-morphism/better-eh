@@ -9,10 +9,10 @@ _Browse: real cover shapes, category, rating, page count and favorite marks, wit
 ### What changes
 
 - **Browse and search** — a cover grid built from each gallery's own thumbnail, with the metadata that matters, remembered filters and optional infinite scroll.
-- **Gallery pages** — the title hierarchy, grouped tags you can include or exclude in one click, the rating, comments you can edit in place, favorite folders with notes, archive sizes, torrents and a resume point for the reader.
+- **Gallery pages** — the title hierarchy, grouped tags you can include or exclude in one click, the rating, comments you can edit in place, favorite folders with notes, archive sizes, torrents, a resume point for the reader and a read-later queue.
 - **Reader** — single page, two-page spread or continuous scrolling; fit to height or natural width; zoom, pan and right-to-left; prefetching the next images so page turns feel instant; keyboard, click zones, swipes and an optional timed slideshow.
 - **Tag suggestions** — namespace-aware completion in the search box, ranked by popularity, with `f:`/`a:` aliases, quoted phrases and excluded terms. Click a tag on a gallery to add it to the search; Alt-click to exclude it.
-- **Your account** — a My Home overview, favorites folders you can search and reorder, toplists (tab hidden on ExHentai), the torrent index, the news page, My Tags and a settings screen with an editable key map and a JSON backup.
+- **Your account** — a My Home overview, favorites folders you can search and reorder, toplists (tab hidden on ExHentai), the torrent index, the news page, My Tags and a settings screen with an editable key map and a JSON backup of your settings, library and history.
 
 | Gallery                                                                                                                                    | Reader                                                                                                                                      |
 | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |

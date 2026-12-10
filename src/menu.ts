@@ -3,6 +3,8 @@ import { getSettings, updateSetting } from "./settings";
 import type { BooleanKey } from "./settings-schema";
 import { clearTagCountsCache, loadTagCounts } from "./tags/counts";
 import { clearTagIndexCache, loadTagIndex } from "./tags/db";
+import { serializeCurrentBackup } from "./ui/backup";
+import { downloadTextFile } from "./ui/dom";
 import { showToast } from "./ui/toast";
 
 interface ToggleCommand {
@@ -100,5 +102,10 @@ export function registerMenuCommands(): void {
     clearTagIndexCache();
     clearTagCountsCache();
     showToast("Cached tag data cleared");
+  });
+
+  register("Export backup JSON", () => {
+    downloadTextFile("better-eh-backup.json", serializeCurrentBackup(getSettings()));
+    showToast("Backup exported");
   });
 }

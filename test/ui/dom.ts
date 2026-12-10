@@ -45,6 +45,7 @@ export function viewContext(overrides: Partial<ViewContext> = {}): ViewContext {
     fromGallery: false,
     navigate: () => undefined,
     replaceHash: () => undefined,
+    warm: () => undefined,
     reload: () => undefined,
     invalidate: () => undefined,
     setLeaveGuard: () => undefined,

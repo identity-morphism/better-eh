@@ -125,7 +125,7 @@ test("registration is a no-op when the manager has no menu API", () => {
 
 test("every toggle flips its own persisted setting and announces the new value", () => {
   const commands = registerCommands();
-  expect(commands.size).toBe(TOGGLES.length + 3);
+  expect(commands.size).toBe(TOGGLES.length + 4);
 
   for (const { caption, key, toast } of TOGGLES) {
     const before = getSettings()[key];

@@ -1,10 +1,12 @@
 import type { CommentTransports, GalleryActionDeps } from "../data/gallery-actions";
 import { voteTag } from "../data/gallery-actions";
 import {
-  clearResume,
+  clearReadingProgressForKey,
+  galleryKey,
   getLibraryEntry,
   liveLastPage,
   rememberGallery,
+  setQueued,
   subscribeLibrary,
 } from "../data/library";
 import type { MyTagChange } from "../data/my-tags";
@@ -42,6 +44,7 @@ import type { TagRow, TagRowActions } from "../ui/gallery-tag-row";
 import { createPagedRegion } from "../ui/infinite-scroll";
 import type { PageSource } from "../ui/page-cursor";
 import { pager } from "../ui/pager";
+import { paintReadLaterButton } from "../ui/result-card";
 import { starRow } from "../ui/stars";
 import { nativeEmptyPanel, nativePageAction } from "../ui/state-panel";
 import { displayTitlePrimary, titleNodes } from "../ui/title";
@@ -267,7 +270,10 @@ function primaryAction(
   clear.addEventListener(
     "click",
     () => {
-      clearResume(data.url);
+      const key = galleryKey(data.url);
+      if (key !== null) {
+        clearReadingProgressForKey(key);
+      }
       showToast("Saved reading position cleared");
       revert();
     },
@@ -326,11 +332,23 @@ export function renderGallery(
     cover: data.coverSrc,
     pageCount: data.pageCount,
   });
+  const queueButton = buttonEl({ class: "gallery-queue", "aria-pressed": "false" });
+  const paintQueue = (): void => {
+    paintReadLaterButton(queueButton, getLibraryEntry(data.url)?.queuedAt !== undefined, true);
+  };
+  paintQueue();
+  queueButton.addEventListener("click", () => {
+    const queued = getLibraryEntry(data.url)?.queuedAt !== undefined;
+    setQueued(data.url, !queued);
+  });
+  const stopQueuePaint = subscribeLibrary(paintQueue);
+  whenAborted(ctx.signal, stopQueuePaint);
   const actions = el(
     "div",
     { class: "gallery-actions" },
     primaryAction(data, readAction(data), ctx),
     favorite,
+    queueButton,
   );
 
   const meta = el("div", { class: "gallery-meta" });

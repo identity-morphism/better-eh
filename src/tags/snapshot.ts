@@ -97,6 +97,19 @@ export function createSnapshot<Stored, T>(options: SnapshotOptions<Stored, T>): 
     listeners.emit(value);
   }
 
+  // Another tab's published value (a finished download or a cleared cache) replaces the
+  // in-memory one and supersedes any download this tab still has in flight.
+  store.subscribeExternal((stored) => {
+    generation++;
+    inFlight = null;
+    const decoded = decodeStored(stored);
+    current = decoded;
+    cacheRead = decoded !== null;
+    if (decoded !== null) {
+      notify(decoded.value);
+    }
+  });
+
   function start(background: boolean): Promise<T | null> {
     const token = ++generation;
     lastAttempt = Date.now();

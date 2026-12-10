@@ -135,18 +135,13 @@ function parseKeymap(value: Record<string, unknown>): KeyMap | string {
 }
 
 /**
- * Parse an exported settings file.
+ * Validate an already-parsed settings object.
  *
  * Missing values fall back to the built-in defaults, so files written by older versions still
- * import. Invalid types are reported instead of being silently dropped.
+ * import. Invalid types are reported instead of being silently dropped. The backup parser shares
+ * its one `JSON.parse` with this, so a backup file is parsed exactly once.
  */
-export function parseSettingsJson(text: string): SettingsImportResult {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(text);
-  } catch {
-    return { ok: false, error: "That file is not valid JSON." };
-  }
+export function settingsFromRecord(raw: unknown): SettingsImportResult {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     return { ok: false, error: "That file does not contain a settings object." };
   }
@@ -186,4 +181,15 @@ export function parseSettingsJson(text: string): SettingsImportResult {
   }
 
   return { ok: true, settings };
+}
+
+/** Parse an exported settings file; see {@link settingsFromRecord} for the validation policy. */
+export function parseSettingsJson(text: string): SettingsImportResult {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return { ok: false, error: "That file is not valid JSON." };
+  }
+  return settingsFromRecord(raw);
 }

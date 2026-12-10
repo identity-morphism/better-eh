@@ -2,17 +2,23 @@ import { beforeEach, describe, expect, test } from "bun:test";
 
 import {
   clearLibrary,
-  clearResume,
+  clearReadingProgressForKey,
   continueReading,
   getLibraryEntry,
+  isFinished,
   LIBRARY_LIMIT,
   libraryKey,
   liveLastPage,
+  mergeLibraryEntries,
   progressRatio,
+  readingState,
+  readLater,
   recordProgress,
+  rememberGalleries,
   rememberGallery,
   resetLibraryCache,
   RESUME_TTL_MS,
+  setQueued,
   snapshot,
   subscribeLibrary,
 } from "../../src/data/library";
@@ -134,9 +140,10 @@ describe("library store", () => {
         },
       },
     });
-    clearResume(GALLERY);
+    clearReadingProgressForKey(libraryKey("123456", "abcdef1234"));
     expect(liveLastPage(getLibraryEntry(GALLERY))).toBeNull();
-    expect(getLibraryEntry(GALLERY)).toBeNull();
+    // Clearing progress keeps the record's metadata; only clearLibrary forgets it whole.
+    expect(getLibraryEntry(GALLERY)?.firstSeenAt).toBe(now);
 
     clearLibrary();
     expect(snapshot().size).toBe(0);
@@ -220,7 +227,7 @@ describe("library store", () => {
     recordProgress(GALLERY, page(3));
     expect(calls).toBe(0);
 
-    clearResume(GALLERY);
+    clearReadingProgressForKey(libraryKey("123456", "abcdef1234"));
     expect(calls).toBe(1);
 
     unsubscribe();
@@ -244,6 +251,25 @@ describe("library store", () => {
 
     expect(parseCounterTotal("12 / 1,234")).toBe(1234);
     expect(parseCounterTotal("12")).toBeNull();
+  });
+
+  test("readingState reports none, reading and finished without re-deriving", () => {
+    expect(readingState(null).kind).toBe("none");
+
+    const now = Date.now();
+    recordProgress(GALLERY, page(25, 50), now);
+    const reading = readingState(getLibraryEntry(GALLERY), null, now);
+    expect(reading.kind).toBe("reading");
+    if (reading.kind === "reading") {
+      expect(reading.total).toBe(50);
+      expect(reading.ratio).toBe(0.5);
+    }
+
+    recordProgress(GALLERY, page(50, 50), now);
+    expect(readingState(getLibraryEntry(GALLERY), null, now).kind).toBe("finished");
+
+    // An expired resume is none even at the last page: liveness is decided once, inside.
+    expect(readingState(getLibraryEntry(GALLERY), null, now + RESUME_TTL_MS).kind).toBe("none");
   });
 });
 
@@ -289,5 +315,148 @@ describe("library cache", () => {
     resetLibraryCache();
     expect(getLibraryEntry("https://e-hentai.org/g/0/badc0de0/")).toBeNull();
     expect(snapshot().size).toBe(LIBRARY_LIMIT);
+  });
+});
+
+describe("library finished state and read-later queue", () => {
+  test("isFinished compares the saved page with the known total", () => {
+    recordProgress(GALLERY, page(50), 1000);
+    const entry = getLibraryEntry(GALLERY);
+    expect(isFinished(entry)).toBe(true);
+    expect(isFinished(entry, 80)).toBe(true);
+
+    recordProgress(GALLERY, page(49), 2000);
+    expect(isFinished(getLibraryEntry(GALLERY))).toBe(false);
+    expect(isFinished(null)).toBe(false);
+    expect(isFinished({ gid: "1", token: "t", firstSeenAt: 0 })).toBe(false);
+  });
+
+  test("continueReading leaves finished galleries behind", () => {
+    recordProgress(GALLERY, page(50), 1000);
+    recordProgress(OTHER, page(3), 2000);
+    expect(continueReading(3000).map((entry) => entry.gid)).toEqual(["222"]);
+  });
+
+  test("queueing an unseen gallery starts its record; dequeueing removes only the stamp", () => {
+    setQueued(GALLERY, true, 5000);
+    expect(getLibraryEntry(GALLERY)).toMatchObject({ gid: "123456", queuedAt: 5000 });
+    expect(readLater().map((entry) => entry.gid)).toEqual(["123456"]);
+
+    setQueued(GALLERY, false, 6000);
+    expect(getLibraryEntry(GALLERY)?.queuedAt).toBeUndefined();
+    expect(readLater()).toEqual([]);
+  });
+
+  test("readLater orders newest first and drops finished galleries", () => {
+    setQueued(GALLERY, true, 1000);
+    setQueued(OTHER, true, 2000);
+    expect(readLater().map((entry) => entry.gid)).toEqual(["222", "123456"]);
+
+    recordProgress(OTHER, page(50), 3000);
+    expect(readLater().map((entry) => entry.gid)).toEqual(["123456"]);
+  });
+
+  test("clearing reading progress keeps the queue stamp and metadata", () => {
+    recordProgress(GALLERY, { ...page(7), title: "Alpha" }, 1000);
+    setQueued(GALLERY, true, 2000);
+    clearReadingProgressForKey(libraryKey("123456", "abcdef1234"));
+
+    const entry = getLibraryEntry(GALLERY);
+    expect(entry?.lastPage).toBeUndefined();
+    expect(entry?.lastReadAt).toBeUndefined();
+    expect(entry?.queuedAt).toBe(2000);
+    expect(entry?.title).toBe("Alpha");
+    expect(readLater().map((queued) => queued.gid)).toEqual(["123456"]);
+  });
+
+  test("a stored queue stamp survives salvage only when it is a positive number", () => {
+    GM_setValue(LIBRARY_KEY, {
+      version: 1,
+      values: {
+        "1/a1": { gid: "1", token: "a1", firstSeenAt: 10, queuedAt: 20 },
+        "2/b2": { gid: "2", token: "b2", firstSeenAt: 10, queuedAt: "soon" },
+        "3/c3": { gid: "3", token: "c3", firstSeenAt: 10, queuedAt: -5 },
+      },
+    });
+    resetLibraryCache();
+    expect(getLibraryEntry("https://e-hentai.org/g/1/a1/")?.queuedAt).toBe(20);
+    expect(getLibraryEntry("https://e-hentai.org/g/2/b2/")?.queuedAt).toBeUndefined();
+    expect(getLibraryEntry("https://e-hentai.org/g/3/c3/")?.queuedAt).toBeUndefined();
+  });
+});
+
+describe("library batch remembering and backup merge", () => {
+  test("rememberGalleries records a listing in one pass and never shrinks a page total", () => {
+    rememberGalleries(
+      [
+        {
+          href: GALLERY,
+          meta: { title: "Alpha", cover: "https://img.example/a.jpg", pageCount: 12 },
+        },
+        { href: OTHER, meta: { title: "Beta" } },
+        { href: "not a gallery", meta: { title: "Nope" } },
+      ],
+      1000,
+    );
+    expect(getLibraryEntry(GALLERY)).toMatchObject({
+      title: "Alpha",
+      pageCount: 12,
+      firstSeenAt: 1000,
+    });
+    expect(getLibraryEntry(OTHER)?.title).toBe("Beta");
+
+    rememberGalleries([{ href: GALLERY, meta: { title: "Alpha", pageCount: 4 } }], 2000);
+    const entry = getLibraryEntry(GALLERY);
+    expect(entry?.pageCount).toBe(12);
+    expect(entry?.firstSeenAt).toBe(1000);
+  });
+
+  test("mergeLibraryEntries adds new records, prefers the later activity, and keeps the queue", () => {
+    recordProgress(GALLERY, { ...page(3), title: "Local" }, 5000);
+    setQueued(GALLERY, true, 4000);
+
+    const result = mergeLibraryEntries(
+      [
+        // Older than the local record, but queued there: the stamp survives, the title does not.
+        {
+          gid: "123456",
+          token: "abcdef1234",
+          firstSeenAt: 100,
+          lastReadAt: 1000,
+          title: "Remote",
+          queuedAt: 9000,
+        },
+        { gid: "222", token: "bbbbbbbbb", firstSeenAt: 100, title: "Added" },
+        { gid: "222", token: "bbbbbbbbb", firstSeenAt: "junk" },
+        "not an entry",
+      ],
+      10000,
+    );
+
+    expect(result).toEqual({ added: 1, updated: 1, skipped: 2 });
+    const local = getLibraryEntry(GALLERY);
+    expect(local?.title).toBe("Local");
+    expect(local?.queuedAt).toBe(9000);
+    expect(getLibraryEntry(OTHER)?.title).toBe("Added");
+  });
+
+  test("mergeLibraryEntries takes the incoming record when it was touched later", () => {
+    recordProgress(GALLERY, { ...page(3), title: "Local" }, 1000);
+    const result = mergeLibraryEntries(
+      [
+        {
+          gid: "123456",
+          token: "abcdef1234",
+          firstSeenAt: 100,
+          lastReadAt: 9000,
+          title: "Remote",
+          lastPage: { url: "https://e-hentai.org/s/hash/9-1", num: 9, counter: "9 / 50", at: 9000 },
+        },
+      ],
+      10000,
+    );
+    expect(result.updated).toBe(1);
+    expect(getLibraryEntry(GALLERY)?.title).toBe("Remote");
+    expect(getLibraryEntry(GALLERY)?.lastPage?.num).toBe(9);
   });
 });

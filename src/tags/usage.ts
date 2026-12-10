@@ -120,6 +120,11 @@ function readUsage(): Map<string, TagUsage> {
   return usage;
 }
 
+// Another tab's picks replace the cached map; completions are read fresh on every use.
+usageStore.subscribeExternal((stored) => {
+  usage = readTimedCounts(stored);
+});
+
 /** Tags the user picked before, for recency ranking and the empty-query state. */
 export function tagUsage(): ReadonlyMap<string, TagUsage> {
   return new Map(readUsage());
@@ -170,4 +175,61 @@ export function recordTagCompletion(input: TagCompletionInput, now = Date.now())
   const previous = completions.get(id);
   completions.set(id, { count: (previous?.count ?? 0) + 1, lastUsed: now });
   writePruned(completions, COMPLETION_LIMIT, (value) => completionStore.write(value));
+}
+
+/** The raw learning records a backup carries: picked tags and confirmed completions. */
+export interface TagLearning {
+  readonly usage: Record<string, TimedCount>;
+  readonly completions: Record<string, TimedCount>;
+}
+
+/** Every stored learning record, exactly as persisted (no expiry filtering). */
+export function exportTagLearning(): TagLearning {
+  return { usage: usageStore.read(), completions: completionStore.read() };
+}
+
+function mergeCounts(
+  target: Map<string, TimedCount>,
+  incoming: ReadonlyMap<string, TimedCount>,
+): number {
+  let merged = 0;
+  for (const [id, value] of incoming) {
+    const previous = target.get(id);
+    target.set(id, {
+      count: (previous?.count ?? 0) + value.count,
+      lastUsed: Math.max(previous?.lastUsed ?? 0, value.lastUsed),
+    });
+    merged += 1;
+  }
+  return merged;
+}
+
+/**
+ * Merge learning exported by another browser into this one's stores: counts add, the newest use
+ * wins the timestamp, and each store prunes to its bound. Junk records never survive decoding.
+ * Returns how many incoming records each store took.
+ */
+export function mergeTagLearning(imported: { usage?: unknown; completions?: unknown }): {
+  usage: number;
+  completions: number;
+} {
+  const now = Date.now();
+  const usageIn = new Map(Object.entries(decodeTimedCounts(imported.usage)));
+  // Expired imported completions drop here, exactly as expired local ones drop on read.
+  const completionsIn = readTimedCounts(
+    decodeTimedCounts(imported.completions),
+    COMPLETION_TTL_MS,
+    now,
+  );
+  const usageMap = readUsage();
+  const usageMerged = mergeCounts(usageMap, usageIn);
+  if (usageMerged > 0) {
+    writePruned(usageMap, USAGE_LIMIT, (value) => usageStore.write(value));
+  }
+  const completions = readTimedCounts(completionStore.read(), COMPLETION_TTL_MS, now);
+  const completionsMerged = mergeCounts(completions, completionsIn);
+  if (completionsMerged > 0) {
+    writePruned(completions, COMPLETION_LIMIT, (value) => completionStore.write(value));
+  }
+  return { usage: usageMerged, completions: completionsMerged };
 }

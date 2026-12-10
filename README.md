@@ -22,36 +22,44 @@ Tag completion in the search bar — namespace-aware, popularity-ranked, and rea
   does not reload the document. Back and forward restore the scroll position of each history
   entry. Adding `?eh_native=1` loads the site's own page instead.
 - **Browse**: a cover grid sized to each gallery's thumbnail. Cards show the category, rating,
-  date, page count, and favorite mark. The listing shows a result count. Category chips filter
+  date, page count, and favorite mark. Resting the pointer or focus on a card warms its gallery
+  in the background, so opening it lands instantly. The listing shows a result count. Category chips filter
   the listing.
   Infinite scroll is per view and off until you enable it in settings. The site's seek/jump
   control stays. Filters and panel state persist between visits. The `eh_since`/`eh_until`
-  range is app-owned and narrows results in the browser, so counts are approximate.
+  range is app-owned and narrows results in the browser, so counts are approximate. On the
+  Watched listing, galleries first seen since your last visit wear a New badge.
 - **Tags**: the search field completes tag names by namespace. It handles quoted, exact (`$`),
   and signed terms, plus the `f:` and `a:` aliases. Ranking uses popularity and your own past
   selections. Word initials match too: `bb` completes `big breasts`. Suggestions come from an
-  embedded core vocabulary first. Quick tags and filter chips cycle through include, exclude,
+  embedded core vocabulary first, and show their gallery count once the popularity data is in.
+  Quick tags and filter chips cycle through include, exclude,
   and optional without retyping. Clicking a gallery tag adds it to the search. `Alt`+click
   excludes it.
 - **Gallery**: the title hierarchy, tags grouped by namespace with actions and My Tags marks, a
   rating control, and comments you can edit in place. Favorite folders take notes. The archive
   chooser shows sizes and GP prices and downloads in-app. Torrents list on the same page. The
-  reader resumes at your last page. Thumbnails use the site's sprite grid and pager.
+  reader resumes at your last page. A Read later toggle on cards and the gallery page queues
+  galleries in the Continue panel, and a gallery read to its last page shows as finished there
+  and on its card. Thumbnails use the site's sprite grid and pager.
 - **Reader**: single page, two-page spread, or continuous scroll. Fit-height supports zoom and
   pan. Natural-width scrolls. Direction can read right to left. Prefetch warms nearby page
   images, two pages deep each way by default. Set the depth to 0 to turn it off. A strip beside
   the reader shows each nearby page's image state and is on by default. A loading panel covers
   the wait when the visible image has not arrived. Failed images retry with `nl`, and deep zoom
   falls back to the original file. Keys, click zones, and swipes turn pages. Chevron buttons
-  at the screen edges turn pages too. An optional slideshow advances on a timer and skips pages whose
+  at the screen edges turn pages too. An optional slideshow advances on a timer, holds a screen
+  wake lock while it runs, and skips pages whose
   images fail. Switching layout keeps the current page on screen. Prefetch pauses while the
   tab is hidden.
 - **Account**: My Home shows an overview. Favorites folders support search, notes, ordering,
   and bulk move or delete. Toplists rank galleries. The torrent index filters by status and
   your own torrents, and sorts. `/uconfig.php` edits site settings. My Tags edits your tag
-  sets. The settings panel holds a keybinding editor and a JSON backup. `/archiver.php`,
+  sets. The settings panel holds a keybinding editor and a JSON backup of settings, the library,
+  quick tags, search history and tag learning. `/archiver.php`,
   `/gallerytorrents.php`, and `/news.php` also render in-app.
-- **Requests**: loads run at set priorities and cache their results. A rate-limit notice purges
+- **Requests**: loads run at set priorities and cache their results. Settings, reading positions
+  and tag learning sync live between tabs, with no reload. A rate-limit notice purges
   queued speculative work. When the page load itself is rate-limited, a banner says so.
   Prefetch stays paused until a foreground request succeeds again. Save-Data and 2G
   connections skip the background vocabulary download and prefetch, unless you turn the gate

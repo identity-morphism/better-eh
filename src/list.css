@@ -131,6 +131,41 @@
   text-decoration: underline;
 }
 
+.card-finished {
+  @apply shrink-0 rounded-chip px-2 py-1 text-meta font-semibold no-underline;
+  background: var(--scrim-control);
+  color: var(--color-accent);
+}
+
+.card-clear {
+  @apply shrink-0 rounded-chip px-2 py-1 text-meta font-semibold;
+  background: var(--scrim-control);
+  color: var(--color-fg);
+}
+
+/* The read-later toggle sits under the favorite button, on the same scrim. */
+.card-cover-wrap .card-queue {
+  @apply absolute rounded-control;
+  top: 48px;
+  right: 8px;
+  padding: 6px;
+  background: rgb(0 0 0 / 0.45);
+  backdrop-filter: blur(4px);
+  color: var(--color-fg);
+}
+
+.card-queue[aria-pressed="true"] {
+  color: var(--color-accent);
+}
+
+.card-new {
+  @apply absolute rounded-chip px-2 py-1 text-meta font-semibold;
+  top: 8px;
+  left: 8px;
+  background: var(--scrim-control);
+  color: var(--color-accent);
+}
+
 .card-body {
   @apply flex flex-col;
   gap: 6px;

@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
 import {
-  clearResume,
+  clearReadingProgressForKey,
   getLibraryEntry,
+  libraryKey,
   liveLastPage,
   recordProgress,
   RESUME_TTL_MS,
@@ -91,7 +92,7 @@ describe("gallery resume control", () => {
     ).toBe(true);
 
     // The Continue popover clears through this same call while the gallery stays mounted.
-    clearResume(GALLERY_URL);
+    clearReadingProgressForKey(libraryKey("123456", "abcdef1234"));
 
     const primary = host.querySelector<HTMLAnchorElement>(".gallery-actions .btn-primary");
     expect(primary?.classList.contains("gallery-resume")).toBe(false);
@@ -100,7 +101,7 @@ describe("gallery resume control", () => {
     expect(host.querySelector(".gallery-resume-clear")).toBeNull();
   });
 
-  test("clears the record without opening the page", () => {
+  test("clears the progress without opening the page", () => {
     save(9);
     const navigations: string[] = [];
     renderGalleryAt(host, data, viewContext({ navigate: (url) => navigations.push(url) }));
@@ -110,5 +111,19 @@ describe("gallery resume control", () => {
     expect(host.querySelector(".gallery-resume")).toBeNull();
     expect(liveLastPage(getLibraryEntry(GALLERY_URL))).toBeNull();
     expect(navigations).toEqual([]);
+  });
+
+  test("the header queue toggle persists and repaints its pressed state", () => {
+    renderGalleryAt(host, data);
+    const button = host.querySelector<HTMLButtonElement>(".gallery-queue");
+    expect(button?.getAttribute("aria-pressed")).toBe("false");
+
+    button?.click();
+    expect(button?.getAttribute("aria-pressed")).toBe("true");
+    expect(getLibraryEntry(GALLERY_URL)?.queuedAt).toBeDefined();
+
+    button?.click();
+    expect(button?.getAttribute("aria-pressed")).toBe("false");
+    expect(getLibraryEntry(GALLERY_URL)?.queuedAt).toBeUndefined();
   });
 });

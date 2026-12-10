@@ -6,7 +6,7 @@
 
 import type { TagSign } from "../tags/model";
 import type { Suggestion } from "../tags/suggest";
-import { el, nsClass } from "./dom";
+import { countText, el, nsClass } from "./dom";
 
 /** Wrap the matched slice of `text` in `<mark>`; the rest stays plain text nodes. */
 export function highlight(text: string, start: number, length: number): Array<Node | string> {
@@ -126,6 +126,10 @@ export function buildSuggestionRow({
         "aria-label",
         `${signLabel}${entry.ns.label} ${entry.key} recent, recently used`,
       );
+    } else if (entry.count > 0) {
+      const label = countText(entry.count, "gallery", "galleries");
+      node.append(" ", el("span", { class: "tag-option-meta", text: label }));
+      node.setAttribute("aria-label", `${signLabel}${entry.ns.label} ${entry.key}, ${label}`);
     } else {
       node.setAttribute("aria-label", `${signLabel}${entry.ns.label} ${entry.key}`);
     }

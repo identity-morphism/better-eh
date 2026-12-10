@@ -109,7 +109,7 @@ from the URL after closing the installer tab.
 The size budget caps the bundle at 1024 KiB raw and 256 KiB gzipped. `scripts/check-bundle-size.ts` defines both limits and the per-part ceilings: app CSS 140 KiB, viewer sheet 25 KiB, embedded vocabulary 56 KiB of plain text. The gzip figure is the size a manager downloads.
 `bun run check:size` enforces both, prints the measured sizes, and prints the app CSS, viewer sheet
 and embedded vocabulary as a share of the raw bundle. `bun run check:header` checks the same file's
-metadata: both matches, the four grants, `@noframes`, `@run-at document-start`, update URLs,
+metadata: both matches, the five grants, `@noframes`, `@run-at document-start`, update URLs,
 homepage and support URLs, and `@version` against `package.json`. `src/tags/core-vocabulary.ts` is the only generated source in
 `src/`; `bun run check:generated` verifies it against the checked-in assets, and
 `bun run update:core-vocabulary` regenerates it.
@@ -205,7 +205,7 @@ secret: the publish fails with `TAG_DATA_TOKEN is required`. Rerun from the Acti
   to the site's date cursor (`seek`) and bounds results client-side; the pager's Seek field still
   uses the site cursor.
 - Storage keys: every key string is defined once in `src/storage-keys.ts` (envelope versions stay
-  per module). The tag caches are `eh:tag-index:v3` and `eh:tag-counts:v4`, holding envelope
+  per module). The Watched listing's last-visit stamp is `eh:watched-seen:v1`. The tag caches are `eh:tag-index:v3` and `eh:tag-counts:v4`, holding envelope
   records around the plain-text payloads. The embedded core powers suggestions before any download; the full index upgrades in
   the background at idle and refreshes weekly. The cache stamp is when the asset was stored,
   judged against the seven-day TTL; the header's `built=` time is informational only.
@@ -213,9 +213,16 @@ secret: the publish fails with `TAG_DATA_TOKEN is required`. Rerun from the Acti
   searches learn their own). Remembered completions outweigh the popularity prior, halve every
   30 days, expire after 90 days, and stay in a bounded 256-entry store.
 - The **Better EH** settings section edits every preference, including reader layout/direction,
-  data-saver mode, key bindings and JSON backup. The userscript menu toggles the default reading
+  data-saver mode, key bindings and JSON backup. The backup file carries the settings plus the
+  library, quick tags, search history and tag learning: on import the settings land in the draft
+  for Apply while the data sections merge immediately (library records by latest activity per
+  field group, quick tags and searches by newest use, learning counts summed), and a
+  settings-only export from an older version still imports. The userscript menu toggles the default reading
   mode, infinite scroll (feed and gallery independently, applied to open views), tag suggestions and
-  debug logging, plus a keymap reset and refresh/clear commands for cached tag data. A refused
-  storage write shows one toast.
+  debug logging, plus a keymap reset, refresh/clear commands for cached tag data and an
+  Export backup JSON command. A refused
+  storage write shows one toast. Settings, the library, tag snapshots and tag usage also sync
+  live between tabs through `GM_addValueChangeListener` (registered on the first write when a
+  manager injects it late); stores without a cache pick the change up on their next read.
 - Favorites add/remove needs a session: without one the folder menu shows a login prompt, a failed
   folder load links to the native dialog, and favorites/settings render a login gate.

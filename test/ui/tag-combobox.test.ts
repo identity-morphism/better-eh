@@ -6,6 +6,7 @@ import { buildTagIndex } from "../../src/tags/db";
 import { tagId } from "../../src/tags/model";
 import type { TagCompletionInput, TagUsage } from "../../src/tags/usage";
 import { attachTagCombobox } from "../../src/ui/tag-combobox";
+import { buildSuggestionRow } from "../../src/ui/tag-combobox-render";
 import { deferred, until } from "./async";
 import { installDom } from "./dom";
 import { installFrameQueue } from "./frames";
@@ -366,5 +367,34 @@ describe("tag combobox", () => {
 
     expect(input.value).toBe("female:big");
     expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+});
+
+describe("suggestion row gallery counts", () => {
+  test("shows the popularity count beside a fresh suggestion", () => {
+    installDom();
+    const row = buildSuggestionRow({
+      suggestion: {
+        kind: "tag",
+        entry: {
+          ns: { id: "female", label: "Female", alias: "f", weight: 0 },
+          key: "big breasts",
+          folded: "big breasts",
+          count: 12345,
+        },
+        score: 1,
+        match: null,
+        applied: null,
+        recent: false,
+      },
+      slot: 0,
+      sign: "",
+      panelId: "test-panel",
+      isActive: () => false,
+      onHover: () => undefined,
+      onActivate: () => undefined,
+    });
+    expect(row.textContent).toContain("12,345 galleries");
+    expect(row.getAttribute("aria-label")).toContain("12,345 galleries");
   });
 });
