@@ -74,6 +74,7 @@ function tagList(entries: ReadonlyArray<{ id: number; name: string }>): Document
 }
 
 interface DepsOverrides {
+  config?: GalleryApiConfig;
   loadDocument?: (url: string, options: DocumentOptions) => Promise<HtmlResponse>;
   post?: GalleryPost;
   addTag?: (url: string, body: URLSearchParams, signal?: AbortSignal) => Promise<void>;
@@ -378,6 +379,76 @@ describe("My Tags mutations", () => {
         tagwatch_new: "on",
       },
     ]);
+  });
+
+  test("refreshes the cache after an add so the new tag resolves", async () => {
+    let reads = 0;
+    const result = await applyMyTag(
+      "artist:someone",
+      { watched: true },
+      deps({
+        loadDocument: () => {
+          reads += 1;
+          return Promise.resolve({
+            doc: reads === 1 ? tagList([]) : tagList([{ id: 99, name: "artist:someone" }]),
+            url: MYTAGS_URL,
+          });
+        },
+        addTag: () => Promise.resolve(),
+      }),
+    );
+
+    expect(result).toBe("added");
+    expect(reads).toBe(2);
+    expect(lookupUserTag("artist:someone")?.id).toBe(99);
+  });
+
+  test("does not re-add a caller-supplied row the refreshed list no longer has", async () => {
+    const existing: UserTagState = {
+      id: 42,
+      name: "female:entry",
+      watched: true,
+      hidden: false,
+      color: "",
+      weight: 10,
+    };
+    let adds = 0;
+
+    await expect(
+      applyMyTag(
+        "female:entry",
+        { weight: 20 },
+        deps({
+          existing,
+          loadDocument: () => Promise.resolve({ doc: tagList([]), url: MYTAGS_URL }),
+          post: () => Promise.resolve({ error: "Invalid tag id" }),
+          addTag: () => {
+            adds += 1;
+            return Promise.resolve();
+          },
+        }),
+      ),
+    ).rejects.toThrow("This tag is no longer in My Tags.");
+    expect(adds).toBe(0);
+  });
+
+  test("refuses a setusertag endpoint that is not on this site", async () => {
+    let posted = false;
+
+    await expect(
+      applyMyTag(
+        "female:entry",
+        { watched: true },
+        deps({
+          config: { ...CONFIG, apiUrl: "https://api.example.test/api.php" },
+          post: () => {
+            posted = true;
+            return Promise.resolve({});
+          },
+        }),
+      ),
+    ).rejects.toThrow("not on this site");
+    expect(posted).toBe(false);
   });
 
   test("reports an API error", async () => {
@@ -698,6 +769,72 @@ describe("tag sets", () => {
 
     expect(urls).toEqual([MYTAGS_URL, `${MYTAGS_URL}?tagset=2`]);
     expect(tags.map((tag) => tag.id).sort()).toEqual([42, 43]);
+    expect(lookupUserTag("language:english")?.id).toBe(43);
+  });
+
+  test("a single-set confirmation read does not mark the preload complete", async () => {
+    const urls: string[] = [];
+    let reads = 0;
+    const loadDocument = (url: string) => {
+      urls.push(url);
+      reads += 1;
+      if (reads === 1) {
+        // The mass-action confirmation read: the acted id is already gone from the set.
+        return Promise.resolve({ doc: tagList([]), url });
+      }
+      const reading = url.includes("tagset=2");
+      return Promise.resolve({
+        url,
+        doc: reading
+          ? setPage("2", [{ id: 43, name: "language:english" }])
+          : setPage("1", [{ id: 42, name: "female:entry" }]),
+      });
+    };
+
+    await massUserTags([42], "0", {
+      myTagsUrl: MYTAGS_URL,
+      loadDocument,
+      massTag: () => Promise.resolve(),
+    });
+    expect(urls).toEqual([MYTAGS_URL]);
+
+    urls.length = 0;
+    await preloadUserTags({ myTagsUrl: MYTAGS_URL, loadDocument });
+
+    expect(urls).toEqual([MYTAGS_URL, `${MYTAGS_URL}?tagset=2`]);
+    expect(lookupUserTag("language:english")?.id).toBe(43);
+  });
+
+  test("a failed later set leaves the preload retryable", async () => {
+    const urls: string[] = [];
+    let failSecond = true;
+    const loadDocument = (url: string) => {
+      urls.push(url);
+      const reading = url.includes("tagset=2");
+      if (reading && failSecond) {
+        failSecond = false;
+        return Promise.reject(new Error("offline"));
+      }
+      return Promise.resolve({
+        url,
+        doc: reading
+          ? setPage("2", [{ id: 43, name: "language:english" }])
+          : setPage("1", [{ id: 42, name: "female:entry" }]),
+      });
+    };
+
+    await expect(preloadUserTags({ myTagsUrl: MYTAGS_URL, loadDocument })).rejects.toThrow(
+      "offline",
+    );
+
+    await preloadUserTags({ myTagsUrl: MYTAGS_URL, loadDocument });
+
+    expect(urls).toEqual([
+      MYTAGS_URL,
+      `${MYTAGS_URL}?tagset=2`,
+      MYTAGS_URL,
+      `${MYTAGS_URL}?tagset=2`,
+    ]);
     expect(lookupUserTag("language:english")?.id).toBe(43);
   });
 

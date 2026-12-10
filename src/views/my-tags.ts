@@ -25,6 +25,7 @@ import type { MyTagsPage, TagsetState, UserTagState } from "../parse/my-tags";
 import { normalizeColor } from "../parse/my-tags";
 import { nativeUrl } from "../routes/identity";
 import { getSettings } from "../settings";
+import { parseSearchTerms } from "../tags/model";
 import { buttonEl, el, searchInput, textInput } from "../ui/dom";
 import { errorText } from "../ui/error-text";
 import { pageScaffold } from "../ui/page-scaffold";
@@ -69,7 +70,8 @@ function tagsetPanel(
   editable: boolean,
   ctx: ViewContext,
   save: SaveTagset,
-  trackDirty: (check: () => boolean) => void,
+  trackDirty: (key: string, check: () => boolean) => void,
+  reload: () => void,
 ): HTMLElement {
   const choices = el(
     "div",
@@ -135,7 +137,7 @@ function tagsetPanel(
         return;
       }
       showToast(message);
-      ctx.reload();
+      reload();
     } catch (failure) {
       if (ctx.signal.aborted) {
         return;
@@ -172,6 +174,7 @@ function tagsetPanel(
   );
 
   trackDirty(
+    "tagset",
     () =>
       editable &&
       (name.value.trim() !== tagset.name.trim() ||
@@ -240,6 +243,20 @@ function syncTagInputs(inputs: TagInputs, readOnly: boolean): void {
   inputs.color.disabled = readOnly || !isChecked(inputs.colorEnabled);
 }
 
+/**
+ * A combobox suggestion is search syntax (`f:entry$`, `a:"bob smith$"`); a saved tag name is
+ * `female:entry`. Convert the first term before a name is submitted as one.
+ */
+function savedTagName(text: string): string {
+  const trimmed = text.trim();
+  const term = parseSearchTerms(trimmed)[0];
+  if (term === undefined || term.value.trim() === "") {
+    return trimmed;
+  }
+  const ns = term.ns?.id ?? term.nsRaw;
+  return ns ? `${ns}:${term.value}` : trimmed;
+}
+
 /** Anonymous pages carry `apiuid = -1`; both cases leave no usable write credentials. */
 function writableApi(data: MyTagsPage): ApiCredentials | null {
   const api = data.api;
@@ -267,7 +284,7 @@ function sameTagState(state: UserTagState, change: MyTagChange): boolean {
     change.watched === state.watched &&
     change.hidden === state.hidden &&
     (change.color === null ? "" : normalizeColor(change.color)) === state.color &&
-    (change.weight === undefined || change.weight === state.weight)
+    (change.weight === undefined || normalizeWeight(change.weight) === state.weight)
   );
 }
 
@@ -453,8 +470,25 @@ export function renderMyTags(
   };
   filter.addEventListener("input", filterRows, { signal: ctx.signal });
 
-  const dirtyChecks: Array<() => boolean> = [];
-  ctx.setLeaveGuard(() => !dirtyChecks.some((check) => check()));
+  const dirtyChecks = new Map<string, () => boolean>();
+  ctx.setLeaveGuard(() => ![...dirtyChecks.values()].some((check) => check()));
+
+  // A reload rebuilds the page and would discard the unsaved edits the leave guard protects;
+  // skip it (saying so) while any row other than the one just saved is dirty.
+  const reloadUnlessOtherDirty = (exceptKey?: string): void => {
+    for (const [key, check] of dirtyChecks) {
+      if (key !== exceptKey && check()) {
+        showToast("Done. Unsaved edits on other rows were kept — reload the page when ready.");
+        return;
+      }
+    }
+    ctx.reload();
+  };
+
+  // One in-flight mutation per row, shared by Save/Change, and bulk actions wait for them:
+  // a rename or delete landing mid-save must not resurrect the row.
+  let bulkBusy = false;
+  const mutatingTags = new Set<number>();
 
   // Row state is rebuilt on every render, but the controls and save handlers are looked up through
   // the list, so a page of saved tags costs two listeners instead of three or four per row.
@@ -533,7 +567,7 @@ export function renderMyTags(
       if (adding) {
         return;
       }
-      const tag = name.value.trim();
+      const tag = savedTagName(name.value);
       error.hidden = true;
       if (tag === "") {
         error.textContent = "Enter a tag name.";
@@ -568,7 +602,7 @@ export function renderMyTags(
           inputs.weight.value = "10";
           inputs.color.disabled = true;
           // The site assigns the new tag's id; only a fresh page exposes the editable row.
-          ctx.reload();
+          reloadUnlessOtherDirty();
         },
       });
       adding = false;
@@ -671,16 +705,23 @@ export function renderMyTags(
       return;
     }
     bulkError.hidden = true;
+    if (ids.some((id) => mutatingTags.has(id))) {
+      bulkError.textContent = "A row is still saving. Try again when it finishes.";
+      bulkError.hidden = false;
+      return;
+    }
+    bulkBusy = true;
     moveButton.disabled = true;
     deleteButton.disabled = true;
     try {
       await massTags(ids, target, ctx.signal);
       showToast(target === "0" ? "Tags removed from My Tags" : "Tags moved");
-      ctx.reload();
+      reloadUnlessOtherDirty();
     } catch (cause) {
       bulkError.textContent = errorText(cause, "Could not update tags.");
       bulkError.hidden = false;
     } finally {
+      bulkBusy = false;
       updateBulk();
     }
   };
@@ -746,11 +787,10 @@ export function renderMyTags(
       error,
     );
     rowInputs.set(row, inputs);
-    dirtyChecks.push(
-      () =>
-        (rename.hidden === false && renameInput.value.trim() !== tag.name) ||
-        !sameTagState(state, readChange(inputs)),
-    );
+    dirtyChecks.set(`row:${tag.id}`, () => {
+      const renameDirty = rename.hidden === false && savedTagName(renameInput.value) !== tag.name;
+      return renameDirty || !sameTagState(state, readChange(inputs));
+    });
 
     const closeRename = (focus: boolean): void => {
       rename.hidden = true;
@@ -785,36 +825,42 @@ export function renderMyTags(
       { signal: ctx.signal },
     );
 
-    let changing = false;
+    // Save below shares this lock: a rename landing mid-save would target the old id.
+    let mutating = false;
     const changeTag = async (): Promise<void> => {
-      if (changing) {
+      if (mutating || bulkBusy) {
         return;
       }
-      changing = true;
-      const change = readChange(inputs);
-      const next: UserTagState = {
-        ...state,
-        watched: change.watched ?? state.watched,
-        hidden: change.hidden ?? state.hidden,
-        color: change.color === null ? "" : normalizeColor(change.color),
-        weight: change.weight === undefined ? state.weight : normalizeWeight(change.weight),
-      };
-      await runSaveAction({
-        button: renameSave,
-        idle: "Change",
-        busy: "Changing…",
-        error,
-        failure: "Could not change tag.",
-        save: async () => {
-          await replaceTag(next, renameInput.value, ctx.signal);
-          return "Tag changed";
-        },
-        onSaved: (message) => {
-          showToast(message);
-          ctx.reload();
-        },
-      });
-      changing = false;
+      mutating = true;
+      mutatingTags.add(tag.id);
+      try {
+        const change = readChange(inputs);
+        const next: UserTagState = {
+          ...state,
+          watched: change.watched ?? state.watched,
+          hidden: change.hidden ?? state.hidden,
+          color: change.color === null ? "" : normalizeColor(change.color),
+          weight: change.weight === undefined ? state.weight : normalizeWeight(change.weight),
+        };
+        await runSaveAction({
+          button: renameSave,
+          idle: "Change",
+          busy: "Changing…",
+          error,
+          failure: "Could not change tag.",
+          save: async () => {
+            await replaceTag(next, savedTagName(renameInput.value), ctx.signal);
+            return "Tag changed";
+          },
+          onSaved: (message) => {
+            showToast(message);
+            reloadUnlessOtherDirty(`row:${tag.id}`);
+          },
+        });
+      } finally {
+        mutating = false;
+        mutatingTags.delete(tag.id);
+      }
     };
     rename.addEventListener(
       "submit",
@@ -829,49 +875,52 @@ export function renderMyTags(
       const save = buttonEl({ class: "btn btn-small my-tags-save", text: "Save" });
       const actions = el("div", { class: "my-tags-row-actions" }, save);
       row.append(actions);
-      let busy = false;
-
       const saveRow = async (): Promise<void> => {
-        if (busy) {
+        if (mutating || bulkBusy) {
           return;
         }
-        busy = true;
+        mutating = true;
+        mutatingTags.add(tag.id);
         const weightBefore = state.weight;
-        await runSaveAction({
-          button: save,
-          idle: "Save",
-          busy: "Saving…",
-          error,
-          failure: "Could not save tag.",
-          save: async () => {
-            await applyMyTag(tag.name, readChange(inputs), {
-              config: credentials,
-              myTagsUrl: data.url,
-              existing: state,
-              loadDocument: load,
-              post: deps?.post,
-              addTag: deps?.addTag,
-              signal: ctx.signal,
-            });
-            const rawWeight = inputs.weight.value.trim();
-            Object.assign(state, {
-              watched: isChecked(inputs.watched),
-              hidden: isChecked(inputs.hidden),
-              color: isChecked(inputs.colorEnabled) ? normalizeColor(inputs.color.value) : "",
-              weight: rawWeight === "" ? state.weight : normalizeWeight(Number(rawWeight)),
-            });
-            summary.textContent = describeTag(state);
-            return "My Tags updated";
-          },
-          onSaved: (message) => {
-            showToast(message);
-            // The site orders a set by weight; a reload shows the row where it now belongs.
-            if (state.weight !== weightBefore) {
-              ctx.reload();
-            }
-          },
-        });
-        busy = false;
+        try {
+          await runSaveAction({
+            button: save,
+            idle: "Save",
+            busy: "Saving…",
+            error,
+            failure: "Could not save tag.",
+            save: async () => {
+              await applyMyTag(tag.name, readChange(inputs), {
+                config: credentials,
+                myTagsUrl: data.url,
+                existing: state,
+                loadDocument: load,
+                post: deps?.post,
+                addTag: deps?.addTag,
+                signal: ctx.signal,
+              });
+              const rawWeight = inputs.weight.value.trim();
+              Object.assign(state, {
+                watched: isChecked(inputs.watched),
+                hidden: isChecked(inputs.hidden),
+                color: isChecked(inputs.colorEnabled) ? normalizeColor(inputs.color.value) : "",
+                weight: rawWeight === "" ? state.weight : normalizeWeight(Number(rawWeight)),
+              });
+              summary.textContent = describeTag(state);
+              return "My Tags updated";
+            },
+            onSaved: (message) => {
+              showToast(message);
+              // The site orders a set by weight; a reload shows the row where it now belongs.
+              if (state.weight !== weightBefore) {
+                reloadUnlessOtherDirty(`row:${tag.id}`);
+              }
+            },
+          });
+        } finally {
+          mutating = false;
+          mutatingTags.delete(tag.id);
+        }
       };
       rowSaves.set(row, saveRow);
     }
@@ -895,7 +944,10 @@ export function renderMyTags(
           ctx,
           deps?.saveTagset ??
             ((tagset, change, signal) => saveTagsetRequest(tagset, change, { signal })),
-          (check) => dirtyChecks.push(check),
+          (key, check) => {
+            dirtyChecks.set(key, check);
+          },
+          () => reloadUnlessOtherDirty("tagset"),
         );
   const page = el("div", { id: "my-tags", class: "my-tags-page" }, tagsetSection, toolbar);
   if (api === null) {

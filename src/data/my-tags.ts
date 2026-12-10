@@ -14,6 +14,7 @@ import { priorityOf } from "../net/priority";
 import type { ApiCredentials } from "../parse/gallery";
 import type { TagsetField, TagsetState, UserTagState } from "../parse/my-tags";
 import { normalizeColor, parseTagset, parseUserTags } from "../parse/my-tags";
+import { isSiteHost } from "../site";
 import { collapseWhitespace } from "../strings";
 import type { GalleryPost } from "./gallery-actions";
 
@@ -257,10 +258,28 @@ interface SavedTagNext {
   weight: number;
 }
 
+/**
+ * The `setusertag` endpoint arrives in the page's inline config and the request carries the
+ * session's API key, so it only counts when it resolves to the site's own domain (the API is a
+ * subdomain of it) — the same guard the gallery actions apply.
+ */
+function siteApiUrl(url: string): string {
+  let resolved: URL;
+  try {
+    resolved = new URL(url);
+  } catch {
+    resolved = new URL(url, location.href);
+  }
+  if (resolved.protocol !== "https:" || !isSiteHost(resolved.hostname)) {
+    throw new Error("Tag request refused: the endpoint is not on this site.");
+  }
+  return resolved.href;
+}
+
 /** POST one `setusertag` update for an id the page exposed. */
 async function saveUserTag(deps: MyTagDeps, id: number, next: SavedTagNext): Promise<void> {
   const post = deps.post ?? ((url: string, body: unknown) => postTagJson(url, body, deps.signal));
-  const data = await post(deps.config.apiUrl, {
+  const data = await post(siteApiUrl(deps.config.apiUrl), {
     method: "setusertag",
     apiuid: deps.config.apiUid,
     apikey: deps.config.apiKey,
@@ -285,8 +304,9 @@ async function readUserTags(
     parseTagset(response.doc, deps.myTagsUrl)?.currentId ??
     new URL(deps.myTagsUrl).searchParams.get("tagset") ??
     "1";
+  // One set's read fills the cache but must not mark the preload complete: other sets may
+  // still be unread, and only the full sweep in preloadUserTags may set that flag.
   cacheUserTags(tags, tagset);
-  userTagsLoaded = true;
   return tags;
 }
 
@@ -365,6 +385,7 @@ export async function applyMyTag(
 
   // The caller's row state and the session cache both skip the `/mytags` fetch. Only a cache miss
   // reads the page; that read also refreshes every cached id.
+  const supplied = deps.existing !== undefined;
   let existing = deps.existing ?? lookupUserTag(name);
   const known = existing;
   existing ??= await loadUserTag(name, deps);
@@ -407,6 +428,11 @@ export async function applyMyTag(
       if (deps.signal?.aborted) {
         throw failure;
       }
+      if (fresh === undefined && supplied) {
+        // The caller handed us this row's state; a vanished id means the tag was just removed
+        // (renamed or bulk-deleted), so re-adding it would resurrect a tag the user removed.
+        throw new Error("This tag is no longer in My Tags.", { cause: failure });
+      }
       if (fresh === undefined) {
         userTagCache.delete(name);
       } else {
@@ -439,6 +465,10 @@ export async function applyMyTag(
     ? deps.myTagsUrl
     : tagsetUrl(deps.myTagsUrl, currentTagsetId);
   await add(addUrl, body, deps.signal);
+  // The add form's response carries no id, and chips/menu state derive from the cache: re-read
+  // once so the new tag's mark and Remove item appear without a second user action. A failed
+  // refresh keeps the add itself successful; the next preload repopulates the cache.
+  await readUserTags(deps).catch(() => undefined);
   return "added";
 }
 
