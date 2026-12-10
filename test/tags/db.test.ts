@@ -152,9 +152,11 @@ describe("tag index", () => {
     const entry = lookupOf(refreshed).get(tagId("female", "big brevity"));
     expect(entry?.count).toBe(800_000);
 
-    // The stored stamp is the asset's build time, not the download time.
+    // The stored stamp is when the value was stored, so the TTL runs from the download: a
+    // counts asset built long ago must not read as stale the moment it lands.
     const stored = GM_getValue<{ values: { updated: number } }>(COUNTS_KEY);
-    expect(stored.values.updated).toBe(Date.parse(builtAt));
+    expect(stored.values.updated).toBeGreaterThan(Date.parse(builtAt));
+    expect(Math.abs(Date.now() - stored.values.updated)).toBeLessThan(5_000);
   });
 
   test("attaches each namespace its own count for a shared key", () => {

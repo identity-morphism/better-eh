@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { gzipSync } from "node:zlib";
 
-import { assetUrls, fetchAsset } from "../../src/tags/mirror";
+import { ASSET_TIMEOUT_MS, assetUrls, fetchAsset } from "../../src/tags/mirror";
 
 const originalFetch = globalThis.fetch;
 
@@ -33,6 +33,7 @@ describe("asset download", () => {
 
     const { value } = await fetchAsset(assetUrls("tag-index.txt.gz"), (text) => text.length, {
       label: "Tag index",
+      timeoutMs: ASSET_TIMEOUT_MS,
     });
 
     expect(value).toBe(3);
@@ -59,6 +60,7 @@ describe("asset download", () => {
 
     const { value } = await fetchAsset(assetUrls("tag-counts.txt.gz"), (text) => text.length, {
       label: "Tag counts",
+      timeoutMs: ASSET_TIMEOUT_MS,
     });
 
     expect(value).toBe(1);
@@ -74,6 +76,7 @@ describe("asset download", () => {
 
     const { value } = await fetchAsset(assetUrls("tag-index.txt.gz"), (text) => text, {
       label: "Tag index",
+      timeoutMs: ASSET_TIMEOUT_MS,
     });
 
     expect(value).toBe("ok");

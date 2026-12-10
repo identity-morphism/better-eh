@@ -303,10 +303,19 @@ describe("viewer route", () => {
     expect(viewerCalls.map((call) => call.options.fresh === true)).toEqual([false, false]);
   });
 
-  test("rejects a loaded page whose image the parser could not resolve", async () => {
+  test("rejects a loaded page with no viewer structure at all", async () => {
     const views = createRouteViews({
       document: () => Promise.reject(new Error("unexpected document load")),
-      viewerPage: () => Promise.resolve({ ...viewerData, imgSrc: null }),
+      viewerPage: () =>
+        Promise.resolve({
+          ...viewerData,
+          imgSrc: null,
+          totalPages: null,
+          galleryHref: null,
+          nextHref: null,
+          firstHref: null,
+          lastHref: null,
+        }),
       seedViewerPage: () => undefined,
       invalidate: () => undefined,
       retryWithNl: () => Promise.resolve(null),

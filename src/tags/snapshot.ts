@@ -1,6 +1,10 @@
 /**
  * One reusable policy for a remote value kept in userscript storage.
  *
+ * `updated` everywhere here means when the value was stored (downloaded or seeded), and the TTL
+ * runs from that moment; an asset's own build stamp rides inside the value. `publish()` keeps the
+ * previous stamp, so a rebound value inherits the freshness of what it rebinds.
+ *
  * The tag index and the tag popularity snapshot both download a repository asset, cache it, and
  * serve the cached copy synchronously. This module owns that shared policy: the cache read that
  * stops once a value is found, the freshness and retry windows, a single in-flight download with a
@@ -36,8 +40,6 @@ export interface SnapshotOptions<Stored, T> {
   encodeStored: (value: T, updated: number) => Stored;
   /** Download and decode the remote asset. */
   download: () => Promise<T>;
-  /** The asset's own build stamp, carried by the value; 0 when the asset has none. */
-  updatedOf: (value: T) => number;
 }
 
 export interface Snapshot<T> {
@@ -68,8 +70,7 @@ export interface Snapshot<T> {
 }
 
 export function createSnapshot<Stored, T>(options: SnapshotOptions<Stored, T>): Snapshot<T> {
-  const { label, ttlMs, retryMs, onError, store, decodeStored, encodeStored, download, updatedOf } =
-    options;
+  const { label, ttlMs, retryMs, onError, store, decodeStored, encodeStored, download } = options;
 
   let current: CachedSnapshot<T> | null = null;
   let cacheRead = false;
@@ -113,7 +114,10 @@ export function createSnapshot<Stored, T>(options: SnapshotOptions<Stored, T>): 
         if (token !== generation) {
           return cached()?.value ?? value;
         }
-        const updated = updatedOf(value);
+        // Freshness runs from when the value was stored, not from the asset's build stamp: an
+        // asset built longer ago than the TTL is still the newest the mirror has, so judging by
+        // build time would re-download the identical bytes on every retry window, forever.
+        const updated = Date.now();
         current = { value, updated };
         cacheRead = true;
         store.write(encodeStored(value, updated));

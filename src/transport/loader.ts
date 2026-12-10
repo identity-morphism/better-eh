@@ -2,17 +2,11 @@ import { log, warn } from "../log";
 import { isLoginPage } from "../parse/classify";
 import { parseViewer } from "../parse/viewer";
 import type { PageData } from "../types";
-import {
-  HttpError,
-  isCancelled,
-  LoginRequiredError,
-  RateLimitedError,
-  UnexpectedResponseError,
-} from "./errors";
-import { classifyResponse, isHtmlResponse } from "./http";
+import { HttpError, isCancelled, LoginRequiredError, UnexpectedResponseError } from "./errors";
+import { classifyResponse, isHtmlResponse, noteThrottleKind } from "./http";
 import { createLru } from "./lru";
 import type { MaterializedResponse, PriorityClass } from "./queue";
-import { attachAbort, net } from "./queue";
+import { attachAbort, net, waitFor } from "./queue";
 
 const DOC_CACHE_LIMIT = 32;
 const PAGE_CACHE_LIMIT = 64;
@@ -67,8 +61,8 @@ interface PageLoaderDeps {
   parseViewer: (doc: Document, url: string) => PageData;
   /** Stop queued work below critical when the site throttles us. */
   purgeQueue: () => void;
-  /** Pause speculation until a foreground request succeeds; optional for test loaders. */
-  noteThrottled?: () => void;
+  /** Pause speculation until a foreground request succeeds. */
+  noteThrottled: () => void;
 }
 
 /** The one interface for loading a page's HTML or parsed viewer data. */
@@ -88,36 +82,6 @@ export interface PageLoader {
   invalidate(url: string): void;
   /** Re-fetch a viewer page with its no-limit token; null when it has none or fails. */
   retryWithNl(page: PageData, options?: RetryWithNlOptions): Promise<PageData | null>;
-}
-
-/**
- * Throw away the wait, not the work, when the caller's navigation is superseded. The rejection is
- * the signal's own reason, preserved as-is so callers recognise their own cancellation.
- */
-function waitFor<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
-  if (!signal) {
-    return promise;
-  }
-  return new Promise<T>((resolve, reject) => {
-    const detach = attachAbort(signal, () =>
-      reject(
-        signal.reason instanceof Error
-          ? signal.reason
-          : new Error("Aborted", { cause: signal.reason }),
-      ),
-    );
-    // Subscribed even after an abort, so the shared load never rejects unobserved.
-    void promise.then(
-      (value) => {
-        detach();
-        resolve(value);
-      },
-      (error: Error) => {
-        detach();
-        reject(error);
-      },
-    );
-  });
 }
 
 /** Parse one HTML text with the browser parser; the one `DOMParser` call the data modules share. */
@@ -170,6 +134,9 @@ export function createPageLoader(deps: PageLoaderDeps): PageLoader {
   const inFlight = new Map<string, InFlightPage>();
   // Every load in flight, so `invalidate` can stale them by any of their URLs.
   const liveLoads = new Set<LiveLoad<unknown>>();
+  // Cache guards carried outside a joinable load (the nl retry): pruning must treat their start
+  // like a live load's, or a bar recorded in the gap after the inner load unregisters is lost.
+  const cacheGuards = new Set<{ startSeq: number }>();
   // Invalidations recorded by sequence number (capped): a load that started before its final
   // URL was known can still be barred from caching when that URL is invalidated mid-flight.
   const invalidations = new Map<string, number>();
@@ -187,10 +154,19 @@ export function createPageLoader(deps: PageLoaderDeps): PageLoader {
     invalidationSeq += 1;
     invalidations.delete(url);
     invalidations.set(url, invalidationSeq);
-    if (invalidations.size > 32) {
-      const oldest = invalidations.keys().next().value;
-      if (oldest !== undefined) {
-        invalidations.delete(oldest);
+    // A bar only matters while a load that started before it is still in flight: prune every bar
+    // at or before the oldest live load's start (all of them when nothing is in flight), instead
+    // of forgetting by count and silently un-barring a load that is still running.
+    let oldestStart = Number.POSITIVE_INFINITY;
+    for (const load of liveLoads) {
+      oldestStart = Math.min(oldestStart, load.startSeq);
+    }
+    for (const guard of cacheGuards) {
+      oldestStart = Math.min(oldestStart, guard.startSeq);
+    }
+    for (const [key, seq] of invalidations) {
+      if (seq <= oldestStart) {
+        invalidations.delete(key);
       }
     }
   }
@@ -208,14 +184,30 @@ export function createPageLoader(deps: PageLoaderDeps): PageLoader {
     if (first === second) {
       return;
     }
+    // Unlink any previous pairing for either key first, so a re-pairing cannot leave a stale
+    // reverse link pointing at a partner that has moved on.
+    for (const key of [first, second]) {
+      const partner = aliases.get(key);
+      if (partner !== undefined) {
+        aliases.delete(key);
+        if (aliases.get(partner) === key) {
+          aliases.delete(partner);
+        }
+      }
+    }
     aliases.set(first, second);
     aliases.set(second, first);
+    // Evict whole pairs: deleting one direction would orphan the reverse pairing.
     while (aliases.size > 64) {
       const oldest = aliases.keys().next().value;
       if (oldest === undefined) {
         break;
       }
+      const partner = aliases.get(oldest);
       aliases.delete(oldest);
+      if (partner !== undefined) {
+        aliases.delete(partner);
+      }
     }
   }
 
@@ -230,15 +222,17 @@ export function createPageLoader(deps: PageLoaderDeps): PageLoader {
   ): Promise<HtmlResponse> {
     entry.waiters += 1;
     let released = false;
+    let detachAbort: (() => void) | null = null;
     const release = (): void => {
       if (!released) {
         released = true;
         entry.waiters -= 1;
+        detachAbort?.();
       }
     };
     void entry.promise.then(release, release);
     if (signal !== undefined) {
-      attachAbort(signal, () => {
+      detachAbort = attachAbort(signal, () => {
         release();
         if (owns && entry.waiters === 0) {
           entry.controller.abort(signal.reason);
@@ -252,7 +246,11 @@ export function createPageLoader(deps: PageLoaderDeps): PageLoader {
     liveLoads.delete(load);
   }
 
-  function cachePage(data: PageData, requestedUrl: string, load?: LiveLoad<PageData>): PageData {
+  function cachePage(
+    data: PageData,
+    requestedUrl: string,
+    load?: { stale?: boolean; keys: ReadonlySet<string>; startSeq: number },
+  ): PageData {
     if (
       load?.stale === true ||
       (load !== undefined && wasInvalidatedAfter(load.keys, load.startSeq))
@@ -314,15 +312,10 @@ export function createPageLoader(deps: PageLoaderDeps): PageLoader {
         // throttle phrase on a 2xx page only purges — legitimate pages quote the phrase, so
         // the page itself stands or falls by the checks below.
         const kind = classifyResponse(response.status, text);
-        if (kind === "rate-limit") {
-          deps.purgeQueue();
-          deps.noteThrottled?.();
-          throw new RateLimitedError(text);
-        }
-        if (kind === "throttle-notice") {
-          deps.purgeQueue();
-          deps.noteThrottled?.();
-        }
+        noteThrottleKind(kind, text, {
+          purge: deps.purgeQueue,
+          noteThrottled: deps.noteThrottled,
+        });
         if (!response.ok) {
           throw new HttpError(response.status, finalUrl);
         }
@@ -518,12 +511,13 @@ export function createPageLoader(deps: PageLoaderDeps): PageLoader {
       retryUrl.hash = "";
       retryUrl.search = `?nl=${encodeURIComponent(page.nlToken)}`;
       log("nl retry →", retryUrl.href);
-      const load = register({
-        promise: Promise.resolve(page),
-        stale: false,
+      // The retry is not a joinable load, so it carries only the cache guard `cachePage`
+      // checks: an invalidation of either URL while it flies bars its result from the cache.
+      const guard = {
         keys: new Set([page.viewerUrl, retryUrl.href]),
         startSeq: invalidationSeq,
-      });
+      };
+      cacheGuards.add(guard);
       try {
         const { doc } = await loadDocument(retryUrl.href, {
           fresh: true,
@@ -531,7 +525,7 @@ export function createPageLoader(deps: PageLoaderDeps): PageLoader {
           priority: priority ?? "critical",
           signal,
         });
-        return cachePage(deps.parseViewer(doc, page.viewerUrl), page.viewerUrl, load);
+        return cachePage(deps.parseViewer(doc, page.viewerUrl), page.viewerUrl, guard);
       } catch (error) {
         // A cancelled retry (page teardown, prefetch moving on) is not a failure worth a warning.
         if (isCancelled(error)) {
@@ -540,7 +534,7 @@ export function createPageLoader(deps: PageLoaderDeps): PageLoader {
         warn("nl retry fetch failed", error);
         return null;
       } finally {
-        unregister(load);
+        cacheGuards.delete(guard);
       }
     },
   };

@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { ParseMismatchError } from "../../src/parse/errors";
 import { parseGalleryPage } from "../../src/parse/gallery";
+import { assertGalleryPage } from "../../src/parse/sanity";
 import { parseDocument } from "../parse-dom";
 
 const GALLERY_URL = "https://e-hentai.org/g/123456/abcdef1234/";
@@ -57,10 +58,14 @@ describe("parseGalleryPage tag namespaces", () => {
 });
 
 describe("parseGalleryPage degenerate documents", () => {
-  test("rejects a page with neither a title nor a thumbnail", () => {
+  test("parses a page with neither a title nor a thumbnail as empty data", () => {
     const doc = parseDocument("<body></body>");
 
-    expect(() => parseGalleryPage(doc, GALLERY_URL)).toThrow(ParseMismatchError);
+    // The parser only parses; the route sanity gate owns the layout rejection.
+    const data = parseGalleryPage(doc, GALLERY_URL);
+    expect(data.title.primary).toBe("");
+    expect(data.thumbs).toEqual([]);
+    expect(() => assertGalleryPage(data)).toThrow(ParseMismatchError);
   });
 
   test("keeps a page that still has thumbnails but lost its title", () => {

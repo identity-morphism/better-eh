@@ -200,10 +200,10 @@ secret: the publish fails with `TAG_DATA_TOKEN is required`. Rerun from the Acti
   to the site's date cursor (`seek`) and bounds results client-side; the pager's Seek field still
   uses the site cursor.
 - Storage keys: every key string is defined once in `src/storage-keys.ts` (envelope versions stay
-  per module). The tag caches are `eh:tag-index:v3` and `eh:tag-counts:v4`, holding plain-text
-  payloads. The embedded core powers suggestions before any download; the full index upgrades in
-  the background at idle and refreshes weekly. The cache stamp is the asset header's `built=`
-  time, judged against the seven-day TTL, not the download time.
+  per module). The tag caches are `eh:tag-index:v3` and `eh:tag-counts:v4`, holding envelope
+  records around the plain-text payloads. The embedded core powers suggestions before any download; the full index upgrades in
+  the background at idle and refreshes weekly. The cache stamp is when the asset was stored,
+  judged against the seven-day TTL; the header's `built=` time is informational only.
 - Picking a suggestion teaches the combobox that tag for the exact typed prefix (namespace-scoped
   searches learn their own). Remembered completions outweigh the popularity prior, halve every
   30 days, expire after 90 days, and stay in a bounded 256-entry store.

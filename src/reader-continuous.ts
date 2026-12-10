@@ -47,8 +47,8 @@ interface NearbyScan {
 }
 
 function pageAspect(data: PageData): number | null {
-  const { width, height } = data.fileInfo;
-  return width !== null && height !== null ? height / width : null;
+  const dimensions = data.fileInfo.dimensions;
+  return dimensions === null ? null : dimensions.height / dimensions.width;
 }
 
 function nearestGeometryIndex(geometry: readonly PageGeometry[], point: number): number {

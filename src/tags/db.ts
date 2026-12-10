@@ -14,10 +14,10 @@ import { createEmitter } from "../emitter";
 import { compareStrings, isRecord } from "../guards";
 import { log, warn } from "../log";
 import { STORAGE_KEYS } from "../storage-keys";
-import { createStore, gmStorage } from "../store";
+import { createStore } from "../store";
 import { CORE_COUNTS_TEXT, CORE_VOCABULARY_TEXT } from "./core-vocabulary";
 import { getTagCounts, loadTagCounts, onTagCountsChange } from "./counts";
-import { ASSET_RETRY_MS, ASSET_TTL_MS, assetUrls, fetchAsset } from "./mirror";
+import { ASSET_RETRY_MS, ASSET_TIMEOUT_MS, ASSET_TTL_MS, assetUrls, fetchAsset } from "./mirror";
 import type { NamespaceId, TagNamespace } from "./model";
 import { normaliseTagKey, TAG_NAMESPACES, tagIdentityFromFolded } from "./model";
 import type { CachedSnapshot } from "./snapshot";
@@ -25,8 +25,6 @@ import { createSnapshot } from "./snapshot";
 import type { TagCounts } from "./text-codec";
 import { decodeTagCountsText, decodeTagVocabularyText } from "./text-codec";
 import { cleanTagKeys, vocabularyGroups } from "./vocabulary";
-
-const DOWNLOAD_TIMEOUT_MS = 12_000;
 
 const INDEX_URLS = assetUrls("tag-index.txt.gz");
 
@@ -40,7 +38,11 @@ export interface TagEntry {
 
 export interface TagIndex {
   readonly entries: readonly TagEntry[];
-  /** When the downloaded vocabulary was built. */
+  /**
+   * Build stamp of the vocabulary: the asset header time after a download, the stored time after a
+   * storage reload (the snapshot's freshness stamp rides in the stored record, not here).
+   * Informational only; nothing outside this module reads it.
+   */
   readonly updated: number;
   readonly byNamespace: ReadonlyMap<NamespaceId, readonly TagEntry[]>;
   /** Largest popularity count in the snapshot, used to normalize ranking. */
@@ -66,15 +68,12 @@ function decodeStoredIndex(raw: unknown): StoredIndex {
   return isStoredIndex(raw) ? raw : { updated: 0, payload: {} };
 }
 
-const indexStore = createStore<StoredIndex>(
-  {
-    key: STORAGE_KEYS.tagIndex,
-    version: 3,
-    empty: () => ({ updated: 0, payload: {} }),
-    decode: decodeStoredIndex,
-  },
-  gmStorage(),
-);
+const indexStore = createStore<StoredIndex>({
+  key: STORAGE_KEYS.tagIndex,
+  version: 3,
+  empty: () => ({ updated: 0, payload: {} }),
+  decode: decodeStoredIndex,
+});
 
 /**
  * Write the snapshot's counts onto the entries, in place, and return the snapshot's maximum.
@@ -240,7 +239,7 @@ export function coreTagData(): CoreTagData | null {
 }
 
 /** Forget the decoded core; the next read decodes the embedded payloads again. */
-export function resetCoreTagData(): void {
+function resetCoreTagData(): void {
   coreData = undefined;
 }
 
@@ -261,7 +260,7 @@ function coreIndex(): TagIndex | null {
 async function fetchIndex(): Promise<BoundIndex> {
   const { value } = await fetchAsset(INDEX_URLS, decodeTagVocabularyText, {
     label: "Tag index mirror",
-    timeoutMs: DOWNLOAD_TIMEOUT_MS,
+    timeoutMs: ASSET_TIMEOUT_MS,
   });
   const { groups, header } = value;
   const counts = getTagCounts();
@@ -278,7 +277,6 @@ const indexSnapshot = createSnapshot<StoredIndex, BoundIndex>({
   decodeStored: decodeIndexCache,
   encodeStored: (bound, updated) => ({ updated, payload: encodeIndex(bound.index) }),
   download: fetchIndex,
-  updatedOf: (bound) => bound.index.updated,
   onError: "throw",
 });
 

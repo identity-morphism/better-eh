@@ -150,6 +150,22 @@ describe("favorite folders", () => {
     expect(other[0]?.name).toBe("Second");
   });
 
+  test("a joiner's abort abandons only its own wait, not the shared read", async () => {
+    signedIn();
+    documentFixture = parseDocument(
+      '<html><body><input name="favorite_0" value="Good stuff"></body></html>',
+    );
+
+    const first = getFolders();
+    const controller = new AbortController();
+    const second = getFolders(controller.signal);
+    controller.abort();
+
+    await expect(second).rejects.toMatchObject({ name: "AbortError" });
+    expect((await first)[0]).toMatchObject({ slot: 0, name: "Good stuff" });
+    expect(documentCalls).toHaveLength(1);
+  });
+
   test("rejects the settings page when it carries no favorite slots", async () => {
     signedIn(53);
     documentFixture = parseDocument("<html><body><form><p>Sign in</p></form></body></html>");

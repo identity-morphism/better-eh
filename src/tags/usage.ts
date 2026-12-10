@@ -7,7 +7,7 @@
 
 import { DAY_MS, isRecord } from "../guards";
 import { STORAGE_KEYS } from "../storage-keys";
-import { createStore, gmStorage } from "../store";
+import { createStore } from "../store";
 import type { NamespaceId } from "./model";
 import { canonicalNamespaceId, cleanTagKey, fold, tagId } from "./model";
 
@@ -60,15 +60,19 @@ function decodeTimedCounts(raw: unknown): Record<string, TimedCount> {
   return counts;
 }
 
-const usageStore = createStore<Record<string, TimedCount>>(
-  { key: STORAGE_KEYS.tagUsage, version: 1, empty: () => ({}), decode: decodeTimedCounts },
-  gmStorage(),
-);
+const usageStore = createStore<Record<string, TimedCount>>({
+  key: STORAGE_KEYS.tagUsage,
+  version: 1,
+  empty: () => ({}),
+  decode: decodeTimedCounts,
+});
 
-const completionStore = createStore<Record<string, TimedCount>>(
-  { key: STORAGE_KEYS.tagCompletions, version: 1, empty: () => ({}), decode: decodeTimedCounts },
-  gmStorage(),
-);
+const completionStore = createStore<Record<string, TimedCount>>({
+  key: STORAGE_KEYS.tagCompletions,
+  version: 1,
+  empty: () => ({}),
+  decode: decodeTimedCounts,
+});
 
 /**
  * The timed-count records in `stored`, dropping picks older than `ttl` when one is given. Expired

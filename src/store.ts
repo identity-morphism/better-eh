@@ -25,9 +25,10 @@ export interface StoreOptions<T> {
   /** Fresh value for a missing, outdated or corrupt record. */
   empty: () => T;
   /**
-   * Reduce the stored payload to `T`. Must never throw: junk reduces to the empty-equivalent (the
+   * Reduce the stored payload to `T`. Should not throw: junk reduces to the empty-equivalent (the
    * module's existing normalizer already does this), so one bad field cannot discard the valid
-   * neighbours a field-by-field salvage would have kept.
+   * neighbours a field-by-field salvage would have kept. The store guards a throwing decoder anyway
+   * and falls back to `empty()`.
    */
   decode: (raw: unknown) => T;
 }
@@ -40,7 +41,7 @@ export interface Store<T> {
   remove(): boolean;
 }
 
-/** One channel for a manager refusing a write, so the shell can tell the reader once. */
+/** One channel for a manager refusing a write; every refusal emits (the shell toasts once). */
 const storageFailures = createEmitter<void>();
 
 /** Subscribe to a failed userscript-storage write. Returns the unsubscribe function. */
@@ -81,7 +82,10 @@ function unwrapEnvelope<T>(
   }
 }
 
-export function createStore<T>(options: StoreOptions<T>, adapter: StorageAdapter): Store<T> {
+export function createStore<T>(
+  options: StoreOptions<T>,
+  adapter: StorageAdapter = gmStorage(),
+): Store<T> {
   const { key, version, empty, decode } = options;
 
   return {
@@ -117,13 +121,14 @@ export function createStore<T>(options: StoreOptions<T>, adapter: StorageAdapter
   };
 }
 
-/** A capped-list store: `decode` reduces the raw payload to the module's entry list. */
+/** A list store: `decode` reduces the raw payload to the module's entry list. */
 export function createListStore<T>(
   key: string,
   version: number,
   decode: (raw: unknown) => T[],
+  adapter?: StorageAdapter,
 ): Store<T[]> {
-  return createStore<T[]>({ key, version, empty: () => [], decode }, gmStorage());
+  return createStore<T[]>({ key, version, empty: () => [], decode }, adapter);
 }
 
 interface GreasemonkeyGlobals {
@@ -151,7 +156,11 @@ export function gmStorage(): StorageAdapter {
     },
 
     write(key, value) {
-      globals.GM_setValue?.(key, value);
+      // A missing backend is a refused write, not a silent success: the store reports it once.
+      if (globals.GM_setValue === undefined) {
+        throw new Error("userscript storage is unavailable");
+      }
+      globals.GM_setValue(key, value);
     },
 
     remove(key) {
@@ -159,7 +168,10 @@ export function gmStorage(): StorageAdapter {
         globals.GM_deleteValue(key);
         return;
       }
-      globals.GM_setValue?.(key, null);
+      if (globals.GM_setValue === undefined) {
+        throw new Error("userscript storage is unavailable");
+      }
+      globals.GM_setValue(key, null);
     },
   };
   return sharedGmAdapter;
@@ -196,11 +208,19 @@ export function sessionStorageAdapter(): StorageAdapter {
     },
 
     write(key, value) {
-      storage()?.setItem(key, JSON.stringify(value));
+      const tabStorage = storage();
+      if (tabStorage === undefined) {
+        throw new Error("session storage is unavailable");
+      }
+      tabStorage.setItem(key, JSON.stringify(value));
     },
 
     remove(key) {
-      storage()?.removeItem(key);
+      const tabStorage = storage();
+      if (tabStorage === undefined) {
+        throw new Error("session storage is unavailable");
+      }
+      tabStorage.removeItem(key);
     },
   };
 }

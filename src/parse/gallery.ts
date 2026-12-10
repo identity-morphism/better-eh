@@ -12,7 +12,6 @@ import type {
   TagRef,
 } from "../types";
 import { toFavoriteSlot } from "../types";
-import { ParseMismatchError } from "./errors";
 import { parseComments } from "./gallery-comments";
 import {
   anchorHref,
@@ -307,13 +306,9 @@ export function parseGalleryPage(doc: Document, url: string): GalleryData {
   const paging = parsePaging(doc, url);
 
   const heading = textOf(doc.getElementById("gn"));
-  // A layout the selectors no longer know leaves neither a title nor a thumbnail row. Rendering
-  // that as an empty gallery would present a dead page as real, so treat it as a layout break
-  // and let the app hand the reader the site's own page. A removed gallery still serves a real
-  // 404 body, which the app's initial-load check catches before parsing.
-  if (heading === "" && thumbs.length === 0) {
-    throw new ParseMismatchError("the title and page thumbnails are missing");
-  }
+  // No layout throw here: `assertGalleryPage` is the one route gate (thumbnails must resolve),
+  // so direct parser callers and the route agree on what a broken gallery is. A removed gallery
+  // still serves a real 404 body, which the app's initial-load check catches before parsing.
 
   const alternateTitle = textOf(doc.getElementById("gj")) || null;
   const uploaderNode = doc.querySelector<HTMLAnchorElement>("#gdn a[href*='/uploader/']");

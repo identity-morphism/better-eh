@@ -10,8 +10,8 @@
 import { isRecord } from "../guards";
 import { log } from "../log";
 import { STORAGE_KEYS } from "../storage-keys";
-import { createStore, gmStorage } from "../store";
-import { ASSET_RETRY_MS, ASSET_TTL_MS, assetUrls, fetchAsset } from "./mirror";
+import { createStore } from "../store";
+import { ASSET_RETRY_MS, ASSET_TIMEOUT_MS, ASSET_TTL_MS, assetUrls, fetchAsset } from "./mirror";
 import type { CachedSnapshot } from "./snapshot";
 import { createSnapshot } from "./snapshot";
 import type { TagCounts } from "./text-codec";
@@ -45,15 +45,12 @@ function decodeStoredCounts(raw: unknown): StoredCounts {
   return { updated: raw.updated, payload };
 }
 
-const countsStore = createStore<StoredCounts>(
-  {
-    key: STORAGE_KEYS.tagCounts,
-    version: 4,
-    empty: () => ({ updated: 0, payload: {} }),
-    decode: decodeStoredCounts,
-  },
-  gmStorage(),
-);
+const countsStore = createStore<StoredCounts>({
+  key: STORAGE_KEYS.tagCounts,
+  version: 4,
+  empty: () => ({ updated: 0, payload: {} }),
+  decode: decodeStoredCounts,
+});
 
 function decodeCountsCache(stored: StoredCounts): CachedSnapshot<CachedCounts> | null {
   if (Object.keys(stored.payload).length === 0) {
@@ -70,7 +67,7 @@ function decodeCountsCache(stored: StoredCounts): CachedSnapshot<CachedCounts> |
 async function fetchCounts(): Promise<CachedCounts> {
   const { value } = await fetchAsset(REMOTE_URLS, decodeTagCountsText, {
     label: "Tag count mirror",
-    timeoutMs: 12_000,
+    timeoutMs: ASSET_TIMEOUT_MS,
   });
   log(`Tag counts refreshed: ${value.snapshot.counts.size} tags`);
   return {
@@ -88,7 +85,6 @@ const countsSnapshot = createSnapshot<StoredCounts, CachedCounts>({
   decodeStored: decodeCountsCache,
   encodeStored: (cached, updated) => ({ updated, payload: cached.payload }),
   download: fetchCounts,
-  updatedOf: (cached) => cached.updated,
   onError: "cached",
 });
 

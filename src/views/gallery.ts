@@ -10,6 +10,7 @@ import {
 import type { MyTagChange } from "../data/my-tags";
 import { applyMyTag, lookupUserTag, preloadUserTags, removeUserTag } from "../data/my-tags";
 import { warn } from "../log";
+import { ParseMismatchError } from "../parse/errors";
 import { parseGalleryPage } from "../parse/gallery";
 import { formatPageRange } from "../parse/pager";
 import { buildSearchUrl } from "../parse/query";
@@ -38,8 +39,8 @@ import type { CommentSectionDeps } from "../ui/gallery-comments";
 import { ratingControl } from "../ui/gallery-rating";
 import { createTagRow } from "../ui/gallery-tag-row";
 import type { TagRow, TagRowActions } from "../ui/gallery-tag-row";
+import { createPagedRegion } from "../ui/infinite-scroll";
 import type { PageSource } from "../ui/page-cursor";
-import { createPagedRegion } from "../ui/paged-region";
 import { pager } from "../ui/pager";
 import { starRow } from "../ui/stars";
 import { nativeEmptyPanel, nativePageAction } from "../ui/state-panel";
@@ -445,12 +446,27 @@ export function renderGallery(
     ((url: string, documentOptions: DocumentOptions) =>
       documentLoader(url, { priority: "navigation", ...documentOptions }));
 
+  // A refresh answer page is consumed for its comments alone, so its gate is smaller than the
+  // route's: reject only when nothing gallery-shaped parsed (no title, thumbnails, or comments),
+  // which is the layout-break signature. Comment-only answer pages pass.
+  const assertGalleryRefresh = (refreshed: GalleryData): void => {
+    if (
+      refreshed.title.primary === "" &&
+      refreshed.thumbs.length === 0 &&
+      refreshed.comments.length === 0
+    ) {
+      throw new ParseMismatchError("the refreshed gallery page did not parse");
+    }
+  };
+
   const fetchGallery = async (): Promise<GalleryData | null> => {
     const response = await load(data.url, { fresh: true, signal: ctx.signal });
     if (ctx.signal.aborted) {
       return null;
     }
-    return parseGalleryPage(response.doc, response.url);
+    const fresh = parseGalleryPage(response.doc, response.url);
+    assertGalleryRefresh(fresh);
+    return fresh;
   };
 
   /** The one fresh fetch+parse of the gallery page used by post-mutation refreshes. */
@@ -477,7 +493,9 @@ export function renderGallery(
     changed: () => ctx.invalidate(),
     refresh: async (page) => {
       if (page !== undefined) {
-        replaceComments(parseGalleryPage(page.doc, page.url));
+        const refreshed = parseGalleryPage(page.doc, page.url);
+        assertGalleryRefresh(refreshed);
+        replaceComments(refreshed);
         return;
       }
       const next = await reload();

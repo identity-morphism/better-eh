@@ -80,15 +80,24 @@ describe("sanity checks on the site's pages", () => {
 });
 
 describe("sanity checks on broken pages", () => {
-  test("rejects a viewer page without an image", () => {
+  test("rejects a viewer page without layout markers", () => {
     const doc = parseDocument("<html><body><h1>Broken</h1></body></html>");
 
     expectMismatch(() => assertViewerPage(parseViewer(doc, VIEWER_URL)));
   });
 
+  test("accepts a viewer page whose image is missing but whose layout parsed", async () => {
+    const doc = await loadFixture("viewer.html");
+    doc.querySelector("#i3 a img")?.removeAttribute("src");
+
+    const data = parseViewer(doc, VIEWER_URL);
+    expect(data.imgSrc).toBeNull();
+    assertViewerPage(data);
+  });
+
   test("rejects a gallery page without thumbnails", () => {
     expectMismatch(() =>
-      parseGalleryPage(parseDocument("<html><body></body></html>"), GALLERY_URL),
+      assertGalleryPage(parseGalleryPage(parseDocument("<html><body></body></html>"), GALLERY_URL)),
     );
 
     const titleOnly = parseDocument('<html><body><div id="gn">Broken</div></body></html>');

@@ -91,7 +91,8 @@ export interface RouteView<D, R extends Route = Route, I = unknown> {
   invalidate(route: R): void;
   /**
    * The append feed for this route, after the row's own paging policy (e.g. a client-side date
-   * range). Absent on routes that do not paginate.
+   * range). Absent on routes that do not paginate. Production reads it only inside the
+   * document-view builder's render; the date-range tests compose it directly.
    */
   feed?(route: R): PageSource<I> | undefined;
 }

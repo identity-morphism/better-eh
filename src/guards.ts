@@ -20,7 +20,9 @@ const NUMERIC_STRING = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;
  * One numeric field of a record payload, else null.
  *
  * A string must be numeric in full: `"12abc"` is junk, not 12, so a trailing suffix never leaks a
- * partial value into a rating or a vote.
+ * partial value into a rating or a vote. This whole-string salvage exists for the site's own JSON
+ * API boundary (gallery actions); stored-record decoders reject strings and keep numbers only, so a
+ * hand-edited or foreign payload cannot smuggle a string past validation.
  */
 export function numberField(data: unknown, key: string): number | null {
   const value = recordField(data, key);
@@ -35,16 +37,6 @@ export function numberField(data: unknown, key: string): number | null {
     }
   }
   return null;
-}
-
-/**
- * Clamp to `[min, max]`; a non-finite value falls back to `min`.
- *
- * Despite the name this does not floor to an integer: fractional values pass through, because the
- * prefetch pace callers clamp ratios, not counts.
- */
-export function clampInt(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, Number.isFinite(value) ? value : min));
 }
 
 /** Milliseconds in a day; TTLs are written in days. */

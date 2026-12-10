@@ -10,6 +10,7 @@ import type { PrefetchPlan } from "../fetch/prefetch";
 import { normalizeLimit } from "../guards";
 import { log } from "../log";
 import { parseGalleryPage } from "../parse/gallery";
+import { assertGalleryPage } from "../parse/sanity";
 import { createReaderNavigation } from "../reader-navigation";
 import { nativeUrl } from "../routes/identity";
 import { getSettings, onSettingsChange } from "../settings";
@@ -59,7 +60,7 @@ export function mountViewer(
 
   host.innerHTML = shellHtml;
 
-  const ui = lookupViewerShell();
+  const ui = lookupViewerShell(host);
 
   // The prefetcher keeps decoded pages as hidden images. Adopt the element itself for the page
   // about to be shown: moving a decoded image paints immediately, while pointing the shell's
@@ -452,7 +453,9 @@ export function mountViewer(
         priority: "background",
         signal: ctx.signal,
       });
-      return parseGalleryPage(response.doc, response.url);
+      const gallery = parseGalleryPage(response.doc, response.url);
+      assertGalleryPage(gallery);
+      return gallery;
     },
     navigate: (href) => ctx.navigate(href),
     mount: () => ui.elReader,

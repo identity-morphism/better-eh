@@ -1,9 +1,11 @@
+import { DAY_MS } from "../guards";
 import { ParseMismatchError } from "../parse/errors";
 import { isLoggedIn, memberId } from "../session";
 import { galleryPopupUrl, SITE_PATHS, siteUrl } from "../site";
 import { LoginRequiredError } from "../transport/errors";
 import { postForm } from "../transport/http";
 import { loader } from "../transport/loader";
+import { waitFor } from "../transport/queue";
 
 export interface FavoriteFolder {
   slot: number;
@@ -37,7 +39,7 @@ export function favoriteColor(slot: number | null): string {
   return slot === null ? "var(--color-star)" : folderColor(slot);
 }
 
-const CACHE_TTL = 24 * 60 * 60 * 1000;
+const CACHE_TTL = DAY_MS;
 let folderCache: { memberId: string; folders: readonly FavoriteFolder[]; at: number } | null = null;
 
 /** The folder read in flight, shared so two mounts cannot open the settings page twice. */
@@ -54,13 +56,15 @@ export function getFolders(signal?: AbortSignal): Promise<readonly FavoriteFolde
     return Promise.resolve(folderCache.folders);
   }
   if (pendingFolders?.memberId === account) {
-    return pendingFolders.promise;
+    // A joiner's abort abandons only its own wait; the shared read runs on for the creator.
+    return waitFor(pendingFolders.promise, signal);
   }
 
   const run = (async (): Promise<readonly FavoriteFolder[]> => {
+    // No caller signal on the shared transport: the first caller's abort must not reject the
+    // read for joiners. Each caller abandons through `waitFor` instead.
     const { doc } = await loader.document(siteUrl(SITE_PATHS.uconfig), {
       priority: "background",
-      signal,
     });
 
     const inputs = doc.querySelectorAll('input[name^="favorite_"]');
@@ -94,7 +98,7 @@ export function getFolders(signal?: AbortSignal): Promise<readonly FavoriteFolde
     }
   };
   run.then(settle, settle);
-  return run;
+  return waitFor(run, signal);
 }
 
 /** Throw unless `slot` is one of the site's favorite folder slots. */

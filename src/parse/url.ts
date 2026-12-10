@@ -67,12 +67,6 @@ export function queryGalleryIdentity(
 }
 
 /**
- * Gallery id from any gallery-shaped link.
- *
- * Parent links and torrent rows identify a gallery by id alone; their token need not be a full
- * gallery token, so only the `/g/<gid>/` lead is required.
- */
-/**
  * The address for one zero-based page index under `param` (`p` by default).
  *
  * Index zero deletes the parameter, matching how the site's own pagers write the first page. An
@@ -107,6 +101,12 @@ export function patchUrl(
   return url.href;
 }
 
+/**
+ * Gallery id from any gallery-shaped link.
+ *
+ * Parent links and torrent rows identify a gallery by id alone; their token need not be a full
+ * gallery token, so only the `/g/<gid>/` lead is required.
+ */
 export function galleryGid(value: string | null | undefined, base?: string | URL): string | null {
   const url = value === null || value === undefined ? null : safeUrl(value, base);
   if (url === null) {

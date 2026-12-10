@@ -17,7 +17,7 @@ import { DAY_MS, isRecord } from "../guards";
 import { parseCounterTotal } from "../parse/helpers";
 import { galleryIdentity } from "../parse/url";
 import { STORAGE_KEYS } from "../storage-keys";
-import { createStore, gmStorage } from "../store";
+import { createStore } from "../store";
 
 const VERSION = 1;
 
@@ -155,10 +155,12 @@ function decodeLibrary(raw: unknown): Record<string, LibraryEntry> {
   return entries;
 }
 
-const libraryStore = createStore<Record<string, LibraryEntry>>(
-  { key: STORAGE_KEYS.library, version: VERSION, empty: () => ({}), decode: decodeLibrary },
-  gmStorage(),
-);
+const libraryStore = createStore<Record<string, LibraryEntry>>({
+  key: STORAGE_KEYS.library,
+  version: VERSION,
+  empty: () => ({}),
+  decode: decodeLibrary,
+});
 
 /** The parsed store, read from storage once and kept current by every write. */
 let cache: Map<string, LibraryEntry> | null = null;
@@ -324,7 +326,7 @@ function notifyLibraryChanged(): void {
   libraryChanged.emit();
 }
 
-/** Forget the saved page for one gallery; a queued record (when one exists) survives. */
+/** Forget the saved page for one gallery; the whole record goes. */
 export function clearResumeForKey(key: string): void {
   const entries = readAll();
   if (!entries.delete(key)) {

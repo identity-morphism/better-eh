@@ -4,9 +4,6 @@ import { UnexpectedResponseError } from "../transport/errors";
 import { postForm } from "../transport/http";
 import { parseHtml } from "../transport/loader";
 
-export type { TorrentInfo } from "../parse/gallery-torrents";
-export { parseTorrentInfo } from "../parse/gallery-torrents";
-
 /**
  * Fetch one torrent's details through the page's own form.
  *

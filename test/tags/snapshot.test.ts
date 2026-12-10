@@ -59,7 +59,6 @@ function numberSnapshot(options: HarnessOptions): Harness {
       return { value, updated };
     },
     download: options.download,
-    updatedOf: () => Date.now(),
   });
   return {
     snapshot,

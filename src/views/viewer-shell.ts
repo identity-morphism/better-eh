@@ -84,9 +84,13 @@ interface ShellElements {
   "img-error-native": HTMLAnchorElement;
 }
 
-/** Look up one shell element, failing loudly when `shell.html` and its contract drift apart. */
-export function requireShell<K extends ShellIds>(id: K): ShellElements[K] {
-  const node = document.getElementById(id);
+/**
+ * Look up one shell element inside the mount host, failing loudly when `shell.html` and its
+ * contract drift apart. Scoped to the host so a detached or duplicated shell can never satisfy a
+ * lookup from the wrong tree.
+ */
+export function requireShell<K extends ShellIds>(host: ParentNode, id: K): ShellElements[K] {
+  const node = host.querySelector(`#${id}`);
   if (!node) {
     throw new Error(`missing #${id} in shell.html`);
   }
@@ -124,36 +128,36 @@ export interface ViewerShell {
   elLoadingText: HTMLElement;
 }
 
-/** Look up the shell in the document and seed its icon buttons. */
-export function lookupViewerShell(): ViewerShell {
+/** Look up the shell inside `host` and seed its icon buttons. */
+export function lookupViewerShell(host: ParentNode): ViewerShell {
   const ui: ViewerShell = {
-    elReader: requireShell("reader"),
-    elWrap: requireShell("img-wrap"),
-    elImg: requireShell("main-img"),
-    elSpread: requireShell("spread-img"),
-    elContinuous: requireShell("continuous"),
-    elTitle: requireShell("hud-title"),
-    elCounter: requireShell("hud-counter"),
-    elFileInfo: requireShell("file-info"),
-    elGallery: requireShell("hud-gallery"),
-    elSlideshow: requireShell("hud-slideshow"),
-    elFirst: requireShell("hud-first"),
-    elPrev: requireShell("hud-prev"),
-    elNext: requireShell("hud-next"),
-    elLast: requireShell("hud-last"),
-    elOriginal: requireShell("hud-original"),
-    elForum: requireShell("hud-forum"),
-    elSearch: requireShell("hud-search"),
-    elHelp: requireShell("hud-help"),
-    elHelpButton: requireShell("hud-help-btn"),
-    elStatus: requireShell("hud-status"),
-    elError: requireShell("img-error"),
-    elErrorText: requireShell("img-error-text"),
-    elErrorRetry: requireShell("img-error-retry"),
-    elErrorNative: requireShell("img-error-native"),
-    elPrefetch: requireShell("prefetch-strip"),
-    elLoading: requireShell("img-loading"),
-    elLoadingText: requireShell("img-loading-text"),
+    elReader: requireShell(host, "reader"),
+    elWrap: requireShell(host, "img-wrap"),
+    elImg: requireShell(host, "main-img"),
+    elSpread: requireShell(host, "spread-img"),
+    elContinuous: requireShell(host, "continuous"),
+    elTitle: requireShell(host, "hud-title"),
+    elCounter: requireShell(host, "hud-counter"),
+    elFileInfo: requireShell(host, "file-info"),
+    elGallery: requireShell(host, "hud-gallery"),
+    elSlideshow: requireShell(host, "hud-slideshow"),
+    elFirst: requireShell(host, "hud-first"),
+    elPrev: requireShell(host, "hud-prev"),
+    elNext: requireShell(host, "hud-next"),
+    elLast: requireShell(host, "hud-last"),
+    elOriginal: requireShell(host, "hud-original"),
+    elForum: requireShell(host, "hud-forum"),
+    elSearch: requireShell(host, "hud-search"),
+    elHelp: requireShell(host, "hud-help"),
+    elHelpButton: requireShell(host, "hud-help-btn"),
+    elStatus: requireShell(host, "hud-status"),
+    elError: requireShell(host, "img-error"),
+    elErrorText: requireShell(host, "img-error-text"),
+    elErrorRetry: requireShell(host, "img-error-retry"),
+    elErrorNative: requireShell(host, "img-error-native"),
+    elPrefetch: requireShell(host, "prefetch-strip"),
+    elLoading: requireShell(host, "img-loading"),
+    elLoadingText: requireShell(host, "img-loading-text"),
   };
   ui.elGallery.append(icon("back"));
   ui.elHelpButton.append(icon("help"));

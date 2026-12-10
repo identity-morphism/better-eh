@@ -93,8 +93,9 @@ debugging, and the [README](../README.md) is the user manual.
   maintenance-tag tables; usage ids resolve by binary search over the key-sorted namespace
   arrays). One
   `text-codec` serves both remote assets: gzipped text with a `built=`/`source=` header; counts
-  join by exact namespace+key identity, and the header's `built=` time becomes the stored cache
-  stamp, judged against the fixed seven-day TTL — an asset built longer ago is stale on arrival.
+  join by exact namespace+key identity. Cache freshness runs from when an asset was stored,
+  judged against the fixed seven-day TTL; the header's `built=` time stays inside the value as
+  an informational stamp, so an asset the mirror has not rebuilt still trusts for a week.
   `mirror` owns the asset hosts, fetch policy and refresh cadence.
   `scripts/update-tag-index.ts` and `update-tag-counts.ts` regenerate the remote assets (an
   upstream-unchanged body keeps its `built=` stamp, so the weekly run stays quiet);
@@ -137,7 +138,7 @@ debugging, and the [README](../README.md) is the user manual.
   result/error paint, focus restore) behind archive downloads, torrent details, comment and
   rating actions, the tag menu and favorites bulk actions; banner/toast; result-card assembly;
   form-control and live-region helpers; the sign-presentation table every chip, menu
-  and tooltip consumes; the settings draft; shared pager and paged-region (append registry,
+  and tooltip consumes; the settings draft; shared pager and paged region in `infinite-scroll` (append registry,
   pager/sentinel swap, per-view infinite-scroll settings); page-cursor (sequential fetching,
   seen-key dedupe, visited-URL loop detection) under infinite scroll and continuous reading;
   empty/error panel; sticky chrome measurer; jump row; the reader's prefetch strip; scroll

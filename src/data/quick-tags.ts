@@ -8,6 +8,7 @@
 
 import type { Unsubscribe } from "../emitter";
 import { createEmitter } from "../emitter";
+import { isRecord } from "../guards";
 import { STORAGE_KEYS } from "../storage-keys";
 import { createListStore } from "../store";
 import { collapseWhitespace } from "../strings";
@@ -23,14 +24,13 @@ export const QUICK_TAG_LIMIT = 32;
 
 /** Records may carry extra fields such as `mode` and `pinned`; they are ignored, not rejected. */
 function isQuickTag(value: unknown): value is QuickTag {
-  if (typeof value !== "object" || value === null) {
+  if (!isRecord(value)) {
     return false;
   }
-  const record = value as Record<string, unknown>;
   return (
-    typeof record.name === "string" &&
-    typeof record.query === "string" &&
-    typeof record.savedAt === "number"
+    typeof value.name === "string" &&
+    typeof value.query === "string" &&
+    typeof value.savedAt === "number"
   );
 }
 

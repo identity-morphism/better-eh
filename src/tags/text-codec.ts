@@ -60,7 +60,7 @@ const INDEX_PREFIX = "#better-eh-tag-index 1";
 const COUNTS_PREFIX = "#better-eh-tag-counts 1";
 
 /** Parse one header line for `prefix`; throws {@link TagCodecError} on a foreign line. */
-export function parseCodecHeader(line: string, prefix: string): CodecHeader {
+function parseCodecHeader(line: string, prefix: string): CodecHeader {
   if (line !== prefix && !line.startsWith(`${prefix} `)) {
     throw new TagCodecError(`expected a ${prefix} header`);
   }
@@ -237,9 +237,38 @@ export function decodeTagCountsText(text: string): DecodedCounts {
   return { snapshot: { counts, max }, header };
 }
 
-/** Gunzip an asset body to text. Present in Bun and every evergreen browser. */
+/** Decompressed ceiling for one asset: the real index expands to roughly a megabyte of text. */
+const MAX_DECOMPRESSED_BYTES = 8 * 1024 * 1024;
+
+/**
+ * Gunzip an asset body to text. Present in Bun and every evergreen browser.
+ *
+ * The compressed cap in `mirror.ts` does not bound expansion, so the decompressed stream is capped
+ * here too: a hostile or broken mirror cannot OOM the tab with a gzip bomb that still structurally
+ * decodes. Exceeding the cap throws, and `fetchAsset` skips that mirror.
+ */
 export async function gunzipText(bytes: Uint8Array): Promise<string> {
   const stream = new Blob([bytes.slice()]).stream().pipeThrough(new DecompressionStream("gzip"));
-  const buffer = await new Response(stream).arrayBuffer();
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) {
+      break;
+    }
+    total += value.byteLength;
+    if (total > MAX_DECOMPRESSED_BYTES) {
+      await reader.cancel();
+      throw new Error(`gunzipped asset exceeds ${MAX_DECOMPRESSED_BYTES} bytes`);
+    }
+    chunks.push(value);
+  }
+  const buffer = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    buffer.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
   return new TextDecoder().decode(buffer);
 }

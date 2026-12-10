@@ -15,6 +15,9 @@ export const ASSET_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 /** How long a failed or completed refresh suppresses the next attempt. */
 export const ASSET_RETRY_MS = 60 * 60 * 1000;
 
+/** Per-mirror deadline for one asset download attempt. */
+export const ASSET_TIMEOUT_MS = 12_000;
+
 const DATA_REPO = "identity-morphism/better-eh";
 
 /** The mirrors for one asset in `assets/`, in preference order. */
@@ -62,8 +65,8 @@ async function readCapped(response: Response, limit: number): Promise<Uint8Array
 export interface AssetOptions {
   /** Sentence the per-mirror warnings start with, e.g. `"Tag count mirror"`. */
   label: string;
-  /** Per-attempt deadline; omitted leaves the request unbounded. */
-  timeoutMs?: number;
+  /** Per-attempt deadline; every caller bounds the request. */
+  timeoutMs: number;
 }
 
 /**
@@ -79,15 +82,15 @@ export async function fetchAsset<T>(
   { label, timeoutMs }: AssetOptions,
 ): Promise<{ value: T; text: string }> {
   for (const url of urls) {
-    const controller = timeoutMs === undefined ? null : new AbortController();
-    const timer = controller === null ? undefined : setTimeout(() => controller.abort(), timeoutMs);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       const response = await fetch(url, {
         cache: "no-cache",
         credentials: "omit",
         referrerPolicy: "no-referrer",
         headers: { accept: "application/octet-stream" },
-        ...(controller === null ? {} : { signal: controller.signal }),
+        signal: controller.signal,
       });
       if (!response.ok) {
         warn(`${label} returned ${response.status}`, url);

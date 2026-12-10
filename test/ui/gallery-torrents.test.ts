@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
-import type { TorrentInfo } from "../../src/data/gallery-torrents";
-import type { GalleryTorrentsPage } from "../../src/parse/gallery-torrents";
+import type { GalleryTorrentsPage, TorrentInfo } from "../../src/parse/gallery-torrents";
 import { parseGalleryTorrents } from "../../src/parse/gallery-torrents";
 import { renderGalleryTorrents } from "../../src/views/gallery-torrents";
 import { loadFixture } from "../parse-dom";

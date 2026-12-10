@@ -6,7 +6,7 @@ import type { RetryWithNlOptions, ViewerPageOptions } from "../transport/loader"
 import type { PageData } from "../types";
 
 /** Used when a page's info bar does not carry a size. */
-export const FALLBACK_PAGE_BYTES = 2_097_152;
+const FALLBACK_PAGE_BYTES = 2_097_152;
 
 /** The served image's file size in bytes, parsed once by the viewer parser. */
 export function pageImageBytes(page: PageData): number | null {
