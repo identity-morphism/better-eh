@@ -1221,12 +1221,18 @@ input[type="radio"] {
   border-color: color-mix(in srgb, var(--color-star) 45%, var(--color-line-strong));
 }
 
-/* The star (and its folder name) takes the folder's colour; `--fav-color` is set by the button
-   and falls back to the star gold for a mark without a known slot. */
+/* The star takes the folder's colour; `--fav-color` is set by the button and falls back to the
+   star gold for a mark without a known slot. The folder name beside it stays in the foreground
+   colour: several folder colours fail text contrast on the tinted button (axe on the gallery
+   header), while the star is a graphic and carries the colour fine. */
 .fav-btn.is-favorite {
-  color: var(--fav-color, var(--color-star));
+  color: var(--color-fg);
   border-color: color-mix(in srgb, var(--fav-color, var(--color-star)) 40%, var(--color-line));
   background: color-mix(in srgb, var(--fav-color, var(--color-star)) 12%, var(--color-panel));
+}
+
+.fav-btn.is-favorite svg {
+  color: var(--fav-color, var(--color-star));
 }
 
 .fav-label {
