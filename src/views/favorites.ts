@@ -1,5 +1,5 @@
 import { deleteFavorites, moveFavorites } from "../data/favorites";
-import { snapshot as librarySnapshot } from "../data/library";
+import { rememberGalleries, snapshot as librarySnapshot } from "../data/library";
 import type { FavoriteOrder, FavoritesPage } from "../parse/favorites";
 import { orderParam } from "../parse/favorites";
 import { formatPageRange } from "../parse/pager";
@@ -372,6 +372,18 @@ export function renderFavorites(
     });
   };
 
+  // Showing Favorites teaches the library these galleries, as a listing render does, so
+  // read-later stamps queued here carry a title and cover.
+  rememberGalleries(
+    data.items.map((item) => ({
+      href: item.href,
+      meta: {
+        title: displayTitlePrimary(item.title),
+        cover: item.coverSrc,
+        pageCount: item.pages ?? null,
+      },
+    })),
+  );
   // One library read for the whole grid; each card looks its entry up in this snapshot.
   const library = librarySnapshot();
 
