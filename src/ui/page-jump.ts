@@ -1,0 +1,317 @@
+/**
+ * Reader page jump: "Go to page" from the counter or the jump key.
+ *
+ * A viewer document carries only the current page's links, so the first jump fetches the gallery
+ * document (background priority) and reads its thumbnails. Thumbs are cached per gallery for the
+ * reader session — a later jump to a page whose thumbnail page was already fetched costs no
+ * request. Galleries paginate their thumbnails, so a jump beyond the fetched range costs one extra
+ * fetch of the exact thumbnail page (`?p=<index>`) holding the target page.
+ */
+
+import type { GalleryData } from "../types";
+import { buttonEl, el, textInput } from "./dom";
+
+/** The slice of a parsed gallery document the jump resolution needs. */
+export type GallerySlice = Pick<GalleryData, "thumbs" | "pageCount" | "pageRange" | "nextHref">;
+
+/** Fetch one gallery document (or one of its thumbnail pages) and parse the slice. */
+export type FetchGallery = (url: string) => Promise<GallerySlice>;
+
+interface ThumbCache {
+  /** Page number to viewer URL, from every thumbnail fetched this session. */
+  hrefs: Map<number, string>;
+  /** Thumbnails per gallery page, learned from the first fetched document. */
+  perPage: number | null;
+  /** True when the first document already held every thumbnail (no next page). */
+  complete: boolean;
+  /** Thumbnail-page indexes already fetched this session. */
+  fetchedPages: Set<number>;
+}
+
+/** Session thumb caches, keyed by gallery address without its thumbnail-page parameter. */
+const caches = new Map<string, ThumbCache>();
+
+/** Forget every cached thumbnail page, as when a reader session ends. */
+export function resetPageJumpCache(): void {
+  caches.clear();
+}
+
+/** The page-jump cache key for a gallery address: its identity URL, thumbnail page stripped. */
+function cacheKey(galleryUrl: string): string {
+  try {
+    const url = new URL(galleryUrl);
+    url.search = "";
+    url.hash = "";
+    return url.href;
+  } catch {
+    return galleryUrl;
+  }
+}
+
+/** The gallery address for one thumbnail-page index (`?p=`), as the site's pager builds it. */
+function thumbPageUrl(galleryUrl: string, index: number): string {
+  try {
+    const url = new URL(galleryUrl);
+    if (index === 0) {
+      url.searchParams.delete("p");
+    } else {
+      url.searchParams.set("p", String(index));
+    }
+    return url.href;
+  } catch {
+    return galleryUrl;
+  }
+}
+
+function ingest(cache: ThumbCache, slice: GallerySlice, fetchedIndex: number): void {
+  for (const thumb of slice.thumbs) {
+    if (thumb.label >= 1 && thumb.href !== "") {
+      cache.hrefs.set(thumb.label, thumb.href);
+    }
+  }
+  cache.fetchedPages.add(fetchedIndex);
+  if (fetchedIndex === 0) {
+    // Only the first thumbnail page is guaranteed full, unless it is also the last.
+    const ranged =
+      slice.pageRange === null ? null : slice.pageRange.end - slice.pageRange.start + 1;
+    cache.perPage = ranged !== null && ranged > 0 ? ranged : slice.thumbs.length || null;
+    cache.complete = slice.nextHref === null;
+  }
+}
+
+function cacheFor(galleryUrl: string): ThumbCache {
+  const key = cacheKey(galleryUrl);
+  let cache = caches.get(key);
+  if (cache === undefined) {
+    cache = { hrefs: new Map(), perPage: null, complete: false, fetchedPages: new Set() };
+    caches.set(key, cache);
+  }
+  return cache;
+}
+
+/**
+ * Resolve a 1-based page number to its viewer URL, fetching only thumbnail pages not yet seen.
+ *
+ * Returns null when the gallery's thumbnails do not contain the page (out of range, or a listing
+ * the parser could not read). Fetch failures reject so the caller can say so and retry.
+ */
+export async function resolvePageHref(
+  galleryUrl: string,
+  pageNum: number,
+  fetchGallery: FetchGallery,
+): Promise<string | null> {
+  const cache = cacheFor(galleryUrl);
+  const cached = cache.hrefs.get(pageNum);
+  if (cached !== undefined) {
+    return cached;
+  }
+  if (!cache.complete && cache.fetchedPages.size === 0) {
+    ingest(cache, await fetchGallery(thumbPageUrl(galleryUrl, 0)), 0);
+  }
+  const fetched = cache.hrefs.get(pageNum);
+  if (fetched !== undefined || cache.complete) {
+    return fetched ?? null;
+  }
+  if (cache.perPage === null || cache.perPage <= 0) {
+    return cache.hrefs.get(pageNum) ?? null;
+  }
+  const index = Math.floor((pageNum - 1) / cache.perPage);
+  if (index === 0 || cache.fetchedPages.has(index)) {
+    return cache.hrefs.get(pageNum) ?? null;
+  }
+  ingest(cache, await fetchGallery(thumbPageUrl(galleryUrl, index)), index);
+  return cache.hrefs.get(pageNum) ?? null;
+}
+
+/** Parse a page-jump field: a whole page number, or null for anything else. */
+export function parsePageInput(text: string): number | null {
+  const trimmed = text.trim();
+  if (!/^\d+$/u.test(trimmed)) {
+    return null;
+  }
+  const value = Number.parseInt(trimmed, 10);
+  return Number.isFinite(value) ? value : null;
+}
+
+/** What the jump control reads from the reader, refreshed on every open. */
+export interface PageJumpDeps {
+  /** View lifetime; aborting it tears the editor down and cancels an in-flight fetch. */
+  signal: AbortSignal;
+  /** The gallery address whose thumbnails resolve page numbers. */
+  galleryHref: () => string;
+  /** Total pages in the gallery, when the current counter carries one. */
+  total: () => number | null;
+  /** The page currently shown, used to prefill the field. */
+  currentPage: () => number;
+  /** Fetch and parse one gallery document or thumbnail page. */
+  fetchGallery: FetchGallery;
+  /** Navigate to the resolved viewer URL. */
+  navigate: (href: string) => void;
+  /** Element the editor mounts into, clear of the HUD stack it must outlive. */
+  mount: () => HTMLElement;
+}
+
+/** The counter's inline page editor: toggle and inspect it like a popover, without the panel. */
+export interface PageJumpControl {
+  toggle(): void;
+  open(): void;
+  close(): void;
+  isOpen(): boolean;
+}
+
+/**
+ * Inline Go-to-page editor, find-bar style at the bottom center.
+ *
+ * The reader HUD is borderless scrim text over full-bleed art, so the jump stays a plain text field
+ * instead of importing the topbar's card popover: opening hides the counter button and centers the
+ * field at the bottom, with the total kept as static text after it (`[17] / 500`). Enter or the
+ * small Go text submits; Escape or losing focus cancels and the counter returns. Invalid numbers
+ * and fetch failures keep the field open with the reason printed under the row, instead of
+ * navigating anywhere guessed.
+ */
+export function bindPageJump(anchor: HTMLElement, deps: PageJumpDeps): PageJumpControl {
+  let edit: HTMLFormElement | null = null;
+
+  const close = (restoreFocus = true): void => {
+    if (edit === null) {
+      return;
+    }
+    edit.remove();
+    edit = null;
+    anchor.hidden = false;
+    if (restoreFocus) {
+      anchor.focus();
+    }
+  };
+
+  const open = (): void => {
+    if (edit !== null) {
+      return;
+    }
+    const total = deps.total();
+    const current = deps.currentPage();
+    const field = textInput({
+      class: "page-jump-input",
+      value: String(current),
+      size: String(Math.max(total ?? current, current)).length,
+      inputmode: "numeric",
+      "aria-label": total === null ? "Go to page" : `Go to page, 1 to ${total}`,
+    });
+    const go = buttonEl({ class: "page-jump-go", type: "submit", text: "Go" });
+    const error = el("p", { class: "page-jump-error", role: "alert", hidden: "hidden" });
+    // The error sits above the row: the form is anchored to the bottom edge, so a line below
+    // the row would push the field upward every time an error appears.
+    const form = el(
+      "form",
+      { class: "page-jump-edit", novalidate: "" },
+      error,
+      el(
+        "span",
+        { class: "page-jump-row" },
+        field,
+        total === null
+          ? null
+          : el("span", { class: "page-jump-total", "aria-hidden": "true", text: `/ ${total}` }),
+        go,
+      ),
+    );
+    edit = form;
+    anchor.hidden = true;
+    deps.mount().append(form);
+
+    const fail = (message: string): void => {
+      field.disabled = false;
+      go.disabled = false;
+      field.setAttribute("aria-invalid", "true");
+      error.textContent = message;
+      error.hidden = false;
+      field.focus();
+      try {
+        field.select();
+      } catch {
+        // Test DOMs may not implement select(); the focus above still landed.
+      }
+    };
+
+    form.addEventListener(
+      "submit",
+      (event) => {
+        event.preventDefault();
+        const pageNum = parsePageInput(field.value);
+        const limit = deps.total();
+        if (pageNum === null || pageNum < 1 || (limit !== null && pageNum > limit)) {
+          fail(limit === null ? "Enter a page number." : `Enter a page between 1 and ${limit}.`);
+          return;
+        }
+        error.hidden = true;
+        field.removeAttribute("aria-invalid");
+        field.disabled = true;
+        go.disabled = true;
+        resolvePageHref(deps.galleryHref(), pageNum, deps.fetchGallery).then(
+          (href) => {
+            if (deps.signal.aborted) {
+              return;
+            }
+            if (href === null) {
+              fail(`Page ${pageNum} was not found in the gallery listing.`);
+              return;
+            }
+            close(false);
+            deps.navigate(href);
+          },
+          () => {
+            if (!deps.signal.aborted) {
+              fail("Could not load the gallery listing. Try again.");
+            }
+          },
+        );
+      },
+      { signal: deps.signal },
+    );
+
+    form.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          close();
+        }
+      },
+      { signal: deps.signal },
+    );
+
+    form.addEventListener(
+      "focusout",
+      (event) => {
+        const next = event.relatedTarget;
+        if (!(next instanceof Node) || !form.contains(next)) {
+          close(false);
+        }
+      },
+      { signal: deps.signal },
+    );
+
+    try {
+      field.focus();
+      field.select();
+    } catch {
+      // Test DOMs may not implement select(); the focus above still landed.
+    }
+  };
+
+  deps.signal.addEventListener("abort", () => close(false), { once: true });
+
+  return {
+    toggle: () => {
+      if (edit === null) {
+        open();
+      } else {
+        close();
+      }
+    },
+    open,
+    close: () => close(),
+    isOpen: () => edit !== null,
+  };
+}

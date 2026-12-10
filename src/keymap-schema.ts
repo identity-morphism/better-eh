@@ -15,6 +15,7 @@ export const KEY_ACTIONS = [
   { action: "help", label: "Toggle shortcuts", defaults: ["?"] },
   { action: "first", label: "First page", defaults: ["HOME"] },
   { action: "last", label: "Last page", defaults: ["END"] },
+  { action: "jump", label: "Go to page", defaults: ["G"] },
 ] as const satisfies readonly {
   action: string;
   label: string;

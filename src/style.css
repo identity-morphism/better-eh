@@ -227,9 +227,11 @@ body.eh-viewer .meta-item {
 body:not(.no-cursor) #hud,
 body:not(.no-cursor) #page-info,
 body:not(.no-cursor) #page-nav,
+body:not(.no-cursor) #hud-counter,
 body.hud-pinned #hud,
 body.hud-pinned #page-info,
-body.hud-pinned #page-nav {
+body.hud-pinned #page-nav,
+body.hud-pinned #hud-counter {
   opacity: 1;
   /* Visibility also decides whether a hidden control can take keyboard focus. */
   visibility: visible;
@@ -247,7 +249,8 @@ body.hud-pinned #page-nav button {
 @media (hover: none) {
   #hud,
   #page-info,
-  #page-nav {
+  #page-nav,
+  #hud-counter {
     opacity: 1;
     visibility: visible;
   }
@@ -275,11 +278,111 @@ body.hud-pinned #page-nav button {
 }
 
 #hud-counter {
+  /* The counter owns the bottom-center edge, clear of the file-info stack in the corner. */
+  position: fixed;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  z-index: 10;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.2s,
+    visibility 0.2s;
   font-size: var(--text-section);
   color: var(--color-fg);
   font-weight: 500;
   letter-spacing: 0.02em;
   text-shadow: var(--text-scrim);
+  /* The counter is a button (the page-jump trigger) inside a pointer-events-none stack. */
+  pointer-events: auto;
+  cursor: pointer;
+  font-family: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+
+#hud-counter:hover {
+  text-decoration: underline;
+}
+
+/* Inline Go-to-page editor taking the counter's place in the HUD stack. */
+.page-jump-edit {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  /* Centered like a find bar, outside the HUD stack so the idle-cursor fade cannot hide it. */
+  position: fixed;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  z-index: 30;
+  pointer-events: auto;
+}
+
+.page-jump-row {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.page-jump-error {
+  margin: 0;
+  font-size: var(--text-meta);
+  color: var(--color-danger-text);
+  text-shadow: var(--text-scrim);
+}
+
+/* The field wears the counter's own text style: no box, fill or underline at rest, so opening
+   the jump reads as the counter becoming editable rather than a new control appearing. */
+.page-jump-input {
+  font-size: var(--text-section);
+  color: var(--color-fg);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  text-shadow: var(--text-scrim);
+  text-align: center;
+  font-family: inherit;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0;
+  outline: none;
+  caret-color: var(--color-accent);
+}
+
+.page-jump-input::selection {
+  background: color-mix(in srgb, var(--color-accent) 40%, transparent);
+}
+
+/* No focus box at rest or focused: the caret and the selection are the focus cue here, and the
+   forced-colors block still outlines the field for high-contrast users. */
+
+.page-jump-total {
+  font-size: var(--text-section);
+  color: color-mix(in srgb, var(--color-fg) 60%, transparent);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  text-shadow: var(--text-scrim);
+}
+
+.page-jump-go {
+  font-size: var(--text-section);
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: color-mix(in srgb, var(--color-fg) 60%, transparent);
+  text-shadow: var(--text-scrim);
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+
+.page-jump-go:hover {
+  color: var(--color-fg);
+  text-decoration: underline;
 }
 
 #file-info {

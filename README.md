@@ -113,8 +113,10 @@ bun run release patch --push
   front-coded index (~220 KB gzipped) downloads after the first owned page renders, replaces the
   core and is cached a week; popularity (~14 KB) is fetched separately, also cached a week. A failed
   download leaves the core, so less-common tags stay missing until a retry succeeds.
-- The reader has no page-jump strip: a viewer document carries only the current page's links, so a
-  jump needs the gallery's page list or another fetch. Gallery thumbnails remain the jump surface.
+- The reader has a numeric page jump (`G` or clicking the counter) but no thumbnail rail: a viewer
+  document carries only the current page's links, so the first jump in a gallery fetches the
+  gallery's thumbnail page for the target range at background priority, then caches it for the
+  session. Gallery thumbnails remain the visual jump surface.
 - Dark theme only: every token compiles from one palette, so a light/system theme needs a second
   token set plus its own forced-colors and contrast audits.
 - Site HTML changes can break parsers; the native escape path stays available.
