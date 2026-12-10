@@ -182,4 +182,63 @@ describe("favorite menu status region", () => {
 
     expect(writes).toEqual([{ slot: 2, note: "keep me" }]);
   });
+
+  test("an unfavorited gallery still reads its saved note before saving", async () => {
+    document.cookie = "ipb_member_id=1";
+    const anchor = document.createElement("button");
+    document.body.append(anchor);
+    const writes: { slot: number | null; note: string }[] = [];
+
+    openFavoriteMenu({
+      anchor,
+      // Known-unfavorited in this tab; another tab may have favorited it since.
+      state: favoriteState(null, true),
+      loadFolders: () => Promise.resolve([{ slot: 2, name: "Plan to Read", color: "#ff7b7b" }]),
+      loadNote: () => Promise.resolve("keep me"),
+      save: (_gallery, slot, note) => {
+        writes.push({ slot, note: note ?? "" });
+        return Promise.resolve();
+      },
+    });
+
+    await flushMicrotasks(2);
+    const note = document.querySelector<HTMLTextAreaElement>(".fav-note");
+    expect(note?.value).toBe("keep me");
+
+    const target = [...document.querySelectorAll<HTMLButtonElement>(".fav-item")].find((item) =>
+      item.textContent.includes("Plan to Read"),
+    );
+    target?.click();
+    await flushMicrotasks(2);
+
+    expect(writes).toEqual([{ slot: 2, note: "keep me" }]);
+  });
+
+  test("a failed note read blocks saving an unfavorited gallery too", async () => {
+    document.cookie = "ipb_member_id=1";
+    const anchor = document.createElement("button");
+    document.body.append(anchor);
+    const writes: unknown[] = [];
+
+    openFavoriteMenu({
+      anchor,
+      state: favoriteState(null, true),
+      loadFolders: () => Promise.resolve([{ slot: 2, name: "Plan to Read", color: "#ff7b7b" }]),
+      loadNote: () => Promise.reject(new Error("rate limited")),
+      save: (...args) => {
+        writes.push(args);
+        return Promise.resolve();
+      },
+    });
+
+    await flushMicrotasks(2);
+    const target = [...document.querySelectorAll<HTMLButtonElement>(".fav-item")].find((item) =>
+      item.textContent.includes("Plan to Read"),
+    );
+    target?.click();
+    await flushMicrotasks(4);
+
+    expect(writes).toEqual([]);
+    expect(document.querySelector("[role='status']")?.textContent).toContain("note");
+  });
 });

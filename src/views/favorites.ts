@@ -1,4 +1,5 @@
 import { deleteFavorites, moveFavorites } from "../data/favorites";
+import { snapshot as librarySnapshot } from "../data/library";
 import type { FavoriteOrder, FavoritesPage } from "../parse/favorites";
 import { orderParam } from "../parse/favorites";
 import { formatPageRange } from "../parse/gallery";
@@ -355,6 +356,9 @@ export function renderFavorites(
     });
   };
 
+  // One library read for the whole grid; each card looks its entry up in this snapshot.
+  const library = librarySnapshot();
+
   const buildCard = (item: ListItem): HTMLElement => {
     const checkbox = el("input", {
       class: "favorites-checkbox",
@@ -383,6 +387,7 @@ export function renderFavorites(
     return resultCard(item, ctx.signal, {
       className: "favorites-card",
       cover: select,
+      library,
       note: data.notes.get(item.gid),
     });
   };

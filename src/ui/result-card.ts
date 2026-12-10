@@ -7,6 +7,14 @@
  */
 
 import { folderColor } from "../data/favorites";
+import {
+  libraryKey,
+  liveLastPage,
+  progressRatio,
+  snapshot as librarySnapshot,
+  subscribeLibrary,
+} from "../data/library";
+import type { LibraryEntry, LibrarySnapshot } from "../data/library";
 import type { FavoriteMark, ListItem } from "../types";
 import { cardFactRows } from "./card-facts";
 import { el, icon } from "./dom";
@@ -151,6 +159,74 @@ interface ResultCardOptions {
   note?: string;
   /** Extra class on the article (base is `card`). */
   className?: string;
+  /**
+   * Library snapshot taken once by the list render, so a page of cards costs one storage read
+   * instead of one per card.
+   */
+  library?: LibrarySnapshot;
+  /** This gallery's library record, when the caller already resolved it. */
+  resume?: LibraryEntry | null;
+}
+
+/** The live entry for this card: explicit record first, then the snapshot, then one read. */
+function cardEntry(item: ListItem, options: ResultCardOptions): LibraryEntry | null {
+  if (options.resume !== undefined) {
+    return options.resume;
+  }
+  const key = libraryKey(item.gid, item.token);
+  return options.library !== undefined
+    ? (options.library.get(key) ?? null)
+    : (librarySnapshot().get(key) ?? null);
+}
+
+/**
+ * Progress bar and "Resume p. N" over the cover's lower edge, or null when this gallery has no live
+ * saved page. The bar only renders when a page total is known; the link always carries the counter
+ * as its title, so the position reads even without one.
+ */
+function cardResume(item: ListItem, options: ResultCardOptions): HTMLElement | null {
+  const entry = cardEntry(item, options);
+  const lastPage = liveLastPage(entry);
+  if (entry === null || lastPage === null) {
+    return null;
+  }
+  const total = entry.pageCount ?? item.pages ?? null;
+  const ratio = progressRatio(entry, item.pages);
+  const wrap = el("div", { class: "card-resume-wrap" });
+  if (ratio !== null && total !== null) {
+    const track = el(
+      "span",
+      {
+        class: "card-progress",
+        role: "progressbar",
+        "aria-label": `Page ${lastPage.num} of ${total}`,
+        "aria-valuemin": "1",
+        "aria-valuemax": String(total),
+        "aria-valuenow": String(Math.min(lastPage.num, total)),
+      },
+      el("span", {
+        class: "card-progress-fill",
+        style: `width: ${Math.round(ratio * 1000) / 10}%`,
+      }),
+    );
+    wrap.append(track);
+  }
+  wrap.append(
+    el(
+      "a",
+      {
+        class: "card-resume",
+        href: lastPage.url,
+        title: lastPage.counter,
+        "aria-label":
+          total === null
+            ? `Resume page ${lastPage.num}`
+            : `Resume page ${lastPage.num} of ${total}`,
+      },
+      el("span", { text: `Resume p. ${lastPage.num}` }),
+    ),
+  );
+  return wrap;
 }
 
 /**
@@ -198,9 +274,46 @@ export function resultCard(
   if (options.favorite !== false) {
     cover.append(favoriteButton(favorite, signal));
   }
+  let resumeNode = cardResume(item, options);
+  if (resumeNode !== null) {
+    cover.append(resumeNode);
+  }
   if (options.cover) {
     cover.append(options.cover);
   }
+
+  // Progress cleared elsewhere (the Continue popover) removes this card's overlay in place;
+  // a fresh snapshot decides, so a record captured at render time cannot outlive its clearing.
+  const repaintResume = (): void => {
+    const next = cardResume(item, { library: librarySnapshot() });
+    const same =
+      (next === null && resumeNode === null) ||
+      (next !== null &&
+        resumeNode !== null &&
+        next.querySelector(".card-resume")?.getAttribute("href") ===
+          resumeNode.querySelector(".card-resume")?.getAttribute("href") &&
+        next.querySelector(".card-resume")?.textContent ===
+          resumeNode.querySelector(".card-resume")?.textContent);
+    if (same) {
+      return;
+    }
+    if (resumeNode !== null) {
+      if (next !== null) {
+        resumeNode.replaceWith(next);
+      } else {
+        resumeNode.remove();
+      }
+    } else if (next !== null) {
+      if (options.cover) {
+        cover.insertBefore(next, options.cover);
+      } else {
+        cover.append(next);
+      }
+    }
+    resumeNode = next;
+  };
+  const unsubscribeResume = subscribeLibrary(repaintResume);
+  signal.addEventListener("abort", unsubscribeResume, { once: true });
 
   const body = el(
     "div",

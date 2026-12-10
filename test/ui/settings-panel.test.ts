@@ -203,17 +203,17 @@ describe("renderUserscriptSettings", () => {
 
   test("capture stops at the shared per-action limit", () => {
     const panel = render();
-    for (const key of ["Z", "X", "C", "V"]) {
+    for (const key of ["Z", "X", "C", "V", "B", "N"]) {
       capture("next").click();
       press(capture("next"), key);
     }
 
     capture("next").click();
-    press(capture("next"), "B");
+    press(capture("next"), "M");
 
-    expect(root.querySelector(".settings-keymap-status")?.textContent).toContain("Up to 6");
+    expect(root.querySelector(".settings-keymap-status")?.textContent).toContain("Up to 8");
     panel.apply();
-    expect(getSettings().keymap.next).not.toContain("B");
+    expect(getSettings().keymap.next).not.toContain("M");
   });
 
   test("capture rejects modified keys, Tab and Escape", () => {
@@ -388,7 +388,9 @@ describe("parseSettingsJson", () => {
       expect(conflict.error).toContain("more than one action");
     }
 
-    const overLimit = parseSettingsJson('{"keymap":{"next":["1","2","3","4","5","6","7"]}}');
+    const overLimit = parseSettingsJson(
+      '{"keymap":{"next":["1","2","3","4","5","6","7","8","9"]}}',
+    );
     expect(overLimit.ok).toBe(false);
     if (!overLimit.ok) {
       expect(overLimit.error).toContain("at most");

@@ -1,8 +1,8 @@
 import type { CommentTransports, GalleryActionDeps } from "../data/gallery-actions";
 import { voteTag } from "../data/gallery-actions";
+import { clearResume, getResume, rememberGallery, subscribeLibrary } from "../data/library";
 import type { MyTagChange } from "../data/my-tags";
 import { applyMyTag, lookupUserTag, preloadUserTags, removeUserTag } from "../data/my-tags";
-import { clearResume, getResume } from "../data/resume";
 import type { DocumentOptions, HtmlResponse } from "../fetch/loader";
 import { loader } from "../fetch/loader";
 import { priorityOf } from "../net/priority";
@@ -188,18 +188,35 @@ function readAction(data: GalleryData): { href: string; label: string } | null {
 }
 
 /**
- * Offer the last page read in this gallery. A small clear control removes the record without
- * opening the page; the entry expires on its own after {@link RESUME_TTL_MS}.
+ * The gallery's primary action.
+ *
+ * With a live library record the primary button itself becomes "Resume page N" (the counter rides
+ * in its title), and a small clear control beside it forgets the record and turns the button back
+ * into the plain Read action. Without one it is the Read action exactly as before.
  */
-function resumeAction(data: GalleryData, ctx: ViewContext): HTMLElement | null {
+function primaryAction(
+  data: GalleryData,
+  read: { href: string; label: string } | null,
+  ctx: ViewContext,
+): HTMLElement {
+  const fallback = (): HTMLElement =>
+    read !== null
+      ? el(
+          "a",
+          { class: "btn btn-primary", href: read.href },
+          el("span", { text: read.label }),
+          icon("arrowRight"),
+        )
+      : el("span", { class: "btn is-disabled", text: "No pages" });
+
   const entry = getResume(data.url);
   if (entry === null) {
-    return null;
+    return fallback();
   }
   const link = el(
     "a",
     {
-      class: "btn btn-ghost gallery-resume",
+      class: "btn btn-primary gallery-resume",
       href: entry.pageUrl,
       title: `${entry.counterText} · saved ${new Date(entry.savedAt).toLocaleDateString()}`,
     },
@@ -213,15 +230,42 @@ function resumeAction(data: GalleryData, ctx: ViewContext): HTMLElement | null {
     title: "Clear saved reading position",
   });
   const group = el("span", { class: "gallery-resume-group" }, link, clear);
+  let resumed = true;
+  const revert = (): void => {
+    if (!resumed) {
+      return;
+    }
+    resumed = false;
+    if (read === null) {
+      group.replaceWith(el("span", { class: "btn is-disabled", text: "No pages" }));
+      return;
+    }
+    // The button reverts to the plain Read action in the same spot, so focus is not lost.
+    link.classList.remove("gallery-resume");
+    link.removeAttribute("title");
+    link.href = read.href;
+    const label = link.querySelector("span");
+    if (label !== null) {
+      label.textContent = read.label;
+    }
+    clear.remove();
+  };
   clear.addEventListener(
     "click",
     () => {
       clearResume(data.url);
-      group.remove();
       showToast("Saved reading position cleared");
+      revert();
     },
     { signal: ctx.signal },
   );
+  // Clearing progress elsewhere (the Continue popover) reverts this button without a reload.
+  const unsubscribe = subscribeLibrary(() => {
+    if (getResume(data.url) === null) {
+      revert();
+    }
+  });
+  ctx.signal.addEventListener("abort", unsubscribe, { once: true });
   return group;
 }
 
@@ -263,20 +307,17 @@ export function renderGallery(
     openActionMenu({ anchor, label: "Site actions", items: siteItems, signal: ctx.signal });
   };
 
-  const read = readAction(data);
-  const resume = resumeAction(data, ctx);
+  // Opening a gallery teaches the library its title, cover and length; recording a page stays
+  // the viewer's job, so this never invents a resume position.
+  rememberGallery(data.url, {
+    title: data.title.primary,
+    cover: data.coverSrc,
+    pageCount: data.pageCount,
+  });
   const actions = el(
     "div",
     { class: "gallery-actions" },
-    read
-      ? el(
-          "a",
-          { class: "btn btn-primary", href: read.href },
-          el("span", { text: read.label }),
-          icon("arrowRight"),
-        )
-      : el("span", { class: "btn is-disabled", text: "No pages" }),
-    resume,
+    primaryAction(data, readAction(data), ctx),
     favorite,
   );
 

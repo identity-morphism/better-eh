@@ -1,3 +1,4 @@
+import { snapshot as librarySnapshot } from "../data/library";
 import type { DateRange } from "../data/list-date";
 import { isDateRangeActive } from "../data/list-date";
 import { isListPanelOpen, saveListFilters, setListPanelOpen } from "../data/list-filters";
@@ -476,7 +477,9 @@ export function renderList(
   );
 
   const grid = createCardGrid(ctx.signal);
-  grid.append(shownItems.map((item) => resultCard(item, ctx.signal)));
+  // One library read for the whole page; each card looks its entry up in this snapshot.
+  const library = librarySnapshot();
+  grid.append(shownItems.map((item) => resultCard(item, ctx.signal, { library })));
 
   const syncCount = (): void => {
     // A site-provided result line is a total, not the cards on screen, so appends never change it.
@@ -553,7 +556,11 @@ export function renderList(
         return pageSource(url, signal);
       },
       append: (incoming) => {
-        const nodes = incoming.map((item) => resultCard(item, ctx.signal));
+        // One fresh snapshot per appended page, never one per card.
+        const appendedLibrary = librarySnapshot();
+        const nodes = incoming.map((item) =>
+          resultCard(item, ctx.signal, { library: appendedLibrary }),
+        );
         grid.append(nodes);
         return () => grid.remove(nodes);
       },

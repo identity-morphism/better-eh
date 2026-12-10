@@ -13,7 +13,7 @@ const HISTORY_KEY = "eh:search-history:v1";
 const VERSION = 1;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export const RECENT_LIMIT = 20;
+export const RECENT_LIMIT = 32;
 export const RECENT_TTL_MS = 90 * DAY_MS;
 
 interface RecentQuery {

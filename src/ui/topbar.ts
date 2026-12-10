@@ -5,6 +5,7 @@ import { isLoggedIn } from "../session";
 import { getSettings } from "../settings";
 import { FRONT_PATH, POPULAR_PATH, SITE_PATHS, WATCHED_PATH } from "../site";
 import { toggleExpressionInSearch } from "../tags/model";
+import { continueButton } from "./continue-reading";
 import { buttonEl, el, icon, isEditableTarget, searchInput } from "./dom";
 import type { FrameHandle } from "./frame";
 import { cancelFrame, requestFrame } from "./frame";
@@ -260,6 +261,7 @@ function renderNav(pathname: string, signedIn: boolean, signal?: AbortSignal): H
   const overflow = tabs.filter((tab) => !tab.primary);
   const nav = el("nav", { class: "topbar-nav", "aria-label": "Site sections" }, row);
   if (overflow.length === 0) {
+    nav.append(continueButton(signal));
     return nav;
   }
 
@@ -299,7 +301,7 @@ function renderNav(pathname: string, signedIn: boolean, signal?: AbortSignal): H
     moreButton.setAttribute("aria-current", "page");
   }
 
-  nav.append(moreButton);
+  nav.append(moreButton, continueButton(signal));
   return nav;
 }
 

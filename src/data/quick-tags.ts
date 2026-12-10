@@ -20,7 +20,7 @@ export interface QuickTag {
 
 const KEY = "eh:saved-expressions:v1";
 const VERSION = 1;
-export const QUICK_TAG_LIMIT = 30;
+export const QUICK_TAG_LIMIT = 32;
 
 /** Old records also carry `mode` and `pinned`; extra fields are ignored, not rejected. */
 function isQuickTag(value: unknown): value is QuickTag {

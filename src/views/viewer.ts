@@ -1,4 +1,4 @@
-import { saveResume } from "../data/resume";
+import { recordProgress } from "../data/library";
 import {
   adoptImage,
   isImageCached,
@@ -333,10 +333,11 @@ export function mountViewer(host: HTMLElement, pageData: PageData, ctx: ViewCont
     if (resumePage === null) {
       return;
     }
-    saveResume(resumePage.galleryHref, {
+    recordProgress(resumePage.galleryHref, {
       pageUrl: resumePage.viewerUrl,
       pageNum: resumePage.pageNum,
       counterText: resumePage.counterText,
+      title: resumePage.galleryTitle.primary,
     });
   };
 

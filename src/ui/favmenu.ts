@@ -16,7 +16,10 @@ export interface FavoriteMenuOptions {
   state: FavoriteState;
   /** Folder source; tests pass a list without loading `/uconfig.php`. */
   loadFolders?: (signal?: AbortSignal) => Promise<FavoriteFolder[]>;
-  /** Note source for an already-favorited gallery; tests pass a value without a request. */
+  /**
+   * Saved-note source, read on every open so a save never blanks an unread note; tests pass a value
+   * without a request.
+   */
   loadNote?: (signal?: AbortSignal) => Promise<string>;
   /** Favorite write; tests pass a recorder instead of posting to the site. */
   save?: (
@@ -268,10 +271,12 @@ export function openFavoriteMenu(options: FavoriteMenuOptions): void {
   // `apply` waits on this promise; the folder grid renders without waiting.
   // `null` means the read failed, which is not the same as "no note": posting an empty note would
   // erase the saved one, so a move waits and then refuses.
-  const noteLoad: Promise<string | null> =
-    state.get().favorited === true
-      ? loadNote(controller.signal).catch(() => null)
-      : Promise.resolve("");
+  // The read runs even when this tab believes the gallery is unfavorited: that belief can be a
+  // stale completed change from before another tab favorited it, and only the read can tell.
+  // Signed out, the default source answers "" without a request.
+  const noteLoad: Promise<string | null> = isLoggedIn()
+    ? loadNote(controller.signal).catch(() => null)
+    : Promise.resolve("");
   void noteLoad.then((savedNote) => {
     if (!controller.signal.aborted && note.value === "" && savedNote !== null) {
       note.value = savedNote;

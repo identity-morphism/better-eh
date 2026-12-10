@@ -7,7 +7,7 @@ import { createPageCursor } from "./page-cursor";
 const DEFAULT_ROOT_MARGIN = "800px 0px";
 
 /** Pages one scroll gesture may chain before the sentinel asks for a deliberate next step. */
-const DEFAULT_MAX_CHAINED_PAGES = 3;
+const DEFAULT_MAX_CHAINED_PAGES = 4;
 
 /** Options for the infinite-scroll sentinel: the feed contract plus its own presentation. */
 interface InfiniteScrollOptions<T> extends PageFeedOptions<T> {
