@@ -217,7 +217,7 @@ export function buildBulkBar(deps: BulkBarDeps): BulkBar {
     { signal: deps.signal },
   );
 
-  const runBulk = async (target: string): Promise<void> => {
+  const runBulk = async (button: HTMLButtonElement, target: string): Promise<void> => {
     const ids = [...selected];
     if (ids.length === 0) {
       return;
@@ -241,12 +241,24 @@ export function buildBulkBar(deps: BulkBarDeps): BulkBar {
     } finally {
       busy = false;
       updateBulk();
+      // Disabling the clicked button dropped its focus to <body>; put it back where the
+      // action left it (the same button if it survived, else the first row's select box),
+      // unless the user has since tabbed somewhere themselves.
+      if (document.activeElement === document.body) {
+        if (button.isConnected && !button.disabled) {
+          button.focus();
+        } else {
+          deps.list.querySelector<HTMLElement>(".my-tags-select")?.focus();
+        }
+      }
     }
   };
-  moveButton.addEventListener("click", () => void runBulk(moveTarget.value), {
+  moveButton.addEventListener("click", () => void runBulk(moveButton, moveTarget.value), {
     signal: deps.signal,
   });
-  deleteButton.addEventListener("click", () => void runBulk("0"), { signal: deps.signal });
+  deleteButton.addEventListener("click", () => void runBulk(deleteButton, "0"), {
+    signal: deps.signal,
+  });
 
   return {
     node: bulk,
@@ -297,13 +309,22 @@ export function createRowBuilder(deps: RowBuilderDeps): (tag: UserTagState) => H
     const renameInput = textInput({
       class: "field-input my-tags-rename-input",
       value: tag.name,
-      "aria-label": "Tag to track",
+      "aria-label": `New name for ${tag.name}`,
     });
     if (getSettings().tagSuggestions) {
       attachTagCombobox({ input: renameInput, signal: deps.signal });
     }
-    const renameSave = buttonEl({ class: "btn btn-small", type: "submit", text: "Change" });
-    const renameCancel = buttonEl({ class: "btn btn-small my-tags-rename-cancel", text: "Cancel" });
+    const renameSave = buttonEl({
+      class: "btn btn-small",
+      type: "submit",
+      text: "Change",
+      "aria-label": `Change confirmed — ${tag.name}`,
+    });
+    const renameCancel = buttonEl({
+      class: "btn btn-small my-tags-rename-cancel",
+      text: "Cancel",
+      "aria-label": `Cancel rename of ${tag.name}`,
+    });
     const rename = el(
       "form",
       { id: renameId, class: "my-tags-rename", autocomplete: "off" },
@@ -315,6 +336,7 @@ export function createRowBuilder(deps: RowBuilderDeps): (tag: UserTagState) => H
     const renameOpen = buttonEl({
       class: "btn btn-small my-tags-rename-open",
       text: "Change",
+      "aria-label": `Change name — ${tag.name}`,
       "aria-expanded": "false",
       "aria-controls": renameId,
     });
@@ -418,7 +440,11 @@ export function createRowBuilder(deps: RowBuilderDeps): (tag: UserTagState) => H
     );
 
     if (credentials !== null) {
-      const save = buttonEl({ class: "btn btn-small my-tags-save", text: "Save" });
+      const save = buttonEl({
+        class: "btn btn-small my-tags-save",
+        text: "Save",
+        "aria-label": `Save ${tag.name}`,
+      });
       const actions = el("div", { class: "my-tags-row-actions" }, save);
       row.append(actions);
       const saveRow = async (): Promise<void> => {

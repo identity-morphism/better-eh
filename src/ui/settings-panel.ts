@@ -85,6 +85,10 @@ export function keyLabel(key: string): string {
 }
 
 function setStatus(node: HTMLElement, message: string, error = false): void {
+  // Failures assert (role="alert"); routine confirmations stay polite. The swap happens with
+  // the write, in the same task, so the assertive region is live when its text lands.
+  node.setAttribute("role", error ? "alert" : "status");
+  node.setAttribute("aria-live", error ? "assertive" : "polite");
   announceInto(node, message, (value) => {
     node.textContent = value;
     node.classList.toggle("is-error", error && value !== "");
@@ -279,7 +283,11 @@ export function renderUserscriptSettings(deps: SettingsPanelDeps = {}): Userscri
         "div",
         { class: "settings-key-row" },
         el("span", { class: "settings-key-label", text: label }),
-        el("span", { class: "settings-keys", "aria-label": `${label} keys` }, ...keys),
+        el(
+          "span",
+          { class: "settings-keys", role: "group", "aria-label": `${label} keys` },
+          ...keys,
+        ),
         button,
       );
     });

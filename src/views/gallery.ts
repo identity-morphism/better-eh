@@ -92,6 +92,12 @@ function cover(data: GalleryData): HTMLElement {
       node.textContent = "No cover";
     },
   });
+  // A long-strip first page is capped and top-cropped like the card covers (list.css), instead
+  // of stretching the gallery header indefinitely. The 2.5 cap mirrors `MAX_COVER_ASPECT`.
+  const { width, height } = data.coverSize ?? {};
+  if (width !== undefined && width > 0 && height !== undefined && height / width > 2.5) {
+    node.classList.add("is-tall-cover");
+  }
   node.append(image);
   return node;
 }

@@ -66,6 +66,10 @@ export function createViewerGestures(deps: ViewerGestureDeps): ViewerGestures {
   // A tap or swipe on touch reveals the chrome the same way a mouse move does.
   reader.addEventListener("pointerdown", showCursor, { signal });
 
+  // Keyboard focus must never lose its control to the idle fade: a focused HUD control
+  // becoming `visibility:hidden` drops focus to <body> and restarts the next Tab at the top.
+  reader.addEventListener("focusin", showCursor, { signal });
+
   const toggleChrome = (): void => {
     chromePinned = !chromePinned;
     document.body.classList.toggle("hud-pinned", chromePinned);

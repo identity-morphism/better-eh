@@ -194,13 +194,17 @@ function emptyState(): HTMLElement {
 }
 
 function categoryBody(data: ToplistCategory, ctx: ViewContext): readonly HTMLElement[] {
-  if (data.entries.length === 0) {
-    return [emptyState()];
-  }
-
-  const nodes: HTMLElement[] = [
-    el("section", { class: "toplist-section", "aria-label": data.title }, rowsList(data.entries)),
-  ];
+  const nodes: HTMLElement[] =
+    data.entries.length === 0
+      ? [emptyState()]
+      : [
+          el(
+            "section",
+            { class: "toplist-section", "aria-label": data.title },
+            rowsList(data.entries),
+          ),
+        ];
+  // The pager renders even for an empty category: it is the only way onward to a populated page.
   if (data.pager) {
     nodes.push(
       numberedPager({

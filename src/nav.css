@@ -36,7 +36,7 @@
 }
 
 .topbar-more {
-  @apply h-7 shrink-0 px-2.5 py-0 text-control;
+  @apply shrink-0 px-2.5 py-0;
 }
 
 .topbar-more[aria-expanded="true"] {
@@ -51,8 +51,4 @@
   @apply justify-between gap-3;
 }
 
-/* A row inside a menu marks "current" with a bar, not a fill. */
-.topbar-more-link.is-active {
-  @apply bg-panel-hover text-fg;
-  box-shadow: inset 2px 0 0 var(--color-accent);
-}
+/* The current-row treatment lives with the other leading-bar rows in app.css. */

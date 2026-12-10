@@ -87,23 +87,29 @@ function commentCard(
     class: comment.uploader ? "comment is-uploader" : "comment",
     "data-comment-id": comment.id,
   });
-  const score = el("span", {
-    class: "comment-score",
-    text: scoreText(comment.score),
-    "aria-live": "polite",
-  });
+  // The score's live announcement names its comment; the visible number stays bare.
+  const scoreValue = el("span", { class: "comment-score-value", text: scoreText(comment.score) });
+  const score = el(
+    "span",
+    { class: "comment-score", "aria-live": "polite" },
+    el("span", {
+      class: "sr-only",
+      text: `Score for comment by ${comment.author || "Anonymous"}: `,
+    }),
+    scoreValue,
+  );
+  // No initial `aria-pressed`: the parsed model carries no user vote, so claiming "not pressed"
+  // would invent state. The attribute appears only after a vote this session succeeds.
   const up = buttonEl({
     class: "comment-vote comment-vote-up",
     title: "Vote up",
     "aria-label": `Vote up ${comment.author || "comment"}`,
-    "aria-pressed": "false",
     text: "+",
   });
   const down = buttonEl({
     class: "comment-vote comment-vote-down",
     title: "Vote down",
     "aria-label": `Vote down ${comment.author || "comment"}`,
-    "aria-pressed": "false",
     text: "−",
   });
   const voteButtons =
@@ -133,6 +139,14 @@ function commentCard(
       signal,
       setBusy: (busy) => {
         card.classList.toggle("is-busy", busy);
+        // Announce the wait on the buttons without disabling them (focus must survive).
+        for (const voteButton of [up, down]) {
+          if (busy) {
+            voteButton.setAttribute("aria-disabled", "true");
+          } else {
+            voteButton.removeAttribute("aria-disabled");
+          }
+        }
         if (busy) {
           card.setAttribute("aria-busy", "true");
         } else {
@@ -140,7 +154,7 @@ function commentCard(
         }
       },
       success: (result) => {
-        score.textContent = scoreText(result.score);
+        scoreValue.textContent = scoreText(result.score);
         up.setAttribute("aria-pressed", result.vote > 0 ? "true" : "false");
         down.setAttribute("aria-pressed", result.vote < 0 ? "true" : "false");
         deps.changed?.();
@@ -266,6 +280,10 @@ function commentCard(
                 status.textContent = "Save failed.";
                 showToast(message);
               },
+              // Disabling Save/Cancel drops focus to <body>: a failure returns it to Save,
+              // a success (the form is replaced by the body) to the Edit button that returns.
+              recover: () => save,
+              settle: () => editButton,
             });
           },
           { signal },
@@ -301,6 +319,9 @@ export function commentsSection(options: CommentSectionOptions): HTMLElement {
         edit(data.url, commentId, text, signal),
       ),
     );
+  }
+  if (data.comments.length === 0) {
+    list.append(el("p", { class: "comment-empty", text: "No comments yet." }));
   }
 
   if (config === null) {

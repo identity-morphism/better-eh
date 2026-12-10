@@ -34,7 +34,9 @@ function halfText(half: number): string {
 
 /**
  * Five-star control split into ten half targets, the granularity the site accepts. Hovering or
- * focusing a half previews the rating up to it; a click posts it.
+ * focusing a half previews the rating up to it; a click posts it. Semantically one radio group:
+ * exactly the viewer's own rating is checked, one target is tabbable (roving tabindex), and the
+ * arrow keys move through the halves previewing as they go; Enter or Space posts the focused one.
  */
 export function ratingControl(options: RatingControlOptions): HTMLElement {
   const { config, rating, post, signal } = options;
@@ -49,7 +51,7 @@ export function ratingControl(options: RatingControlOptions): HTMLElement {
   });
   const stars = el("div", {
     class: "rating-stars",
-    role: "group",
+    role: "radiogroup",
     "aria-label": "Rate this gallery",
   });
   /** One half cell per point on the scale, painted as filled or empty. */
@@ -63,35 +65,52 @@ export function ratingControl(options: RatingControlOptions): HTMLElement {
   /** What the stars rest on: the viewer's rating, else the gallery average (as the site shows). */
   const restingValue = (): number | null => current ?? rating.average;
 
-  /** Fill the first `value * 2` halves; `publish` also exposes the value as pressed state. */
-  const paint = (value: number | null, publish: boolean): void => {
+  /**
+   * Publish the checked radio and the roving tab stop from the viewer's own rating. A target is
+   * checked only when the rating ends exactly at its last half (a coarse whole-star button owns two
+   * halves, so a half-star rating checks none of them). The tab stop sits on the checked target,
+   * else on the first target covering the rating, else on the first target.
+   */
+  const syncChecked = (): void => {
+    const filled = current === null ? 0 : litHalves(current);
+    const checked = targets.find((target) => target.last + 1 === filled);
+    // A target the user arrowed to keeps the tab stop while it holds focus.
+    const focused = targets.find((target) => target.button === document.activeElement);
+    const tabbable =
+      focused ??
+      checked ??
+      (current === null
+        ? targets[0]
+        : (targets.find((target) => target.last >= filled - 1) ?? targets.at(-1)));
+    for (const target of targets) {
+      target.button.setAttribute("aria-checked", target === checked ? "true" : "false");
+      target.button.tabIndex = target === tabbable ? 0 : -1;
+    }
+  };
+
+  /** Fill the first `value * 2` halves and re-publish the checked state from `current`. */
+  const paint = (value: number | null): void => {
     const filled = value === null ? 0 : litHalves(value);
     cells.forEach((cell, index) => {
       cell.classList.toggle("is-on", index < filled);
     });
-    if (publish) {
-      // A coarse target reads as pressed only when every half it owns is filled; a fine half is
-      // its own target, so `last === index` reproduces the old per-half behavior.
-      for (const target of targets) {
-        target.button.setAttribute("aria-pressed", target.last < filled ? "true" : "false");
-      }
-    }
+    syncChecked();
   };
 
   const setValue = (value: number | null): void => {
     current = value;
-    paint(value, true);
+    paint(value);
   };
 
   const preview = (half: number): void => {
     if (!ratingAction.busy) {
-      paint(half / 2, false);
+      paint(half / 2);
     }
   };
 
   const unpreview = (): void => {
     if (!ratingAction.busy) {
-      paint(restingValue(), false);
+      paint(restingValue());
     }
   };
 
@@ -111,10 +130,17 @@ export function ratingControl(options: RatingControlOptions): HTMLElement {
         // guard already rejects a second submission, so expose the wait instead.
         if (busy) {
           stars.setAttribute("aria-busy", "true");
+          // Announce the wait without disabling: disabling the focused target drops focus.
+          for (const target of targets) {
+            target.button.setAttribute("aria-disabled", "true");
+          }
           label.textContent = "Saving…";
-          paint(starCount, false);
+          paint(starCount);
         } else {
           stars.removeAttribute("aria-busy");
+          for (const target of targets) {
+            target.button.removeAttribute("aria-disabled");
+          }
         }
       },
       success: (result) => {
@@ -138,7 +164,7 @@ export function ratingControl(options: RatingControlOptions): HTMLElement {
         // Put the rejected rating back: the server did not accept it. The message is temporary so
         // the average (or "Not yet rated") comes back instead of being replaced for good.
         current = previous;
-        paint(restingValue(), current !== null);
+        paint(restingValue());
         label.textContent = "Rating failed.";
         destroy();
         resetTimer = window.setTimeout(() => {
@@ -163,7 +189,9 @@ export function ratingControl(options: RatingControlOptions): HTMLElement {
         class: "rating-star",
         title: text,
         "aria-label": text,
-        "aria-pressed": "false",
+        role: "radio",
+        "aria-checked": "false",
+        tabindex: "-1",
         onfocusin: () => preview(star * 2),
         onclick: () => {
           submit(star);
@@ -188,7 +216,9 @@ export function ratingControl(options: RatingControlOptions): HTMLElement {
         class: halfClass(half),
         title: text,
         "aria-label": text,
-        "aria-pressed": "false",
+        role: "radio",
+        "aria-checked": "false",
+        tabindex: "-1",
         onpointerenter: () => preview(half),
         onfocusin: () => preview(half),
         onclick: () => {
@@ -201,6 +231,41 @@ export function ratingControl(options: RatingControlOptions): HTMLElement {
       stars.append(button);
     }
   }
+  // Arrows move the single tab stop (and preview via focus); only Enter/Space posts, so a
+  // keyboard sweep across the halves does not fire a rating per step.
+  stars.addEventListener("keydown", (event) => {
+    const step =
+      event.key === "ArrowRight" || event.key === "ArrowDown"
+        ? 1
+        : event.key === "ArrowLeft" || event.key === "ArrowUp"
+          ? -1
+          : 0;
+    const home = event.key === "Home";
+    const end = event.key === "End";
+    if (step === 0 && !home && !end) {
+      return;
+    }
+    const activeIndex = targets.findIndex(
+      (target) => target.button === event.target || target.button.contains(event.target as Node),
+    );
+    if (activeIndex < 0) {
+      return;
+    }
+    event.preventDefault();
+    const next = home
+      ? targets[0]
+      : end
+        ? targets.at(-1)
+        : targets[(activeIndex + step + targets.length) % targets.length];
+    if (next === undefined) {
+      return;
+    }
+    // The tab stop follows the arrowed-to target until a commit re-publishes it.
+    for (const target of targets) {
+      target.button.tabIndex = target === next ? 0 : -1;
+    }
+    next.button.focus();
+  });
   stars.addEventListener("pointerleave", unpreview);
   stars.addEventListener("focusout", (event) => {
     const next = event.relatedTarget;
@@ -208,8 +273,8 @@ export function ratingControl(options: RatingControlOptions): HTMLElement {
       unpreview();
     }
   });
-  // The average is display-only; only the viewer's own rating reads as pressed.
-  paint(restingValue(), current !== null);
+  // The average is display-only; only the viewer's own rating reads as checked.
+  paint(restingValue());
 
   whenAborted(signal, destroy);
 

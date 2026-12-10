@@ -162,7 +162,7 @@
 }
 
 .my-tags-tagset-link:hover {
-  @apply border-accent text-fg;
+  @apply border-accent-text text-fg;
 }
 
 .my-tags-tagset-link[aria-current="page"] {

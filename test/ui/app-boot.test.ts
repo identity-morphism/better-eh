@@ -300,7 +300,10 @@ describe("boot shell", () => {
     } finally {
       console.error = originalError;
     }
-    expect(panel.getAttribute("role")).toBe("alert");
+    // The alert scopes to the explanation; the actions stay outside its announcement.
+    const alert = requireNode(panel, '[role="alert"]');
+    expect(alert.textContent).toContain("Something went wrong");
+    expect(alert.querySelector("button")).toBeNull();
     expect(requireNode(panel, ".state-title").textContent).toBe("Something went wrong");
     expect(requireNode(panel, "button.btn-primary").textContent).toBe("Retry");
 

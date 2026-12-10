@@ -49,4 +49,31 @@ describe("showBanner", () => {
     closeButton(document.querySelector(".eh-banner")).click();
     expect(document.querySelectorAll(".eh-banner")).toHaveLength(0);
   });
+
+  test("dismissing the last banner returns focus to the view instead of the body", () => {
+    const view = document.createElement("main");
+    view.id = "eh-view";
+    view.tabIndex = -1;
+    document.body.append(view);
+
+    // Linkedom does not track focus; record it instead (the pattern popover.test.ts uses).
+    let focused: Element | null = null;
+    Object.defineProperty(document, "activeElement", {
+      configurable: true,
+      get: () => focused,
+    });
+
+    showBanner("Only warning");
+    const button = closeButton(document.querySelector(".eh-banner"));
+    button.focus = () => {
+      focused = button;
+    };
+    view.focus = () => {
+      focused = view;
+    };
+    button.focus();
+    button.click();
+
+    expect(focused as Element | null).toBe(view);
+  });
 });

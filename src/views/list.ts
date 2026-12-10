@@ -496,6 +496,8 @@ export function renderList(
   // by infinite scroll. A site-provided result line is a total, so it stays fixed. While a range
   // filters the page in-app, that total would be a lie: show the number of rendered cards instead.
   const countNode = el("span", {
+    // Live so infinite-scroll appends announce the new total.
+    "aria-live": "polite",
     text: rangeActive
       ? `${shownItems.length} shown`
       : (data.resultText ?? countText(data.items.length, "item")),

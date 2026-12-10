@@ -73,6 +73,7 @@ export function tagsetPanel(
     class: "my-tags-tagset-color",
     value: tagset.color === "" ? "#ff8800" : tagset.color,
     "aria-label": "Default colour for this tag set",
+    "aria-describedby": "my-tags-tagset-color-hint",
   });
   for (const control of [name, enabled, color, useDefault]) {
     control.disabled = !editable;
@@ -99,7 +100,11 @@ export function tagsetPanel(
         if (busy) {
           error.hidden = true;
         }
-        saveButton.disabled = busy;
+        if (busy) {
+          saveButton.setAttribute("aria-disabled", "true");
+        } else {
+          saveButton.removeAttribute("aria-disabled");
+        }
       },
       success: () => {
         showToast(message);
@@ -181,6 +186,7 @@ export function tagsetPanel(
     ),
     el("p", {
       class: "settings-hint",
+      id: "my-tags-tagset-color-hint",
       text: "Leave the colour empty for the site default. Tag colours in this set fall back to it.",
     }),
     editable ? el("div", { class: "my-tags-tagset-actions" }, saveButton, error) : null,

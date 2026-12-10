@@ -736,6 +736,36 @@ describe("mountViewer", () => {
     expect(active.navigations.at(-1)?.url).toBe(GALLERY);
   });
 
+  test("closing the help panel returns focus to its button", () => {
+    const data = page();
+    active = harness();
+    mountViewer(host, data, active.ctx);
+
+    const help = requireNode<HTMLElement>(host, "#hud-help");
+    const helpButton = requireNode<HTMLButtonElement>(host, "#hud-help-btn");
+    // Linkedom does not track focus; record it (the pattern banner.test.ts uses). The panel
+    // is focused on open, and hiding it would drop focus to <body> before any restore ran.
+    const focusLog: Element[] = [];
+    Object.defineProperty(document, "activeElement", {
+      configurable: true,
+      get: () => focusLog.at(-1) ?? null,
+    });
+    helpButton.focus = () => {
+      focusLog.push(helpButton);
+    };
+    help.focus = () => {
+      focusLog.push(help);
+    };
+
+    dispatchKey(document, "keydown", "?");
+    expect(help.hidden).toBe(false);
+    expect(focusLog.at(-1)).toBe(help);
+    dispatchKey(document, "keydown", "Escape");
+    expect(help.hidden).toBe(true);
+    expect(focusLog.at(-1)).toBe(helpButton);
+    expect(helpButton.getAttribute("aria-expanded")).toBe("false");
+  });
+
   test("the help panel lists live bindings for every action in a group, with glyph labels", () => {
     updateSettings({
       keymap: { ...DEFAULT_SETTINGS.keymap, next: ["P"], prev: ["ARROWLEFT"] },
@@ -1327,6 +1357,34 @@ describe("mountViewer", () => {
       "https://e-hentai.org/s/spr0/123456-3",
     ]);
     expect(state.documentCalls).toEqual([GALLERY, GALLERY]);
+  });
+
+  test("a blur while a jump is in flight does not cancel the editor", async () => {
+    // Real browsers fire `focusout` (null target) when submit disables the focused field.
+    // Cancelling on that blur detached the form before the fetch settled, so a failure path
+    // then wrote its error into a node nobody could see.
+    let resolveGallery: (value: { doc: Document; url: string }) => void = () => undefined;
+    state.documentResponse = () =>
+      new Promise<{ doc: Document; url: string }>((resolve) => {
+        resolveGallery = resolve;
+      });
+    const data = page();
+    active = harness();
+    mountViewer(host, data, active.ctx);
+
+    dispatchKey(document, "keydown", "G");
+    jumpInput().value = "3";
+    jumpEdit().dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    const blur = new Event("focusout", { bubbles: true });
+    Object.defineProperty(blur, "relatedTarget", { value: null });
+    jumpInput().dispatchEvent(blur);
+    expect(host.querySelector("form.page-jump-edit")).not.toBeNull();
+
+    resolveGallery({ doc: await loadFixture("gallery.html"), url: GALLERY });
+    await flushMicrotasks(8);
+    expect(active.navigations.map((entry) => entry.url)).toEqual([
+      "https://e-hentai.org/s/spr0/123456-3",
+    ]);
   });
 
   test("Escape in the jump field closes the editor without leaving the reader", async () => {

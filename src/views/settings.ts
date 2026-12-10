@@ -10,6 +10,7 @@ import { createCheckbox, createChoice, createSelect } from "../ui/form-controls"
 import type { CheckedControl } from "../ui/form-controls";
 import { trackSectionRow } from "../ui/jump-row";
 import { listHeader } from "../ui/list-header";
+import { announceInto } from "../ui/live-region";
 import { createPendingAction } from "../ui/pending-action";
 import { createSettingsDraft } from "../ui/settings-draft";
 import type { DraftBinding } from "../ui/settings-draft";
@@ -315,8 +316,17 @@ function categoryChips(
   }
   return el(
     "div",
-    { class: "settings-field", id: `setting-${sectionIndex}-categories` },
-    el("span", { class: "eyebrow", text: "Default categories" }),
+    {
+      class: "settings-field",
+      id: `setting-${sectionIndex}-categories`,
+      role: "group",
+      "aria-labelledby": `setting-${sectionIndex}-categories-label`,
+    },
+    el("span", {
+      class: "eyebrow",
+      id: `setting-${sectionIndex}-categories-label`,
+      text: "Default categories",
+    }),
     row,
   );
 }
@@ -376,7 +386,7 @@ function renderSection(
 
   return el(
     "section",
-    { class: "settings-section", id, "aria-labelledby": `${id}-title` },
+    { class: "settings-section", id, tabindex: "-1", "aria-labelledby": `${id}-title` },
     el("h2", { class: "settings-title", id: `${id}-title`, text: section.title }),
     ...children,
   );
@@ -403,6 +413,7 @@ export function renderSettings(
   let markCurrent: ((index: number) => void) | null = null;
 
   const panel = renderUserscriptSettings({ onChange: () => syncDirty() });
+  panel.element.setAttribute("tabindex", "-1");
 
   // Scroll explicitly: native hash jumps are unreliable inside the app shell, and a plain `#hash`
   // would also add a history entry per section.
@@ -412,7 +423,11 @@ export function renderSettings(
       "click",
       (event) => {
         event.preventDefault();
-        document.getElementById(id)?.scrollIntoView({ block: "start" });
+        const target = document.getElementById(id);
+        target?.scrollIntoView({ block: "start" });
+        // Move focus with the scroll: leaving it on the jump link makes the next Tab restart
+        // from the nav instead of reading the section the link named.
+        target?.focus({ preventScroll: true });
         history.replaceState(history.state, "", `#${id}`);
         markCurrent?.(index);
       },
@@ -432,12 +447,9 @@ export function renderSettings(
   const errorNode = el("p", { class: "settings-error", role: "alert", hidden: "" });
   const apply = buttonEl({ class: "btn btn-primary settings-apply", text: "Apply" });
   const reset = buttonEl({ class: "btn btn-ghost settings-reset", text: "Reset" });
-  const dirtyLabel = el("span", {
-    class: "settings-dirty",
-    role: "status",
-    text: "Unsaved changes",
-    hidden: "",
-  });
+  // Starts empty: the text is written only as the region becomes visible (see `syncDirty`),
+  // because a region unhidden with its final text already in place is not announced.
+  const dirtyLabel = el("span", { class: "settings-dirty", role: "status", hidden: "" });
   const actions = el(
     "div",
     { class: "settings-actions", role: "group", "aria-label": "Settings actions" },
@@ -497,10 +509,18 @@ export function renderSettings(
 
   /** Reflect the shared draft in the sticky bar. */
   function syncDirty(): void {
+    const wasDirty = dirty;
     dirty = draft.isDirty();
     apply.disabled = !dirty || pending.busy;
     reset.disabled = !dirty || pending.busy;
     dirtyLabel.hidden = !dirty;
+    if (dirty && !wasDirty) {
+      announceInto(dirtyLabel, "Unsaved changes", (value) => {
+        dirtyLabel.textContent = value;
+      });
+    } else if (!dirty) {
+      dirtyLabel.textContent = "";
+    }
   }
 
   /** Site values this visit already saved; a later batch must not resend their page-load value. */
@@ -553,9 +573,15 @@ export function renderSettings(
   };
 
   const submit = async (): Promise<void> => {
+    // Disabling Apply while saving drops its focus to <body>; settle puts it back on the
+    // button the user actually pressed (a no-op if the save left nothing dirty to apply).
+    const pressed =
+      document.activeElement === apply ? apply : document.activeElement === reset ? reset : null;
     await pending.run({
       run: submitOnce,
       signal: ctx.signal,
+      settle: () => pressed,
+      recover: () => pressed,
       setBusy: (busy) => {
         apply.textContent = busy ? "Saving…" : "Apply";
         syncDirty();
@@ -579,6 +605,9 @@ export function renderSettings(
     () => {
       clearError();
       draft.reset();
+      // Reset disables both bar buttons, which would drop focus to <body>; land on the first
+      // control so the next Tab continues from the form, not the top of the page.
+      host.querySelector<HTMLElement>("input, select, textarea")?.focus();
     },
     { signal: ctx.signal },
   );

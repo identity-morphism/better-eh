@@ -261,6 +261,17 @@ async function runFull(browser: Browser): Promise<void> {
   await list.waitForURL(/f_search=big\+b|f_search=big%20b/u, { timeout: 15_000 });
   await openList(list);
   await expectAccessible(list, "list");
+
+  // A deselected category chip is an interactive label at full strength, not a faded control:
+  // its dimmed gradient must still clear contrast with the label at full opacity.
+  await list.locator(".cat-chip").first().click();
+  await list.waitForFunction(
+    () => document.querySelector(".cat-chip")?.getAttribute("aria-pressed") === "false",
+    undefined,
+    { timeout: 15_000 },
+  );
+  await expectAccessible(list, "list with a deselected category");
+  await list.locator(".cat-chip").first().click();
   await listContext.close();
 
   const filtered = await open({ path: "/?f_search=test&f_srdd=4&f_sfl=on", browser });
@@ -314,6 +325,15 @@ async function runFull(browser: Browser): Promise<void> {
   await reader.page.keyboard.press("?");
   await reader.page.waitForSelector("#hud-help:not([hidden])", { timeout: 15_000 });
   await expectAccessible(reader.page, "reader shortcuts");
+  await reader.page.keyboard.press("Escape");
+  // The help panel is also reachable by pointer: its HUD button toggles the same panel and
+  // reports its state.
+  await reader.page.locator("#hud-help-btn").click();
+  await reader.page.waitForSelector("#hud-help:not([hidden])", { timeout: 15_000 });
+  if ((await reader.page.locator("#hud-help-btn").getAttribute("aria-expanded")) !== "true") {
+    fail("help button did not report expanded state");
+  }
+  await expectAccessible(reader.page, "reader shortcuts via button");
   await reader.page.keyboard.press("Escape");
   await reader.page.keyboard.press("ArrowRight");
   await reader.page.waitForURL(/-3\/?$/u, { timeout: 15_000 });

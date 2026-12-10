@@ -19,6 +19,11 @@ export interface PendingActionHooks<R> {
   failed?: (message: string) => void;
   /** Focus target after a failure, once busy is cleared. */
   recover?: () => HTMLElement | null;
+  /**
+   * Focus target after a success, once busy is cleared. For controls that disable themselves while
+   * busy (which drops the clicked button's focus to `<body>`); `recover` is failure-only.
+   */
+  settle?: () => HTMLElement | null;
 }
 
 export interface PendingAction {
@@ -71,6 +76,8 @@ export function createPendingAction(): PendingAction {
         hooks.setBusy?.(false);
         if (recover) {
           hooks.recover?.()?.focus();
+        } else if (!hooks.signal.aborted) {
+          hooks.settle?.()?.focus();
         }
       }
     },

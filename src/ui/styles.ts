@@ -1,5 +1,4 @@
 import appStyles from "../../.cache/app.css" with { type: "text" };
-import viewerStyles from "../style.css" with { type: "text" };
 
 /** Marks the manager-injected sheet so the shell can tell it from the site's own styles. */
 const APP_STYLE_ATTRIBUTE = "data-better-eh";
@@ -10,18 +9,12 @@ const APP_STYLE_SENTINEL = "/* better-eh-style */";
 let injected = false;
 
 /**
- * Inject both stylesheets once per document, as two sheets: the app CSS first, the viewer CSS
- * second.
+ * Inject the one compiled stylesheet once per document.
  *
- * The order does not decide precedence — the cascade layers do. Every rule in `.cache/app.css` sits
- * in a Tailwind layer (`theme`, `base`, `components`, `utilities`), while `src/style.css` is
- * injected unlayered, and an unlayered declaration beats every layered one no matter how specific
- * the layered selector is. The reader sheet relies on that: it has to win over the app's own
- * components and utilities, and it must stay free of the pipeline that would put it into a layer.
- * It is not immune to the site's unlayered sheet, which wins specificity ties and, being parsed
- * later, order ties — which is why its rules are ID-rooted or scoped to a viewer body class. Both
- * sheets carry the attribute and the sentinel, so the shell's sweep spares either one however the
- * manager inserted it.
+ * The bundle is a single Tailwind output in which the reader sheet (`src/style.css`) sits in the
+ * final `reader` layer, so reader rules outrank app components and utilities by layer order — no
+ * second, unlayered sheet is needed to win that contest. The sentinel and attribute let the shell's
+ * site-stylesheet sweep spare the sheet however the manager inserted it.
  */
 interface GreasemonkeyStyle {
   GM_addStyle?: (css: string) => unknown;
@@ -45,22 +38,19 @@ export function injectStyles(): void {
   }
   injected = true;
   // Tampermonkey and Violentmonkey return the inserted element; other managers return nothing
-  // despite the type, so the sentinel in each text lets the shell identify both sheets either way.
+  // despite the type, so the sentinel in the text lets the shell identify the sheet either way.
   const addStyle = (globalThis as unknown as GreasemonkeyStyle).GM_addStyle;
   if (addStyle !== undefined) {
     markInjected(addStyle(APP_STYLE_SENTINEL + appStyles));
-    markInjected(addStyle(APP_STYLE_SENTINEL + viewerStyles));
     return;
   }
 
-  // A manager can grant storage without the style API. Append both sheets ourselves, in the same
-  // order, and mark them, so the shell's site-stylesheet sweep leaves them in place.
-  for (const css of [appStyles, viewerStyles]) {
-    const style = document.createElement("style");
-    style.setAttribute(APP_STYLE_ATTRIBUTE, "");
-    style.textContent = APP_STYLE_SENTINEL + css;
-    appendStyle(document.head, style);
-  }
+  // A manager can grant storage without the style API. Append the sheet ourselves and mark it,
+  // so the shell's site-stylesheet sweep leaves it in place.
+  const style = document.createElement("style");
+  style.setAttribute(APP_STYLE_ATTRIBUTE, "");
+  style.textContent = APP_STYLE_SENTINEL + appStyles;
+  appendStyle(document.head, style);
 }
 
 /** True for the sheet `injectStyles` added, so a native-stylesheet sweep leaves it in place. */

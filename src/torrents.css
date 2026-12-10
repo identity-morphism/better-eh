@@ -123,6 +123,19 @@
   @apply inline-block max-w-[120px] truncate align-bottom;
 }
 
+/* The cell's spoken label, present only where the stacked phone layout hides the header row:
+   on wide screens the `<th>` association already names the cell, so the span stays hidden. */
+.torrent-cell-label {
+  display: none;
+}
+
+@media (max-width: 720px) {
+  .torrent-cell-label {
+    @apply sr-only;
+    display: block;
+  }
+}
+
 /* Narrow screens: eight columns cannot fit, so each row stacks. The name gets the full width and
    the swarm numbers become one labelled meta line; the rest lives on the detail pages. */
 @media (max-width: 720px) {
@@ -186,6 +199,13 @@
 
   .torrent-name-text {
     @apply max-w-none whitespace-normal;
+    overflow-wrap: anywhere;
+  }
+
+  /* The full uploader name must survive truncation on phones too; its only other copy was a
+     `title` touch users cannot reach. */
+  .torrent-uploader-text {
+    @apply max-w-none;
     overflow-wrap: anywhere;
   }
 

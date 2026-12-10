@@ -50,7 +50,7 @@
 
 .settings-row {
   @apply flex cursor-pointer items-start rounded-row text-control text-muted;
-  min-height: 28px;
+  min-height: var(--row-h);
   gap: 8px;
   padding: 4px 8px;
   transition:
@@ -115,7 +115,8 @@
 /* Sticky action bar */
 
 .settings-actions {
-  @apply sticky bottom-0 z-30 mt-2 flex flex-wrap items-center gap-2 bg-canvas;
+  @apply sticky bottom-0 mt-2 flex flex-wrap items-center gap-2 bg-canvas;
+  z-index: var(--z-sticky-bar);
   padding: 12px 4px;
   border-top: 1px solid var(--color-line);
 }
@@ -189,7 +190,8 @@
 
 .settings-key-remove:hover,
 .settings-key-remove:focus-visible {
-  @apply text-accent-text;
+  /* danger-text, not accent-text: the row's panel-hover fill drops accent-text to 4.0:1. */
+  @apply text-danger-text;
 }
 
 .settings-key-capture {

@@ -7,19 +7,18 @@ interface StyleGlobals {
   GM_addStyle?: (css: string) => unknown;
 }
 
-test("appends and marks both sheets when the manager has no style API", () => {
+test("appends and marks the one compiled sheet when the manager has no style API", () => {
   installDom();
   (globalThis as unknown as StyleGlobals).GM_addStyle = undefined;
 
   injectStyles();
 
   const styles = document.querySelectorAll("style[data-better-eh]");
-  expect(styles).toHaveLength(2);
-  for (const style of styles) {
-    expect(style.textContent).toContain("/* better-eh-style */");
-    expect(isAppStyle(style)).toBe(true);
-  }
-  // App CSS first (layered bundle), viewer CSS second (the unlayered reader sheet).
-  expect(styles[0]?.textContent).toContain("@layer");
-  expect(styles[1]?.textContent).toContain("#reader");
+  expect(styles).toHaveLength(1);
+  const style = styles[0];
+  expect(style?.textContent).toContain("/* better-eh-style */");
+  expect(style?.textContent).toContain("@layer");
+  // The reader sheet compiles into the same bundle, in its final layer.
+  expect(style?.textContent).toContain("#reader");
+  expect(style && isAppStyle(style)).toBe(true);
 });

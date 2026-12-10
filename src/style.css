@@ -1,3 +1,9 @@
+/* Reader sheet. Compiled into the app bundle in the final `reader` layer (see tailwind.css),
+   so these rules outrank app components and utilities by layer order. Selectors stay rooted at
+   `#reader`, `#id`, or `body.<state>` by convention: cheap discipline that also keeps the brief
+   pre-sweep paint honest before the shell removes the host stylesheets. Reduced-motion rules
+   live in chrome.css; the one forced-colors block sits at the end of this sheet because it
+   must outrank every rule it overrides, and only the final layer guarantees that. */
 body.no-cursor,
 body.no-cursor #reader,
 body.no-cursor #reader * {
@@ -101,12 +107,13 @@ body.fit-w #main-img,
   transition:
     opacity 0.2s,
     visibility 0.2s;
-  z-index: 10;
+  z-index: var(--z-reader-chrome);
 }
 
 /* A hit area big enough for touch, drawn with the same icon set as the rest of the app. */
 #hud-gallery,
-#hud-slideshow {
+#hud-slideshow,
+#hud-help-btn {
   display: grid;
   place-items: center;
   width: 40px;
@@ -124,15 +131,24 @@ body.fit-w #main-img,
   margin-left: 8px;
   cursor: pointer;
 }
+#hud-help-btn {
+  padding: 0;
+  margin-left: 8px;
+  cursor: pointer;
+  font: inherit;
+}
 #hud-gallery svg,
-#hud-slideshow svg {
+#hud-slideshow svg,
+#hud-help-btn svg {
   width: 22px;
   height: 22px;
 }
 #hud-gallery:hover,
 #hud-gallery:focus-visible,
 #hud-slideshow:hover,
-#hud-slideshow:focus-visible {
+#hud-slideshow:focus-visible,
+#hud-help-btn:hover,
+#hud-help-btn:focus-visible {
   background: var(--scrim-control-hover);
   border-color: var(--scrim-line-hover);
 }
@@ -148,6 +164,9 @@ body.fit-w #main-img,
   text-align: right;
   text-shadow: var(--text-scrim);
   line-height: 1.35;
+  /* A long unbroken title token wraps inside the JS width cap instead of winning over it. */
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 body.eh-viewer .title-main {
   margin: 2px 0;
@@ -189,7 +208,7 @@ body.eh-viewer .meta-item {
   transition:
     opacity 0.2s,
     visibility 0.2s;
-  z-index: 10;
+  z-index: var(--z-reader-chrome);
 }
 /* The scrim carries the contrast: a translucent pill over bright artwork used to swallow the
    arrow, which is now the only thing inside it. */
@@ -200,7 +219,7 @@ body.eh-viewer .meta-item {
 #page-nav button {
   display: grid;
   place-items: center;
-  width: 44px;
+  width: var(--touch-target);
   height: 76px;
   border: 1px solid var(--scrim-line);
   border-radius: var(--radius-chip);
@@ -238,11 +257,51 @@ body.hud-pinned #hud-counter {
 }
 body:not(.no-cursor) #hud-gallery,
 body:not(.no-cursor) #hud-slideshow,
+body:not(.no-cursor) #hud-help-btn,
 body:not(.no-cursor) #page-nav button,
 body.hud-pinned #hud-gallery,
 body.hud-pinned #hud-slideshow,
+body.hud-pinned #hud-help-btn,
 body.hud-pinned #page-nav button {
   pointer-events: auto;
+}
+
+/* Coarse pointers get 44px hit areas on the reader's own controls. */
+@media (pointer: coarse) {
+  #hud-gallery,
+  #hud-slideshow,
+  #hud-help-btn {
+    width: var(--touch-target);
+    height: var(--touch-target);
+  }
+
+  #hud-counter {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--touch-target);
+    padding-inline: 12px;
+  }
+
+  #page-links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--touch-target);
+    padding-inline: 6px;
+  }
+
+  #reader .page-jump-input,
+  #reader .page-jump-go {
+    min-height: var(--touch-target);
+  }
+
+  #reader .page-jump-go {
+    padding-inline: 10px;
+  }
+
+  .img-error-retry,
+  .img-error-native {
+    min-height: var(--touch-target);
+  }
 }
 
 /* Touch has no idle pointer: keep the chrome and its hit areas available. */
@@ -256,6 +315,7 @@ body.hud-pinned #page-nav button {
   }
   #hud-gallery,
   #hud-slideshow,
+  #hud-help-btn,
   #page-nav button {
     pointer-events: auto;
   }
@@ -273,8 +333,13 @@ body.hud-pinned #page-nav button {
   gap: 4px;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.2s;
-  z-index: 10;
+  /* Visibility, like the other HUD pieces: an opacity-only stack left its links invisible yet
+     tabbable and clickable over the artwork once the HUD idled out. */
+  visibility: hidden;
+  transition:
+    opacity 0.2s,
+    visibility 0.2s;
+  z-index: var(--z-reader-chrome);
 }
 
 #hud-counter {
@@ -283,7 +348,7 @@ body.hud-pinned #page-nav button {
   left: 50%;
   bottom: 12px;
   transform: translateX(-50%);
-  z-index: 10;
+  z-index: var(--z-reader-chrome);
   opacity: 0;
   visibility: hidden;
   transition:
@@ -318,7 +383,7 @@ body.hud-pinned #page-nav button {
   left: 50%;
   bottom: 12px;
   transform: translateX(-50%);
-  z-index: 30;
+  z-index: var(--z-reader-jump);
   pointer-events: auto;
 }
 
@@ -357,12 +422,18 @@ body.hud-pinned #page-nav button {
   background: color-mix(in srgb, var(--color-accent) 40%, transparent);
 }
 
-/* No focus box at rest or focused: the caret and the selection are the focus cue here, and the
-   forced-colors block still outlines the field for high-contrast users. */
+#reader .page-jump-input:focus-visible {
+  outline: 2px solid var(--color-link);
+  outline-offset: 2px;
+}
+
+/* No focus box at rest: the field wears the counter's text style. On focus it takes an
+   explicit ring (above) rather than only the caret, which vanishes once the select-all at
+   open is edited away. */
 
 #reader .page-jump-total {
   font-size: var(--text-section);
-  color: color-mix(in srgb, var(--color-fg) 60%, transparent);
+  color: var(--color-fg-dim);
   font-weight: 500;
   letter-spacing: 0.02em;
   text-shadow: var(--text-scrim);
@@ -372,7 +443,7 @@ body.hud-pinned #page-nav button {
   font-size: var(--text-section);
   font-weight: 500;
   letter-spacing: 0.02em;
-  color: color-mix(in srgb, var(--color-fg) 60%, transparent);
+  color: var(--color-fg-dim);
   text-shadow: var(--text-scrim);
   background: none;
   border: 0;
@@ -387,7 +458,7 @@ body.hud-pinned #page-nav button {
 
 #file-info {
   font-size: var(--text-meta);
-  color: color-mix(in srgb, var(--color-fg) 60%, transparent);
+  color: var(--color-fg-dim);
   white-space: nowrap;
   text-shadow: var(--text-scrim);
 }
@@ -430,7 +501,7 @@ body.hud-pinned #page-nav button {
   transition:
     opacity 0.2s ease-out,
     transform 0.2s ease-out;
-  z-index: 12;
+  z-index: var(--z-reader-toast);
 }
 #hud-toast.show {
   opacity: 1;
@@ -461,7 +532,7 @@ body.hud-pinned #page-nav button {
   transition:
     opacity 0.2s,
     visibility 0.2s;
-  z-index: 10;
+  z-index: var(--z-reader-chrome);
 }
 #prefetch-strip[hidden] {
   display: none;
@@ -480,7 +551,7 @@ body.hud-pinned #prefetch-strip {
   border: 1px solid var(--scrim-line);
   background: var(--scrim-control);
   color: var(--color-muted);
-  font-size: 10px;
+  font-size: var(--text-micro);
   font-weight: 600;
   line-height: 1;
 }
@@ -542,7 +613,7 @@ body.hud-pinned #prefetch-strip {
   text-align: center;
   pointer-events: none;
   transform: translate(-50%, -50%);
-  z-index: 11;
+  z-index: var(--z-reader-loading);
 }
 #img-loading[hidden] {
   display: none;
@@ -572,16 +643,8 @@ body.hud-pinned #prefetch-strip {
     transform: translateX(300%);
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  #img-loading .img-loading-bar span,
-  #prefetch-strip .prefetch-slot[data-state="loading"],
-  .reader-page.is-loading::after {
-    animation: none;
-  }
-  #img-loading .img-loading-bar span {
-    width: 100%;
-  }
-}
+/* Reduced motion is handled app-wide in chrome.css: its `!important` kill switch lives in an
+   earlier layer, and important declarations reverse layer order, so it still wins here. */
 
 /* ----------------------------------------------------------- image error */
 
@@ -600,7 +663,7 @@ body.hud-pinned #prefetch-strip {
   text-align: center;
   box-shadow: var(--shadow-float);
   transform: translate(-50%, -50%);
-  z-index: 11;
+  z-index: var(--z-reader-loading);
 }
 #img-error p {
   margin: 0;
@@ -620,7 +683,7 @@ body.hud-pinned #prefetch-strip {
 }
 .img-error-retry:hover,
 .img-error-native:hover {
-  border-color: var(--color-accent);
+  border-color: var(--color-accent-text);
 }
 
 .img-error-native {
@@ -655,7 +718,7 @@ body.hud-pinned #prefetch-strip {
   box-shadow: var(--shadow-float);
   color: var(--color-muted);
   font-size: var(--text-control);
-  z-index: 13;
+  z-index: var(--z-reader-help);
 }
 #hud-help-title {
   margin: 0 0 2px;
@@ -685,16 +748,16 @@ body.hud-pinned #prefetch-strip {
 
 /* ----------------------------------------------------------- reader modes */
 
-/* Every element the reader hides with `hidden`. Tailwind's preflight hides them today through a
-   layered `[hidden] { display: none !important }`, but this sheet is injected unlayered and outside
-   the Tailwind pipeline, so no `display` it adds later can be allowed to depend on a generated
-   base layer. */
+/* Every element the reader hides with `hidden`, spelled out so no `display` rule below can
+   silently un-hide one if the preflight `[hidden]` rule ever changes. */
 #img-wrap[hidden],
 #continuous[hidden],
 #spread-img[hidden],
+#hud-gallery[hidden],
 #hud-help[hidden],
 #img-error[hidden],
-.img-error-retry[hidden] {
+.img-error-retry[hidden],
+.reader-page-retry[hidden] {
   display: none !important;
 }
 
@@ -777,6 +840,14 @@ body.fit-w.reader-spread #spread-img {
   contain: layout;
 }
 
+/* The failed page's retry rides in the page's corner; the box shape is the app's `.btn`. */
+.reader-page-retry {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 1;
+}
+
 .reader-page.is-failed .reader-page-img {
   visibility: hidden;
   min-height: 240px;
@@ -840,15 +911,135 @@ body.fit-h.reader-continuous #reader {
 
 /* ---------------------------------------------------------- forced colors */
 
+/* ------------------------------------------------------------ forced colors */
+
 @media (forced-colors: active) {
+  /* Author colours disappear under a forced palette; keep the control borders and state colours
+     that carry meaning, and let the system own the text/background pair. */
+  .btn,
+  .fav-btn,
+  .pager-btn,
+  .pager-num,
+  .cat-chip,
+  .term-toggle,
+  .tag-chip,
+  .card,
+  .gallery-header,
+  .settings-section,
+  .comment,
+  .topbar-search,
+  .field-input,
+  .field-select,
+  .eh-popover,
+  .tag-menu-color,
+  .pager-jump-input {
+    border: 1px solid CanvasText;
+  }
+
+  .btn-primary,
+  .topbar-search-submit,
+  .pager-num.is-current,
+  .cat-chip[aria-pressed="true"],
+  .quick-tag[aria-pressed="true"],
+  .tag-combobox-exclude[aria-pressed="true"],
+  .torrent-filter-btn[aria-pressed="true"],
+  .home-nav-link.is-active,
+  .my-tags-tagset-link[aria-current="page"],
+  .settings-key-capture.capturing {
+    background: Highlight;
+    border-color: Highlight;
+    color: HighlightText;
+  }
+
+  /* Colour-only current/active cues need a graphic too: an outline survives the palette. */
+  .torrent-sort.is-active,
+  .settings-jump-link[aria-current],
+  .toplist-jump-link[aria-current] {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+
+  .card:hover,
+  .card:focus-within {
+    transform: none;
+  }
+
+  .eh-popover {
+    background: Canvas;
+    color: CanvasText;
+    box-shadow: none;
+  }
+
+  .card.is-favorite,
+  .card-posted.is-favorite,
+  .comment-score,
+  .comment-votes,
+  :focus-visible {
+    outline: 2px solid CanvasText;
+    outline-offset: 2px;
+  }
+
+  /* The saved colour is decorative and disappears under a forced palette; keep the watched dot
+     and the hidden strike readable with the system colours. */
+  .tag-chip.is-my-watched::after {
+    background: CanvasText;
+  }
+
+  .tag-chip.is-my-hidden {
+    opacity: 1;
+    text-decoration-color: CanvasText;
+  }
+
+  /* Progress fills keep their meaning in the forced palette. */
+  .card-progress-fill,
+  .continue-progress-fill {
+    background: Highlight;
+  }
+
+  /* Reader chrome: boxed controls over artwork, whose text-shadow the forced palette strips,
+     so bare CanvasText could not be told apart from the art. */
   #hud-gallery,
+  #hud-slideshow,
+  #hud-help-btn,
   #page-nav button,
   #hud-help,
   #img-error,
-  .img-error-retry {
+  .img-error-retry,
+  .img-error-native,
+  #hud-counter,
+  #reader .page-jump-input,
+  #reader .page-jump-go,
+  #hud-toast {
     border: 1px solid CanvasText;
     background: Canvas;
     color: CanvasText;
+  }
+
+  #hud-toast {
+    padding: 2px 8px;
+  }
+
+  /* Prefetch states collapse to one forced colour; keep them told apart by fill and border. */
+  #prefetch-strip {
+    border: 1px solid CanvasText;
+    background: Canvas;
+  }
+
+  #prefetch-strip .prefetch-slot[data-state="current"] {
+    background: Highlight;
+    border-color: Highlight;
+    color: HighlightText;
+    box-shadow: none;
+  }
+
+  #prefetch-strip .prefetch-slot[data-state="failed"] {
+    border-style: double;
+    border-width: 3px;
+  }
+
+  /* The indeterminate fill must survive the forced palette. */
+  #img-loading .img-loading-bar span {
+    background: Highlight;
   }
 
   /* Keep the artwork itself out of the forced palette; the interface around it still adapts. */

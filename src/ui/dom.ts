@@ -177,6 +177,7 @@ const ICON_PATHS = {
   download: "M12 3v11m0 0-4.5-4.5M12 14l4.5-4.5M5 19h14",
   history: "M3 12a9 9 0 1 0 3-6.7M3 4v5h5M12 7v5l3 2",
   book: "M4 19.5A2.5 2.5 0 0 1 6.5 17H20M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z",
+  help: "M12 22a10 10 0 1 1 0-20 10 10 0 0 1 0 20Zm-.2-5.5h.01M9.6 9.2A2.6 2.6 0 1 1 12 12.4c-.6.3-.8.7-.8 1.6",
 } as const;
 
 type IconName = keyof typeof ICON_PATHS;

@@ -85,15 +85,20 @@ export function tagInputs(
   signal: AbortSignal,
   bind = true,
 ): TagInputs {
+  // Every row repeats these control names; the tag's name is what tells them apart for
+  // assistive tech (the add form passes `null` and keeps the bare visible labels).
+  const context = tag === null ? null : tag.name;
   const watched = el("input", {
     type: "checkbox",
     class: "my-tags-watch",
     checked: tag?.watched === true ? "checked" : null,
+    "aria-label": context === null ? null : `Watched, ${context}`,
   });
   const hidden = el("input", {
     type: "checkbox",
     class: "my-tags-hide",
     checked: tag?.hidden === true ? "checked" : null,
+    "aria-label": context === null ? null : `Hidden, ${context}`,
   });
   const weight = el("input", {
     type: "number",
@@ -104,18 +109,20 @@ export function tagInputs(
     inputmode: "numeric",
     title: "Weight runs from -99 to 99",
     value: String(tag?.weight ?? 10),
+    "aria-label": context === null ? null : `Weight for ${context}`,
   });
   const initialColor = tag?.color ?? "";
   const colorEnabled = el("input", {
     type: "checkbox",
     class: "my-tags-color-enable",
     checked: initialColor !== "" ? "checked" : null,
+    "aria-label": context === null ? null : `Colour for ${context}`,
   });
   const color = el("input", {
     type: "color",
     class: "my-tags-color",
     value: initialColor === "" ? "#ff8800" : initialColor,
-    "aria-label": "Tag colour",
+    "aria-label": context === null ? "Tag colour" : `Colour picker for ${context}`,
   });
   color.disabled = readOnly || !isChecked(colorEnabled);
   for (const control of [watched, hidden, weight, colorEnabled]) {
@@ -194,7 +201,13 @@ export async function runSaveAction({
       if (busy) {
         error.hidden = true;
       }
-      button.disabled = busy;
+      // `aria-disabled`, not `disabled`: disabling the clicked Save would drop focus, and the
+      // pending-action guard already rejects a second submit while one is running.
+      if (busy) {
+        button.setAttribute("aria-disabled", "true");
+      } else {
+        button.removeAttribute("aria-disabled");
+      }
       button.textContent = busy ? busyText : idle;
     },
     success: onSaved,

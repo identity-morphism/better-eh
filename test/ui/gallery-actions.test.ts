@@ -115,10 +115,11 @@ describe("gallery parity actions", () => {
 
       expect(api.calls[0]?.body).toMatchObject({ rating: 8 });
       expect(host.querySelectorAll(".rating-half.is-on")).toHaveLength(8);
-      expect(stars.map((star) => star.getAttribute("aria-pressed"))).toEqual([
-        "true",
-        "true",
-        "true",
+      // One radiogroup: only the committed 4-star target is checked.
+      expect(stars.map((star) => star.getAttribute("aria-checked"))).toEqual([
+        "false",
+        "false",
+        "false",
         "true",
         "false",
       ]);
@@ -148,7 +149,7 @@ describe("gallery parity actions", () => {
 
     const card = host.querySelector<HTMLElement>('[data-comment-id="9001"]');
     card?.querySelector<HTMLButtonElement>(".comment-vote-up")?.click();
-    await until(() => card?.querySelector(".comment-score")?.textContent === "+8", 50);
+    await until(() => card?.querySelector(".comment-score-value")?.textContent === "+8", 50);
 
     expect(api.calls[0]?.body).toEqual({
       method: "votecomment",
@@ -159,7 +160,7 @@ describe("gallery parity actions", () => {
       comment_id: 9001,
       comment_vote: 1,
     });
-    expect(card?.querySelector(".comment-score")?.textContent).toBe("+8");
+    expect(card?.querySelector(".comment-score-value")?.textContent).toBe("+8");
     expect(card?.querySelector(".comment-vote-up")?.getAttribute("aria-pressed")).toBe("true");
     expect(count()).toBe(1);
   });
@@ -412,20 +413,79 @@ describe("gallery parity actions", () => {
     expect(host.querySelector(".gallery-rail")?.getAttribute("aria-label")).toBe("Site actions");
   });
 
+  test("arrow keys move through the rating halves without posting", () => {
+    data = { ...data, ratingInfo: { average: 3, votes: 5, user: 4 } };
+    render();
+
+    const halves = [...host.querySelectorAll<HTMLButtonElement>(".rating-half")];
+    const checked = halves[7];
+    if (!checked) {
+      throw new Error("missing checked half");
+    }
+    checked.focus();
+    const right = new Event("keydown", { bubbles: true, cancelable: true });
+    Object.defineProperty(right, "key", { value: "ArrowRight" });
+    checked.dispatchEvent(right);
+
+    // The tab stop moved to the next half; nothing was checked or posted. (Focus itself is
+    // not asserted: linkedom does not track document.activeElement.)
+    expect(halves[8]?.getAttribute("tabindex")).toBe("0");
+    expect(halves[7]?.getAttribute("tabindex")).toBe("-1");
+    expect(halves.map((half) => half.getAttribute("aria-checked"))).toEqual([
+      "false",
+      "false",
+      "false",
+      "false",
+      "false",
+      "false",
+      "false",
+      "true",
+      "false",
+      "false",
+    ]);
+  });
+
   test("the stars show the viewer's rating while the label keeps the average", () => {
     data = { ...data, ratingInfo: { average: 3, votes: 5, user: 4 } };
     render();
 
     expect(host.querySelector(".rating-label")?.textContent).toBe("Average: 3.00");
     expect(host.querySelectorAll(".rating-half.is-on")).toHaveLength(8);
-    expect(host.querySelectorAll('.rating-half[aria-pressed="true"]')).toHaveLength(8);
+    // Exactly one radio is checked: the 4-star half (the eighth target).
+    const halves = [...host.querySelectorAll<HTMLButtonElement>(".rating-half")];
+    expect(halves.map((half) => half.getAttribute("aria-checked"))).toEqual([
+      "false",
+      "false",
+      "false",
+      "false",
+      "false",
+      "false",
+      "false",
+      "true",
+      "false",
+      "false",
+    ]);
+    // Roving tabindex: the checked target is the group's one tab stop. (Attribute, not the
+    // property: the test DOM does not reflect tabindex property reads.)
+    expect(halves.map((half) => half.getAttribute("tabindex"))).toEqual([
+      "-1",
+      "-1",
+      "-1",
+      "-1",
+      "-1",
+      "-1",
+      "-1",
+      "0",
+      "-1",
+      "-1",
+    ]);
 
     data = { ...data, ratingInfo: { average: 3, votes: 5, user: null } };
     render();
 
-    // The average alone is not the viewer's rating, so no half reads as pressed.
+    // The average alone is not the viewer's rating, so no half reads as checked.
     expect(host.querySelectorAll(".rating-half.is-on")).toHaveLength(6);
-    expect(host.querySelectorAll('.rating-half[aria-pressed="true"]')).toHaveLength(0);
+    expect(host.querySelectorAll('.rating-half[aria-checked="true"]')).toHaveLength(0);
   });
 
   test("opens the same menu on right-click over the title", () => {

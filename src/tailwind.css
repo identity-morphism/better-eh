@@ -1,7 +1,11 @@
-/* Import order below is cascade precedence within layer(components). */
-@layer theme, base, components, utilities;
+/* Import order below is cascade precedence within layer(components). The reader sheet sits in
+   its own final layer: layer order, not injection order, is what makes reader rules win over
+   app utilities (see style.css). */
+@layer theme, base, components, utilities, reader;
 
-@import "tailwindcss" source(none);
+/* Automatic source detection (no hand-maintained class list): a class used only in a TS or
+   HTML attribute would otherwise be silently missing from the bundle when the list drifted. */
+@import "tailwindcss";
 @import "./app.css" layer(components);
 @import "./search.css" layer(components);
 @import "./list.css" layer(components);
@@ -20,12 +24,12 @@
 @import "./home.css" layer(components);
 @import "./my-tags.css" layer(components);
 @import "./news.css" layer(components);
+@import "./style.css" layer(reader);
 
 /* Scanning TS for utility-shaped words emitted 31 utilities of which three are real: the extractor
    matches identifiers, class fragments and CSS property names (`table`, `container`, `blur`, `!table`).
    Components get their utilities from `@apply`, which resolves without a candidate scan, so detection
    is off and the only utilities the bundle ships are the three used as literal class names. */
-@source inline("sr-only justify-between text-control");
 
 @theme {
   /* Behind artwork the reader wants no tint at all. */
@@ -45,7 +49,8 @@
   --color-muted: #c0c4cc;
   --color-accent: #a8323a;
   --color-accent-hover: #c04149;
-  /* The accent as *foreground*: 4.8:1 on canvas and panel, 5.4:1 on surface. */
+  /* The accent as *foreground*: 6.0:1 on canvas, 4.8:1 on panel, 5.4:1 on surface. It does not
+     clear 4.5:1 on `panel-hover` (4.0:1), so hover fills must not carry it as text. */
   --color-accent-text: #f0a0a6;
   --color-star: #e8c46a;
   --color-torrent: #8fbf6a;
@@ -82,6 +87,8 @@
 
   /* The one control height used where a plain CSS rule needs it; compact rows use the 28px row. */
   --control-h: 32px;
+  --row-h: 28px;
+  --chip-h: 26px;
 
   /* Floating surfaces: popovers, menus, the favourites bulk bar and the reader help panel. */
   --shadow-float: 0 18px 50px rgb(0 0 0 / 0.55);
@@ -107,6 +114,33 @@
 /* Values that are not theme colours, kept as plain custom properties so no Tailwind utility is
    generated from them. One declaration per decision. */
 :root {
+  /* Stacking scale for fixed/sticky layers that plain rules position. The popover top layer
+     (`popover` attribute) sits above all of these; everything here stacks under it. */
+  --z-jump: 20;
+  --z-sticky-bar: 30;
+  --z-topbar: 40;
+  --z-bulk: 60;
+  --z-popover-ui: 300;
+  --z-toast: 350;
+  --z-loading: 500;
+  --z-skip: 600;
+  /* Reader-internal stacking (style.css): chrome under its loading/error/toast/help/jump kin. */
+  --z-reader-chrome: 10;
+  --z-reader-loading: 11;
+  --z-reader-toast: 12;
+  --z-reader-help: 13;
+  --z-reader-jump: 30;
+  /* Category chip gradient lightness stops; hue and chroma are per-category runtime vars. */
+  --cat-l-hi: 0.47;
+  --cat-l-lo: 0.42;
+  /* Category badge lightness steps (gallery.css): label ink above the tinted fill. */
+  --cat-badge-fg-l: 0.85;
+  --cat-badge-l: 0.72;
+  /* The coarse-pointer hit-area size the responsive rules raise dense controls to. */
+  --touch-target: 44px;
+  /* Foreground at the reader's dimmed step, and the thumbnail grid's hairline ring. */
+  --color-fg-dim: color-mix(in srgb, var(--color-fg) 60%, transparent);
+  --thumb-ring: rgb(255 255 255 / 0.05);
   /* Reader chrome is drawn on top of artwork and cannot rely on a surface behind it. */
   --scrim-control: rgb(0 0 0 / 0.7);
   --scrim-control-hover: rgb(0 0 0 / 0.85);

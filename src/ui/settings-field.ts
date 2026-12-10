@@ -16,6 +16,21 @@ export function bindValue<T>(
   bindings.push({ key, read, write });
 }
 
+/**
+ * The hint paragraph for one control, referenced by `aria-describedby` so screen readers read it
+ * with the field instead of as stray text after it. Without a control id there is nothing stable to
+ * reference, and the hint renders unassociated as before.
+ */
+function hintNode(control: HTMLElement, hint: string): HTMLElement | null {
+  if (hint === "" || control.id === "") {
+    return null;
+  }
+  const id = `${control.id}-hint`;
+  const existing = control.getAttribute("aria-describedby");
+  control.setAttribute("aria-describedby", existing === null ? id : `${existing} ${id}`);
+  return el("p", { class: "settings-hint", id, text: hint });
+}
+
 /** A stacked label/control/hint field; the hint is omitted when empty. */
 export function labeledField(label: string, control: HTMLElement, hint = ""): HTMLElement {
   return el(
@@ -23,21 +38,15 @@ export function labeledField(label: string, control: HTMLElement, hint = ""): HT
     { class: "settings-field" },
     el("label", { class: "eyebrow", for: control.id, text: label }),
     control,
-    hint === "" ? null : el("p", { class: "settings-hint", text: hint }),
+    hintNode(control, hint),
   );
 }
 
 /** A choice row; a hint stacks under the label, as the userscript panel's toggles do. */
 export function labeledRow(label: string, control: HTMLElement, hint = ""): HTMLElement {
   const caption = el("label", { for: control.id, text: label });
+  const hintEl = hintNode(control, hint);
   const body =
-    hint === ""
-      ? caption
-      : el(
-          "div",
-          { class: "settings-row-text" },
-          caption,
-          el("p", { class: "settings-hint", text: hint }),
-        );
+    hintEl === null ? caption : el("div", { class: "settings-row-text" }, caption, hintEl);
   return el("div", { class: "settings-row" }, control, body);
 }

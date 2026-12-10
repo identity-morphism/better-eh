@@ -73,6 +73,7 @@ a.gallery-torrent-name:hover {
 
 .gallery-torrent-info-row .fact-value {
   @apply text-control font-normal;
+  overflow-wrap: anywhere;
 }
 
 .gallery-torrent-info-link {
@@ -85,6 +86,7 @@ a.gallery-torrent-name:hover {
 
 .gallery-torrent-comments {
   @apply mt-2 text-control whitespace-pre-line text-muted;
+  overflow-wrap: anywhere;
 }
 
 .gallery-torrent-error {

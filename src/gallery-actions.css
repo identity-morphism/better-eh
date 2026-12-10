@@ -58,7 +58,7 @@
   @apply text-muted;
 }
 
-/* `is-on` is the painted fill and follows a hover preview; `aria-pressed` only follows a
+/* `is-on` is the painted fill and follows a hover preview; `aria-checked` only follows a
    committed rating. That is why this state is a class and not the ARIA attribute. */
 .rating-half.is-on .rating-half-off {
   @apply hidden;
@@ -107,6 +107,7 @@
 .tag-menu-title {
   @apply text-control text-fg;
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .tag-menu-ns {
@@ -156,12 +157,14 @@
 
 .tag-name {
   @apply text-control;
+  overflow-wrap: anywhere;
 }
 
 /* The site's editorial note after a tag's pipe, kept quieter than the tag it explains. */
 .tag-note {
   @apply ml-1 text-micro;
   color: var(--color-muted);
+  overflow-wrap: anywhere;
 }
 
 .tag-add-row .tag-add {
@@ -213,6 +216,10 @@
 
 .comment.is-busy .comment-vote {
   @apply cursor-progress opacity-60;
+}
+
+.comment-empty {
+  @apply m-0 text-control text-muted;
 }
 
 .comment-retry {

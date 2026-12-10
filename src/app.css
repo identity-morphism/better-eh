@@ -84,13 +84,17 @@ a {
 /* Every interactive box is a bordered panel surface that lifts its border to the accent on hover. */
 .icon-btn,
 .btn,
+.eh-skip,
 .fav-btn,
 .pager-btn,
 .pager-num,
 .comment-vote,
 .gallery-resume-clear,
 .search-history-remove,
+.search-history-query,
+.continue-link,
 .continue-remove,
+.tag-combobox-exclude,
 .settings-key-capture {
   @apply inline-flex cursor-pointer items-center justify-center;
   gap: 6px;
@@ -110,7 +114,9 @@ a {
 .pager-num:hover,
 .settings-key-capture:hover,
 .settings-key-capture:focus-visible {
-  border-color: var(--color-accent);
+  /* `accent-text`, not `accent`: this border alone signals the hovered state, and the deep
+     accent is under 2:1 on every surface while accent-text clears 3:1 (1.4.11). */
+  border-color: var(--color-accent-text);
   color: var(--color-fg);
 }
 
@@ -118,7 +124,7 @@ a {
    feature sheet happens to load later. */
 .btn {
   @apply whitespace-nowrap text-body no-underline;
-  height: 32px;
+  height: var(--control-h);
   padding-inline: 14px;
   font-weight: 600;
 }
@@ -137,7 +143,7 @@ a {
 
 .btn-small {
   @apply text-control;
-  height: 28px;
+  height: var(--row-h);
   padding-inline: 12px;
 }
 
@@ -153,6 +159,7 @@ a {
 /* Icon-only controls that sit on the chrome rather than inside a panel. */
 .topbar-clear,
 .topbar-history,
+.eh-banner-close,
 .quick-tag-remove {
   @apply inline-grid cursor-pointer place-items-center border-0 bg-transparent p-0;
   color: var(--color-muted);
@@ -170,9 +177,15 @@ a {
 /* Category chip, saved expression, and the add/edit chip are one shape before their colour. */
 .cat-chip,
 .quick-tag,
-.quick-tag-edit {
-  @apply inline-flex h-[26px] cursor-pointer items-center rounded-chip text-meta;
+.quick-tag-edit,
+.filters-count {
+  @apply inline-flex cursor-pointer items-center rounded-chip text-meta;
+  height: var(--chip-h);
   font-weight: 600;
+  transition:
+    color 0.15s,
+    background-color 0.15s,
+    border-color 0.15s;
 }
 
 /* A clickable row: menu item, tab, rail link, sort filter. One shape and one hover. Current
@@ -184,12 +197,16 @@ a {
 .favorites-move-item,
 .favorites-order-link,
 .topbar-more-link,
+.topbar-more,
+.settings-jump-link,
+.toplist-jump-link,
 .toplist-tab,
 .topbar-tab,
 .action-menu-item,
-.tag-menu-item {
+.tag-menu-item,
+.tag-option {
   @apply flex cursor-pointer items-center rounded-row text-control text-muted no-underline;
-  height: 28px;
+  height: var(--row-h);
   gap: 4px;
   padding-inline: 8px;
   transition:
@@ -259,6 +276,7 @@ a {
 
 /* Quiet text actions (clear, edit) share one size and hover. */
 .search-history-clear,
+.search-history-edit,
 .continue-clear,
 .comment-edit {
   @apply cursor-pointer border-0 bg-transparent p-0 text-meta text-muted underline-offset-2;
@@ -288,6 +306,7 @@ a {
 
 .draft-note {
   @apply border-line bg-surface text-muted;
+  overflow-wrap: anywhere;
 }
 
 .tag-menu-error {
@@ -295,7 +314,7 @@ a {
 }
 
 .torrent-filter-note {
-  @apply flex items-center gap-2 border-accent text-accent-text;
+  @apply flex items-center gap-2 border-accent bg-surface text-accent-text;
 }
 
 /* Uppercase section label: one size, one tracking, everywhere. */
@@ -323,7 +342,9 @@ a {
 }
 
 /* A current row inside a menu carries the bar on its leading edge instead. */
-.tag-option.is-active {
+.tag-option.is-active,
+.topbar-more-link.is-active {
+  @apply bg-panel-hover text-fg;
   box-shadow: inset 2px 0 0 var(--color-accent);
 }
 
@@ -331,7 +352,8 @@ a {
 .settings-jump,
 .toplist-jump,
 .topbar-tabs,
-.favorites-tabs {
+.favorites-tabs,
+.search-filters {
   position: relative;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
@@ -340,8 +362,7 @@ a {
 .settings-jump::-webkit-scrollbar,
 .toplist-jump::-webkit-scrollbar,
 .topbar-tabs::-webkit-scrollbar,
-.favorites-tabs::-webkit-scrollbar,
-.topbar-search-submit-icon {
+.favorites-tabs::-webkit-scrollbar {
   display: none;
 }
 
@@ -407,7 +428,7 @@ input[type="radio"] {
 .topbar {
   position: sticky;
   top: 0;
-  z-index: 40;
+  z-index: var(--z-topbar);
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -437,13 +458,13 @@ input[type="radio"] {
 
 .brand {
   @apply inline-flex shrink-0 items-center rounded-control bg-parchment text-control font-extrabold tracking-[0.08em] text-burgundy no-underline;
-  height: 32px;
+  height: var(--control-h);
   padding-inline: 12px;
 }
 
 .topbar-search {
   @apply flex min-w-0 max-w-[760px] flex-1 items-center rounded-control bg-panel;
-  height: 32px;
+  height: var(--control-h);
   padding-left: 10px;
   border: 1px solid var(--color-line-strong);
   transition:
@@ -453,7 +474,8 @@ input[type="radio"] {
 }
 
 .topbar-search:focus-within {
-  @apply border-accent;
+  /* The focus border is the sole mouse-focus indicator, so it takes the 3:1-clearing step. */
+  @apply border-accent-text;
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 55%, transparent);
 }
 
@@ -527,6 +549,11 @@ input[type="radio"] {
   @apply bg-accent-hover text-fg;
 }
 
+/* The icon stands in for the label on phones (see chrome.css); the label carries it on desktop. */
+.topbar-search-submit-icon {
+  display: none;
+}
+
 /* ----------------------------------------------------------------- header */
 
 .list-header {
@@ -543,7 +570,7 @@ input[type="radio"] {
 }
 
 .badge {
-  @apply rounded-none text-meta text-muted;
+  @apply rounded-chip text-meta text-muted;
   padding: 2px 8px;
   border: 1px solid var(--color-line-strong);
 }
