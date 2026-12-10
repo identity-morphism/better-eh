@@ -31,9 +31,11 @@ jobs:
       - run: bun run lint
       - run: bun run typecheck
       - run: bun run audit
+      # Build before the tests: src/ui/styles.ts text-imports .cache/app.css, which
+      # test/setup.ts otherwise creates empty on a fresh checkout.
+      - run: bun run build
       - name: Tests with the src/ coverage floor
         run: bun run test:coverage
-      - run: bun run build
       - run: bun run check:header
       - run: bun run check:size
       - name: Pull requests leave the release version alone
