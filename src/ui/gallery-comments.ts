@@ -5,6 +5,7 @@ import {
   voteComment,
 } from "../data/gallery-actions";
 import type { HtmlResponse } from "../fetch/loader";
+import { isSiteHost } from "../site";
 import type { GalleryApiConfig, GalleryComment, GalleryData } from "../types";
 import { appendChildren, buttonEl, el } from "./dom";
 import { errorText } from "./error-text";
@@ -34,6 +35,43 @@ interface CommentSectionOptions {
   config: GalleryApiConfig | null;
   deps: CommentSectionDeps;
   signal: AbortSignal;
+}
+
+/**
+ * The comment body as parsed: text runs as text, link runs as anchors.
+ *
+ * Off-site links open in a new tab (`noopener` so the target cannot reach back through `window`),
+ * while site links stay in-tab so the router keeps them inside the app.
+ */
+function commentBody(comment: GalleryComment): HTMLElement {
+  const body = el("div", { class: "comment-body" });
+  for (const segment of comment.segments) {
+    if (segment.kind === "text") {
+      body.append(segment.text);
+      continue;
+    }
+    let external: boolean;
+    try {
+      external = !isSiteHost(new URL(segment.href).hostname);
+    } catch {
+      external = true;
+    }
+    body.append(
+      el(
+        "a",
+        external
+          ? {
+              class: "comment-link",
+              href: segment.href,
+              target: "_blank",
+              rel: "noopener noreferrer",
+            }
+          : { class: "comment-link", href: segment.href },
+        segment.text,
+      ),
+    );
+  }
+  return body;
 }
 
 function scoreText(score: number | null): string {
@@ -124,7 +162,7 @@ function commentCard(
     down.addEventListener("click", () => cast(-1), { signal });
   }
 
-  const body = el("div", { class: "comment-body", text: comment.body });
+  const body = commentBody(comment);
   const bodyHost = el("div", { class: "comment-body-host" }, body);
 
   const editingAction = createPendingAction();
@@ -197,7 +235,10 @@ function commentCard(
                   return;
                 }
                 comment.body = text;
-                body.textContent = text;
+                // The saved text is plain until the refresh reparses it, so it renders as one
+                // text run; a bare address in it links again on that reparse.
+                comment.segments = [{ kind: "text", text }];
+                body.replaceChildren(document.createTextNode(text));
                 editButton.hidden = false;
                 editing = false;
                 bodyHost.replaceChildren(body);
