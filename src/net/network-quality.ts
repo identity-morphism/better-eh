@@ -44,7 +44,7 @@ export function networkDepthFactor(nav: unknown = globalThis.navigator): number 
 }
 
 /** Full-link speculative image budget for one prefetch window. */
-const FULL_BYTE_BUDGET = 12 * 1024 * 1024;
+const FULL_BYTE_BUDGET = 16 * 1024 * 1024;
 /** Even a nearly dead link may warm the page the reader is about to open. */
 const MIN_BYTE_BUDGET = 512 * 1024;
 

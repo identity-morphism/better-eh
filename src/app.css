@@ -90,6 +90,7 @@ a {
 .comment-vote,
 .gallery-resume-clear,
 .search-history-remove,
+.continue-remove,
 .settings-key-capture {
   @apply inline-flex cursor-pointer items-center justify-center;
   gap: 6px;
@@ -163,6 +164,7 @@ a {
 
 .topbar-clear:hover,
 .topbar-history:hover,
+.topbar-continue:hover,
 .quick-tag-remove:hover,
 .rail-link:hover,
 .fav-item:hover,
@@ -177,7 +179,8 @@ a {
 .tag-menu-item:focus-visible,
 .settings-jump-link:hover,
 .toplist-jump-link:hover,
-.topbar-history[aria-expanded="true"] {
+.topbar-history[aria-expanded="true"],
+.topbar-continue[aria-expanded="true"] {
   @apply bg-panel-hover text-fg;
 }
 
@@ -220,12 +223,15 @@ a {
 
 /* Quiet text actions (clear, edit) share one size and hover. */
 .search-history-clear,
+.continue-clear,
 .comment-edit {
   @apply cursor-pointer border-0 bg-transparent p-0 text-meta text-muted underline-offset-2;
 }
 
 .search-history-clear:hover,
 .search-history-clear:focus-visible,
+.continue-clear:hover,
+.continue-clear:focus-visible,
 .comment-edit:hover,
 .comment-edit:focus-visible,
 .search-history-edit:hover,
@@ -964,6 +970,32 @@ input[type="radio"] {
    next to it in the folder's colour. */
 .card-cover-wrap .fav-btn.has-folder .fav-label {
   display: inline;
+}
+
+/* Reading progress over the cover's lower edge: a thin bar plus the resume link, both on the
+   same scrim the favorite button sits on. */
+.card-resume-wrap {
+  @apply absolute right-2 bottom-2 left-2 flex items-center gap-2;
+}
+
+.card-progress {
+  @apply block h-1 min-w-0 flex-1 overflow-hidden rounded-chip;
+  background: var(--scrim-control);
+}
+
+.card-progress-fill,
+.continue-progress-fill {
+  @apply block h-full;
+  background: var(--color-accent);
+}
+
+.card-resume {
+  @apply shrink-0 rounded-chip px-2 py-1 text-meta font-semibold text-fg no-underline;
+  background: var(--scrim-control);
+}
+
+.card-resume:hover {
+  text-decoration: underline;
 }
 
 .card-body {
@@ -1869,6 +1901,81 @@ body.is-loading .eh-loading {
   @apply m-0 text-control text-muted;
 }
 
+/* ---------------------------------------------------------- continue reading */
+
+.continue-reading {
+  @apply flex max-h-[min(70vh,520px)] w-[min(360px,calc(100vw-16px))] flex-col gap-2 overflow-y-auto p-3;
+}
+
+.continue-title {
+  @apply m-0 text-body text-fg;
+  font-weight: 600;
+}
+
+.continue-empty {
+  @apply m-0 text-control text-muted;
+}
+
+.continue-list {
+  @apply grid gap-1;
+}
+
+.continue-item {
+  @apply flex items-stretch gap-1;
+}
+
+.continue-link {
+  @apply flex min-w-0 flex-1 cursor-pointer items-center gap-2 bg-canvas text-left text-control text-fg no-underline;
+  padding: 4px 8px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-row);
+  transition:
+    color 0.15s,
+    background-color 0.15s,
+    border-color 0.15s;
+}
+
+.continue-link:hover,
+.continue-link:focus-visible {
+  @apply border-accent bg-panel-hover;
+}
+
+.continue-cover {
+  @apply h-10 w-7 shrink-0 object-cover;
+}
+
+.continue-texts {
+  @apply flex min-w-0 flex-1 flex-col;
+  gap: 2px;
+}
+
+.continue-name {
+  @apply w-full truncate;
+  font-weight: 600;
+}
+
+.continue-meta {
+  @apply w-full truncate text-meta text-muted;
+}
+
+.continue-progress {
+  @apply block h-1 w-full overflow-hidden rounded-chip bg-panel-hover;
+}
+
+.continue-remove {
+  @apply w-7 shrink-0 bg-transparent text-control leading-none text-muted;
+}
+
+.continue-remove:hover,
+.continue-remove:focus-visible {
+  @apply bg-panel text-danger-text;
+  border-color: var(--color-accent);
+}
+
+.continue-clear {
+  @apply self-start;
+}
+
 /* ------------------------------------------------------------ forced colors */
 
 @media (forced-colors: active) {
@@ -1934,5 +2041,11 @@ body.is-loading .eh-loading {
   .tag-chip.is-my-hidden {
     opacity: 1;
     text-decoration-color: CanvasText;
+  }
+
+  /* Progress fills keep their meaning in the forced palette. */
+  .card-progress-fill,
+  .continue-progress-fill {
+    background: Highlight;
   }
 }

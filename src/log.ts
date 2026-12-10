@@ -4,8 +4,8 @@ import { getSettings } from "./settings";
 export const LOG_TAG = "[Better EH]";
 
 /** Keep the diagnostic tail small enough to paste into an issue. */
-const MAX_EVENTS = 100;
-const MAX_MESSAGE = 800;
+const MAX_EVENTS = 128;
+const MAX_MESSAGE = 1024;
 
 export interface LogEvent {
   at: string;

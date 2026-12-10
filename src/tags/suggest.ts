@@ -21,7 +21,7 @@ import {
   termTagIdentity,
 } from "./model";
 
-const RECENT_LIMIT = 6;
+const RECENT_LIMIT = 8;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const POPULARITY_WEIGHT = 450;
 const ALIAS_BOOST = 500;

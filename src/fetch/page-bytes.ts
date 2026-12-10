@@ -4,7 +4,7 @@ import type { PageData } from "../types";
 const FILE_SIZE = /(\d[\d,.]*)\s*(B|KB|KiB|MB|MiB|GB|GiB)\b/i;
 
 /** Used when a page's info bar does not carry a size. */
-export const FALLBACK_PAGE_BYTES = 1_500_000;
+export const FALLBACK_PAGE_BYTES = 2_097_152;
 
 /** The served image's file size in bytes, or null when the page did not expose one. */
 export function pageImageBytes(page: PageData): number | null {

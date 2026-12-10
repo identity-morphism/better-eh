@@ -30,8 +30,8 @@ const CACHE_KEY = "eh:tag-index:v2";
 const USAGE_KEY = "eh:tag-usage:v1";
 export const TAG_COMPLETIONS_KEY = "eh:tag-completions:v1";
 const CACHE_VERSION = 2;
-const USAGE_LIMIT = 200;
-const COMPLETION_LIMIT = 200;
+const USAGE_LIMIT = 256;
+const COMPLETION_LIMIT = 256;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Picks older than this stop affecting ranking and are dropped from storage. */
 export const COMPLETION_TTL_MS = 90 * DAY_MS;

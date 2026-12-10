@@ -8,13 +8,13 @@ beforeEach(() => {
 });
 
 test("keeps only the newest bounded tail", () => {
-  for (let index = 0; index < 105; index += 1) {
+  for (let index = 0; index < 133; index += 1) {
     log("line", index);
   }
   warn("still here");
 
   const events = recentEvents();
-  expect(events).toHaveLength(100);
+  expect(events).toHaveLength(128);
   expect(events[0]?.message).toBe("line 6");
   expect(events.at(-1)).toMatchObject({ level: "warn", message: "still here" });
 });

@@ -8,8 +8,8 @@ import type { PageData } from "../types";
 import { HttpError, isAbortError, LoginRequiredError, RateLimitedError } from "./errors";
 import { createLru } from "./lru";
 
-const DOC_CACHE_LIMIT = 24;
-const PAGE_CACHE_LIMIT = 40;
+const DOC_CACHE_LIMIT = 32;
+const PAGE_CACHE_LIMIT = 64;
 
 export interface HtmlResponse {
   doc: Document;
@@ -168,7 +168,7 @@ export function createPageLoader(deps: PageLoaderDeps): PageLoader {
       if (!response.ok) {
         throw new HttpError(response.status, finalUrl);
       }
-      throw new Error(text.slice(0, 300) || `Unexpected response from ${finalUrl}`);
+      throw new Error(text.slice(0, 256) || `Unexpected response from ${finalUrl}`);
     }
 
     const doc = deps.parseHtml(text);
