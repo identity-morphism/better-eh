@@ -59,7 +59,7 @@
 }
 
 .my-tags-row-head {
-  @apply flex flex-wrap items-baseline gap-2;
+  @apply flex flex-wrap items-center gap-2;
 }
 
 .my-tags-row-name {
@@ -101,6 +101,35 @@
 
 .my-tags-row-actions {
   @apply flex justify-end;
+}
+
+.my-tags-select {
+  @apply size-4 shrink-0 self-center;
+}
+
+.my-tags-bulk {
+  @apply flex flex-wrap items-center gap-2 text-control text-muted;
+}
+
+.my-tags-bulk-count {
+  @apply tabular-nums;
+}
+
+.my-tags-bulk-target {
+  @apply w-[180px] max-w-full;
+}
+
+.my-tags-bulk-error {
+  @apply basis-full;
+}
+
+.my-tags-tagset-color-row {
+  @apply flex items-center gap-2;
+}
+
+.my-tags-tagset-color {
+  @apply h-8 w-12 cursor-pointer rounded-control bg-canvas p-0.5;
+  border: 1px solid var(--color-field-line);
 }
 
 .my-tags-rename {

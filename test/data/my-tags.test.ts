@@ -5,8 +5,10 @@ import {
   applyMyTag,
   cacheUserTags,
   lookupUserTag,
+  massUserTags,
   normalizeWeight,
   preloadUserTags,
+  removeUserTag,
   replaceUserTag,
   resetUserTagCache,
   saveTagset,
@@ -588,7 +590,7 @@ describe("replaceUserTag", () => {
         entries.push({ id: 99, name: body.get("tagname_new") ?? "" });
         return Promise.resolve();
       },
-      removeTag: (_url: string, body: URLSearchParams) => {
+      massTag: (_url: string, body: URLSearchParams) => {
         removes.push(body);
         const id = Number(body.getAll("modify_usertags[]")[0]);
         const index = entries.findIndex((entry) => entry.id === id);
@@ -632,9 +634,9 @@ describe("replaceUserTag", () => {
 
   test("reports an old entry the mass form did not remove", async () => {
     const world = server([{ id: 42, name: "female:entry" }]);
-    world.transports.removeTag = () => Promise.resolve();
+    world.transports.massTag = () => Promise.resolve();
     await expect(replaceUserTag(from, "artist:new", world.transports)).rejects.toThrow(
-      "still there",
+      "did not apply",
     );
   });
 
@@ -645,5 +647,98 @@ describe("replaceUserTag", () => {
       "already saved",
     );
     expect(world.adds).toHaveLength(0);
+  });
+});
+
+describe("tag sets", () => {
+  function setPage(selected: string, entries: Array<{ id: number; name: string }>): Document {
+    return parseDocument(`
+      <form id="tagset_form">
+        <input name="tagset_action" value="">
+        <input name="tagset_name" value="">
+        <select>
+          <option value="1" ${selected === "1" ? "selected" : ""}>Tagset #1</option>
+          <option value="2" ${selected === "2" ? "selected" : ""}>Reading</option>
+        </select>
+        <input name="tagset_enable" type="checkbox" checked>
+        <input name="tagset_color" value="">
+      </form>
+      <div id="usertags_outer">
+        ${entries
+          .map(
+            ({ id, name }) => `
+          <div id="usertag_${id}">
+            <div id="tagpreview_${id}" title="${name}"></div>
+            <input id="tagwatch_${id}" type="checkbox">
+            <input id="taghide_${id}" type="checkbox">
+            <input id="tagcolor_${id}" value="">
+            <input id="tagweight_${id}" value="10">
+          </div>`,
+          )
+          .join("")}
+      </div>
+    `);
+  }
+
+  test("preloads every tag set so marks are complete", async () => {
+    const urls: string[] = [];
+    const tags = await preloadUserTags({
+      myTagsUrl: MYTAGS_URL,
+      loadDocument: (url: string) => {
+        urls.push(url);
+        const reading = url.includes("tagset=2");
+        return Promise.resolve({
+          url,
+          doc: reading
+            ? setPage("2", [{ id: 43, name: "language:english" }])
+            : setPage("1", [{ id: 42, name: "female:entry" }]),
+        });
+      },
+    });
+
+    expect(urls).toEqual([MYTAGS_URL, `${MYTAGS_URL}?tagset=2`]);
+    expect(tags.map((tag) => tag.id).sort()).toEqual([42, 43]);
+    expect(lookupUserTag("language:english")?.id).toBe(43);
+  });
+
+  test("moves selected ids and forgets the rows that left the set", async () => {
+    cacheUserTags(
+      [{ id: 42, name: "female:entry", watched: false, hidden: false, color: "", weight: 10 }],
+      "1",
+    );
+    const bodies: URLSearchParams[] = [];
+    await massUserTags([42], "2", {
+      myTagsUrl: MYTAGS_URL,
+      loadDocument: () => Promise.resolve({ doc: tagList([]), url: MYTAGS_URL }),
+      massTag: (_url: string, body: URLSearchParams) => {
+        bodies.push(body);
+        return Promise.resolve();
+      },
+    });
+
+    expect(bodies[0]?.get("usertag_action")).toBe("mass");
+    expect(bodies[0]?.get("usertag_target")).toBe("2");
+    expect(bodies[0]?.getAll("modify_usertags[]")).toEqual(["42"]);
+    expect(lookupUserTag("female:entry")).toBeUndefined();
+  });
+
+  test("removes a tag through the set that owns it", async () => {
+    cacheUserTags(
+      [{ id: 43, name: "language:english", watched: false, hidden: false, color: "", weight: 10 }],
+      "2",
+    );
+    const sent: Array<{ url: string; body: URLSearchParams }> = [];
+    await removeUserTag("language:english", {
+      myTagsUrl: MYTAGS_URL,
+      loadDocument: () => Promise.resolve({ doc: tagList([]), url: MYTAGS_URL }),
+      massTag: (url: string, body: URLSearchParams) => {
+        sent.push({ url, body });
+        return Promise.resolve();
+      },
+    });
+
+    expect(sent[0]?.url).toBe(`${MYTAGS_URL}?tagset=2`);
+    expect(sent[0]?.body.getAll("modify_usertags[]")).toEqual(["43"]);
+    expect(sent[0]?.body.get("usertag_target")).toBe("0");
   });
 });

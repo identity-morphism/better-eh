@@ -296,6 +296,8 @@ export function createTagRow(
               watchTag: actions.watchTag,
               hideTag: actions.hideTag,
               colorTag: actions.colorTag,
+              removeTag: actions.removeTag,
+              mark: actions.mark,
             },
             signal,
           );

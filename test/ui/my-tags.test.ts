@@ -263,18 +263,18 @@ describe("renderMyTags", () => {
     renderMyTags(host, data, ctx, { saveTagset });
 
     requireNode<HTMLInputElement>(host, ".my-tags-tagset-enable").checked = false;
-    requireNode<HTMLInputElement>(host, ".my-tags-tagset-color").value = "#00FF00";
+    requireNode<HTMLInputElement>(host, ".my-tags-tagset-color").value = "#00ff00";
     requireNode<HTMLButtonElement>(host, ".my-tags-tagset-save").click();
     await until(() => reloads === 1);
 
-    expect(saved).toEqual([{ enabled: false, color: "#00FF00" }]);
+    expect(saved).toEqual([{ enabled: false, color: "#00ff00" }]);
     expect(document.getElementById("eh-toast")?.textContent).toBe("Tag set saved");
 
     requireNode<HTMLInputElement>(host, ".my-tags-tagset-name").value = "Reading queue";
     requireNode<HTMLButtonElement>(host, ".my-tags-tagset-save").click();
     await until(() => reloads === 2);
 
-    expect(saved[1]).toEqual({ enabled: false, color: "#00FF00", name: "Reading queue" });
+    expect(saved[1]).toEqual({ enabled: false, color: "#00ff00", name: "Reading queue" });
     expect(document.getElementById("eh-toast")?.textContent).toBe("Tag set renamed");
   });
 
@@ -311,7 +311,7 @@ describe("renderMyTags", () => {
     });
 
     requireNode<HTMLInputElement>(host, ".my-tags-tagset-name").value = "   ";
-    requireNode<HTMLButtonElement>(host, ".my-tags-tagset-rename").click();
+    requireNode<HTMLButtonElement>(host, ".my-tags-tagset-save").click();
 
     const error = requireNode<HTMLElement>(host, ".my-tags-tagset-error");
     expect(error.hidden).toBe(false);
@@ -380,5 +380,71 @@ describe("my-tags tag change", () => {
       color: "#ff8800",
       weight: 15,
     });
+  });
+});
+
+describe("my-tags bulk actions", () => {
+  test("moves and removes the selected rows through the mass transports", async () => {
+    const calls: Array<{ ids: number[]; target: string }> = [];
+    renderMyTags(host, data, viewContext(), {
+      massTags: (ids, target) => {
+        calls.push({ ids: [...ids], target });
+        return Promise.resolve();
+      },
+    });
+
+    const select = requireNode<HTMLInputElement>(
+      host,
+      '.my-tags-row[data-tag-id="4242"] .my-tags-select',
+    );
+    select.checked = true;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(requireNode<HTMLElement>(host, ".my-tags-bulk-count").textContent).toBe("1 selected");
+
+    requireNode<HTMLOptionElement>(host, '.my-tags-bulk-target option[value="2"]').selected = true;
+    requireNode<HTMLButtonElement>(host, ".my-tags-move").click();
+    await until(() => calls.length === 1);
+    expect(calls[0]).toEqual({ ids: [4242], target: "2" });
+
+    requireNode<HTMLButtonElement>(host, ".my-tags-delete").click();
+    await until(() => calls.length === 2);
+    expect(calls[1]).toEqual({ ids: [4242], target: "0" });
+  });
+
+  test("keeps the router from leaving while a row has unsaved edits", () => {
+    const guards: Array<() => boolean> = [];
+    renderMyTags(
+      host,
+      data,
+      viewContext({
+        setLeaveGuard: (next) => {
+          if (next !== null) {
+            guards.push(next);
+          }
+        },
+      }),
+    );
+    const guard = (): boolean => guards.at(-1)?.() ?? true;
+
+    expect(guard()).toBe(true);
+    const weight = requireNode<HTMLInputElement>(
+      host,
+      '.my-tags-row[data-tag-id="4242"] .my-tags-weight',
+    );
+    weight.value = "20";
+    expect(guard()).toBe(false);
+    weight.value = "15";
+    expect(guard()).toBe(true);
+  });
+
+  test("closes the change form without keeping its edit", () => {
+    render();
+    const row = requireNode<HTMLElement>(host, '[data-tag-id="4242"]');
+    requireNode<HTMLButtonElement>(row, ".my-tags-rename-open").click();
+    requireNode<HTMLInputElement>(row, ".my-tags-rename-input").value = "artist:other";
+    requireNode<HTMLButtonElement>(row, ".my-tags-rename-cancel").click();
+
+    expect(requireNode<HTMLFormElement>(row, ".my-tags-rename").hidden).toBe(true);
+    expect(requireNode<HTMLInputElement>(row, ".my-tags-rename-input").value).toBe("female:entry");
   });
 });

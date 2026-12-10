@@ -1924,4 +1924,15 @@ body.is-loading .eh-loading {
     outline: 2px solid CanvasText;
     outline-offset: 2px;
   }
+
+  /* The saved colour is decorative and disappears under a forced palette; keep the watched dot
+     and the hidden strike readable with the system colours. */
+  .tag-chip.is-my-watched::after {
+    background: CanvasText;
+  }
+
+  .tag-chip.is-my-hidden {
+    opacity: 1;
+    text-decoration-color: CanvasText;
+  }
 }

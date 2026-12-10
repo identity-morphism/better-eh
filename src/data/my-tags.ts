@@ -13,7 +13,7 @@ import { postForm, postJson } from "../net/http";
 import { priorityOf } from "../net/priority";
 import type { ApiCredentials } from "../parse/gallery";
 import type { TagsetField, TagsetState, UserTagState } from "../parse/my-tags";
-import { normalizeColor, parseUserTags } from "../parse/my-tags";
+import { normalizeColor, parseTagset, parseUserTags } from "../parse/my-tags";
 import { collapseWhitespace } from "../strings";
 import type { GalleryPost } from "./gallery-actions";
 
@@ -83,9 +83,10 @@ export interface MyTagTransports {
   /** Transport for the native add-form POST. */
   addTag?: (url: string, body: URLSearchParams, signal?: AbortSignal) => Promise<void>;
   /** My Tags mutations from the gallery tag menu; omitted on anonymous pages. */
-  watchTag?: (tag: string) => Promise<void>;
-  hideTag?: (tag: string) => Promise<void>;
+  watchTag?: (tag: string, watched: boolean) => Promise<void>;
+  hideTag?: (tag: string, hidden: boolean) => Promise<void>;
   colorTag?: (tag: string, color: string) => Promise<void>;
+  removeTag?: (tag: string) => Promise<void>;
 }
 
 interface MyTagDeps extends MyTagTransports {
@@ -109,11 +110,28 @@ function normalizeName(name: string): string {
  */
 const userTagCache = new Map<string, UserTagState>();
 
+/** The tag set each cached tag came from, keyed like the cache. */
+const userTagSets = new Map<string, string>();
+
+/** The set the site currently shows; new tags and the marks read follow it. */
+let currentTagsetId = "1";
+
 /** Whether a full `/mytags` read filled the cache this session. */
 let userTagsLoaded = false;
 
 /** The background read in flight, shared so two views cannot open `/mytags` twice. */
 let pendingUserTags: Promise<readonly UserTagState[]> | null = null;
+
+/** The `/mytags` address for one set; the site's first set carries no parameter. */
+export function tagsetUrl(url: string, id: string): string {
+  const target = new URL(url);
+  if (id === "1") {
+    target.searchParams.delete("tagset");
+  } else {
+    target.searchParams.set("tagset", id);
+  }
+  return target.href;
+}
 
 /** The transports a background `/mytags` read needs; no credentials, because it only reads. */
 export interface MyTagLoadDeps {
@@ -127,9 +145,16 @@ export interface MyTagLoadDeps {
  * Entries merge instead of replacing the map: a `?tagset=` view can list only one set's tags, and
  * the other sets' ids stay valid.
  */
-export function cacheUserTags(tags: readonly UserTagState[]): void {
+export function cacheUserTags(tags: readonly UserTagState[], tagsetId?: string): void {
+  if (tagsetId !== undefined) {
+    currentTagsetId = tagsetId;
+  }
   for (const tag of tags) {
-    userTagCache.set(normalizeName(tag.name), tag);
+    const name = normalizeName(tag.name);
+    userTagCache.set(name, tag);
+    if (tagsetId !== undefined) {
+      userTagSets.set(name, tagsetId);
+    }
   }
 }
 
@@ -153,11 +178,25 @@ export function preloadUserTags(deps: MyTagLoadDeps): Promise<readonly UserTagSt
   }
 
   const run = (async (): Promise<readonly UserTagState[]> => {
-    const response = await deps.loadDocument(deps.myTagsUrl, {
+    const first = await deps.loadDocument(deps.myTagsUrl, {
       priority: priorityOf("background"),
     });
-    const tags = parseUserTags(response.doc);
-    cacheUserTags(tags);
+    const tagsets = parseTagset(first.doc, deps.myTagsUrl);
+    const current = tagsets?.currentId ?? "1";
+    const tags = [...parseUserTags(first.doc)];
+    cacheUserTags(tags, current);
+    // A saved tag can live in any set; marks are only complete once every choice is read.
+    for (const choice of tagsets?.choices ?? []) {
+      if (choice.id === current) {
+        continue;
+      }
+      const response = await deps.loadDocument(tagsetUrl(deps.myTagsUrl, choice.id), {
+        priority: priorityOf("background"),
+      });
+      const more = parseUserTags(response.doc);
+      cacheUserTags(more, choice.id);
+      tags.push(...more);
+    }
     userTagsLoaded = true;
     return tags;
   })();
@@ -174,6 +213,8 @@ export function preloadUserTags(deps: MyTagLoadDeps): Promise<readonly UserTagSt
 /** Forget every cached id; tests share the module, and a new page load repopulates the cache. */
 export function resetUserTagCache(): void {
   userTagCache.clear();
+  userTagSets.clear();
+  currentTagsetId = "1";
   userTagsLoaded = false;
   pendingUserTags = null;
 }
@@ -232,7 +273,6 @@ async function saveUserTag(deps: MyTagDeps, id: number, next: SavedTagNext): Pro
   throwIfFailed(data);
 }
 
-/** Fresh `/mytags` read: parse, refill the cache, and return every saved tag. */
 async function readUserTags(
   deps: Pick<MyTagDeps, "loadDocument" | "myTagsUrl" | "signal">,
 ): Promise<readonly UserTagState[] | null> {
@@ -241,7 +281,11 @@ async function readUserTags(
     return null;
   }
   const tags = parseUserTags(response.doc);
-  cacheUserTags(tags);
+  const tagset =
+    parseTagset(response.doc, deps.myTagsUrl)?.currentId ??
+    new URL(deps.myTagsUrl).searchParams.get("tagset") ??
+    "1";
+  cacheUserTags(tags, tagset);
   userTagsLoaded = true;
   return tags;
 }
@@ -391,40 +435,99 @@ export async function applyMyTag(
     body.set("tagcolor_new", color);
   }
   const add = deps.addTag ?? addTagForm;
-  await add(deps.myTagsUrl, body, deps.signal);
+  const addUrl = new URL(deps.myTagsUrl).searchParams.has("tagset")
+    ? deps.myTagsUrl
+    : tagsetUrl(deps.myTagsUrl, currentTagsetId);
+  await add(addUrl, body, deps.signal);
   return "added";
 }
 
-/** Transports for changing a saved tag's name; EH has no rename API, only the native forms. */
-export interface ReplaceUserTagDeps {
+/** Transports for the native My Tags forms (add, mass) and the reads that confirm them. */
+export interface MyTagFormDeps {
   myTagsUrl: string;
   loadDocument: (url: string, options: DocumentOptions) => Promise<HtmlResponse>;
   /** Transport for the native add form. */
   addTag?: (url: string, body: URLSearchParams, signal?: AbortSignal) => Promise<void>;
-  /** Transport for the native mass-action form that removes the old entry. */
-  removeTag?: (url: string, body: URLSearchParams, signal?: AbortSignal) => Promise<void>;
+  /** Transport for the native mass-action form. */
+  massTag?: (url: string, body: URLSearchParams, signal?: AbortSignal) => Promise<void>;
   signal?: AbortSignal;
 }
 
-/** The mass form needs every `*_new` field, even when it only removes ids. */
-function removeTagBody(id: number): URLSearchParams {
+/** The mass form needs every `*_new` field, even when it only moves or removes ids. */
+function massTagBody(ids: readonly number[], target: string): URLSearchParams {
   const body = new URLSearchParams({
     usertag_action: "mass",
     tagname_new: "",
     tagcolor_new: "",
     tagweight_new: "10",
-    usertag_target: "0",
+    usertag_target: target,
   });
-  body.append("modify_usertags[]", String(id));
+  for (const id of ids) {
+    body.append("modify_usertags[]", String(id));
+  }
   return body;
 }
 
-async function removeTagForm(
+async function massTagForm(
   url: string,
   body: URLSearchParams,
   signal?: AbortSignal,
 ): Promise<void> {
-  await postForm(url, body, { tag: "my-tags", failure: "Could not remove tag", signal });
+  await postForm(url, body, { tag: "my-tags", failure: "Could not update tags", signal });
+}
+
+/**
+ * Move or remove saved tags through the site's mass form.
+ *
+ * `target` is the destination set id, or "0" to remove. The form only acts on ids of the set in
+ * `myTagsUrl`, so callers pass the set the ids came from. A fresh read confirms every id left the
+ * set; a rejected action throws instead of reporting success.
+ */
+export async function massUserTags(
+  ids: readonly number[],
+  target: string,
+  deps: MyTagFormDeps,
+): Promise<void> {
+  if (ids.length === 0) {
+    return;
+  }
+  await (deps.massTag ?? massTagForm)(deps.myTagsUrl, massTagBody(ids, target), deps.signal);
+  const remaining = await readUserTags(deps);
+  const acted = new Set(ids);
+  if (remaining?.some((entry) => acted.has(entry.id)) === true) {
+    throw new Error("The site did not apply the tag action; check My Tags on the site.");
+  }
+  for (const [name, tag] of userTagCache) {
+    if (acted.has(tag.id)) {
+      userTagCache.delete(name);
+      userTagSets.delete(name);
+    }
+  }
+}
+
+/**
+ * Remove one saved tag, wherever its set is.
+ *
+ * The gallery menu knows the tag by name only, so a cache miss reads `/mytags` (every set) once.
+ */
+export async function removeUserTag(
+  tag: string,
+  deps: MyTagLoadDeps & { massTag?: MyTagFormDeps["massTag"]; signal?: AbortSignal },
+): Promise<void> {
+  const name = normalizeName(tag);
+  let existing = lookupUserTag(name);
+  if (existing === undefined) {
+    await preloadUserTags(deps);
+    existing = lookupUserTag(name);
+  }
+  if (existing === undefined) {
+    throw new Error("This tag is not in My Tags.");
+  }
+  const tagset = userTagSets.get(name) ?? currentTagsetId;
+  await massUserTags([existing.id], "0", {
+    ...deps,
+    myTagsUrl: tagsetUrl(deps.myTagsUrl, tagset),
+  });
 }
 
 /**
@@ -437,7 +540,7 @@ async function removeTagForm(
 export async function replaceUserTag(
   from: UserTagState,
   to: string,
-  deps: ReplaceUserTagDeps,
+  deps: MyTagFormDeps,
 ): Promise<void> {
   const name = collapseWhitespace(to).trim();
   if (name === "") {
@@ -475,13 +578,6 @@ export async function replaceUserTag(
     throw new Error("The site did not save the new tag; the old one was left untouched.");
   }
 
-  await (deps.removeTag ?? removeTagForm)(deps.myTagsUrl, removeTagBody(from.id), deps.signal);
-
-  const remaining = await readUserTags(deps);
-  if (remaining?.some((entry) => entry.id === from.id) === true) {
-    throw new Error(
-      "The new tag was saved, but the old entry is still there; remove it on the site.",
-    );
-  }
+  await massUserTags([from.id], "0", deps);
   userTagCache.delete(normalizeName(from.name));
 }

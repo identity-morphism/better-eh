@@ -12,6 +12,7 @@ import {
   applyMyTag,
   cacheUserTags,
   lookupUserTag,
+  massUserTags,
   normalizeWeight,
   replaceUserTag,
   saveTagset as saveTagsetRequest,
@@ -23,9 +24,11 @@ import { isChecked } from "../parse/helpers";
 import type { MyTagsPage, TagsetState, UserTagState } from "../parse/my-tags";
 import { normalizeColor } from "../parse/my-tags";
 import { nativeUrl } from "../routes/identity";
+import { getSettings } from "../settings";
 import { buttonEl, el, searchInput, textInput } from "../ui/dom";
 import { errorText } from "../ui/error-text";
 import { pageScaffold } from "../ui/page-scaffold";
+import { attachTagCombobox } from "../ui/tag-combobox";
 import { countText } from "../ui/text";
 import { showToast } from "../ui/toast";
 import type { ViewContext } from "./context";
@@ -37,14 +40,15 @@ export type SaveTagset = (
   signal: AbortSignal,
 ) => Promise<void>;
 
-/** Optional transports so tests can drive saves without the network. */
 export interface MyTagsViewDeps extends MyTagTransports {
   /** Transport for the tagset form; defaults to the native form POST. */
   saveTagset?: SaveTagset;
-  /** Transport for the mass form that removes a replaced tag; defaults to the native POST. */
-  removeTag?: (url: string, body: URLSearchParams, signal?: AbortSignal) => Promise<void>;
+  /** Transport for the native mass form; defaults to the real POST. */
+  massTag?: (url: string, body: URLSearchParams, signal?: AbortSignal) => Promise<void>;
   /** Transport for changing a row's tag name; defaults to the add-then-remove round trip. */
   replaceTag?: (from: UserTagState, to: string, signal: AbortSignal) => Promise<void>;
+  /** Transport for the bulk bar; defaults to the mass form round trip. */
+  massTags?: (ids: readonly number[], target: string, signal: AbortSignal) => Promise<void>;
 }
 
 /** The in-app address of one tagset, preserving the page's other query parameters. */
@@ -65,6 +69,7 @@ function tagsetPanel(
   editable: boolean,
   ctx: ViewContext,
   save: SaveTagset,
+  trackDirty: (check: () => boolean) => void,
 ): HTMLElement {
   const choices = el(
     "div",
@@ -89,16 +94,24 @@ function tagsetPanel(
     class: "my-tags-tagset-enable",
     checked: tagset.enabled ? "checked" : null,
   });
-  const color = textInput({
-    class: "field-input my-tags-tagset-color",
-    value: tagset.color,
-    placeholder: "#default",
-    maxlength: "7",
+  const useDefault = el("input", {
+    type: "checkbox",
+    class: "my-tags-tagset-color-default",
+    checked: tagset.color === "" ? "checked" : null,
+  });
+  const color = el("input", {
+    type: "color",
+    class: "my-tags-tagset-color",
+    value: tagset.color === "" ? "#ff8800" : tagset.color,
     "aria-label": "Default colour for this tag set",
   });
-  for (const control of [name, enabled, color]) {
+  for (const control of [name, enabled, color, useDefault]) {
     control.disabled = !editable;
   }
+  color.disabled = !editable || isChecked(useDefault);
+  useDefault.addEventListener("change", () => {
+    color.disabled = !editable || isChecked(useDefault);
+  });
 
   const hasEnable = tagset.fields.some((field) => field.name === "tagset_enable");
   const error = el("p", { class: "my-tags-tagset-error", role: "alert" });
@@ -107,7 +120,6 @@ function tagsetPanel(
     class: "btn btn-primary my-tags-tagset-save",
     text: "Save tag set",
   });
-  const renameButton = buttonEl({ class: "btn my-tags-tagset-rename", text: "Rename tag set" });
 
   let busy = false;
   const submit = async (change: TagsetChange, message: string): Promise<void> => {
@@ -117,7 +129,6 @@ function tagsetPanel(
     error.hidden = true;
     busy = true;
     saveButton.disabled = true;
-    renameButton.disabled = true;
     try {
       await save(tagset, change, ctx.signal);
       if (ctx.signal.aborted) {
@@ -134,36 +145,10 @@ function tagsetPanel(
     } finally {
       busy = false;
       saveButton.disabled = false;
-      renameButton.disabled = false;
     }
   };
 
-  /** Every visible control, so one action cannot silently discard an edit in another. */
-  const liveChange = (nameValue?: string): TagsetChange => ({
-    enabled: isChecked(enabled),
-    color: color.value,
-    ...(nameValue === undefined ? {} : { name: nameValue }),
-  });
-
   saveButton.addEventListener(
-    "click",
-    () => {
-      const next = name.value.trim();
-      const renamed = next !== tagset.name.trim();
-      if (renamed && next === "") {
-        error.textContent = "Enter a tag set name.";
-        error.hidden = false;
-        name.focus();
-        return;
-      }
-      void submit(
-        liveChange(renamed ? next : undefined),
-        renamed ? "Tag set renamed" : "Tag set saved",
-      );
-    },
-    { signal: ctx.signal },
-  );
-  renameButton.addEventListener(
     "click",
     () => {
       const next = name.value.trim();
@@ -173,9 +158,25 @@ function tagsetPanel(
         name.focus();
         return;
       }
-      void submit(liveChange(next), "Tag set renamed");
+      const renamed = next !== tagset.name.trim();
+      void submit(
+        {
+          enabled: isChecked(enabled),
+          color: isChecked(useDefault) ? "" : normalizeColor(color.value),
+          ...(renamed ? { name: next } : {}),
+        },
+        renamed ? "Tag set renamed" : "Tag set saved",
+      );
     },
     { signal: ctx.signal },
+  );
+
+  trackDirty(
+    () =>
+      editable &&
+      (name.value.trim() !== tagset.name.trim() ||
+        isChecked(enabled) !== tagset.enabled ||
+        (isChecked(useDefault) ? "" : normalizeColor(color.value)) !== tagset.color),
   );
 
   return el(
@@ -201,19 +202,22 @@ function tagsetPanel(
           )
         : null,
       el(
-        "label",
+        "div",
         { class: "settings-field my-tags-tagset-color-field" },
         el("span", { text: "Default colour" }),
-        color,
+        el(
+          "div",
+          { class: "my-tags-tagset-color-row" },
+          color,
+          el("label", { class: "check" }, useDefault, el("span", { text: "Site default" })),
+        ),
       ),
     ),
     el("p", {
       class: "settings-hint",
       text: "Leave the colour empty for the site default. Tag colours in this set fall back to it.",
     }),
-    editable
-      ? el("div", { class: "my-tags-tagset-actions" }, saveButton, renameButton, error)
-      : null,
+    editable ? el("div", { class: "my-tags-tagset-actions" }, saveButton, error) : null,
   );
 }
 
@@ -239,7 +243,7 @@ function syncTagInputs(inputs: TagInputs, readOnly: boolean): void {
 /** Anonymous pages carry `apiuid = -1`; both cases leave no usable write credentials. */
 function writableApi(data: MyTagsPage): ApiCredentials | null {
   const api = data.api;
-  return api !== null && api.apiUid !== "-1" ? api : null;
+  return api !== null && Number(api.apiUid) > 0 && api.apiKey !== "" ? api : null;
 }
 
 function describeTag(tag: UserTagState): string {
@@ -255,6 +259,16 @@ function describeTag(tag: UserTagState): string {
     parts.push(tag.color);
   }
   return parts.join(" · ");
+}
+
+/** Whether the row controls still match the saved state. */
+function sameTagState(state: UserTagState, change: MyTagChange): boolean {
+  return (
+    change.watched === state.watched &&
+    change.hidden === state.hidden &&
+    (change.color === null ? "" : normalizeColor(change.color)) === state.color &&
+    (change.weight === undefined || change.weight === state.weight)
+  );
 }
 
 /** The shared control block: watch/hide stay exclusive, colour only applies while enabled. */
@@ -281,6 +295,7 @@ function tagInputs(
     max: "99",
     step: "1",
     inputmode: "numeric",
+    title: "Weight runs from -99 to 99",
     value: String(tag?.weight ?? 10),
   });
   const initialColor = tag?.color ?? "";
@@ -398,7 +413,7 @@ export function renderMyTags(
 ): void {
   const api = writableApi(data);
   // The page just told us every saved tag's id; the add form and the gallery's tag menu reuse it.
-  cacheUserTags(data.tags);
+  cacheUserTags(data.tags, data.tagsets?.currentId);
   const load =
     deps?.loadDocument ??
     ((url: string, options: DocumentOptions) => loader.document(url, options));
@@ -437,6 +452,9 @@ export function renderMyTags(
     noMatch.hidden = needle === "" || shown > 0 || data.tags.length === 0;
   };
   filter.addEventListener("input", filterRows, { signal: ctx.signal });
+
+  const dirtyChecks: Array<() => boolean> = [];
+  ctx.setLeaveGuard(() => !dirtyChecks.some((check) => check()));
 
   // Row state is rebuilt on every render, but the controls and save handlers are looked up through
   // the list, so a page of saved tags costs two listeners instead of three or four per row.
@@ -481,6 +499,9 @@ export function renderMyTags(
       placeholder: "namespace:tag",
       "aria-label": "Tag name",
     });
+    if (getSettings().tagSuggestions) {
+      attachTagCombobox({ input: name, signal: ctx.signal });
+    }
     const inputs = tagInputs(null, false, ctx.signal);
     const error = el("p", { class: "my-tags-error", role: "alert" });
     error.hidden = true;
@@ -571,9 +592,102 @@ export function renderMyTags(
         myTagsUrl: data.url,
         loadDocument: load,
         addTag: deps?.addTag,
-        removeTag: deps?.removeTag,
+        massTag: deps?.massTag,
         signal,
       }));
+  const massTags =
+    deps?.massTags ??
+    ((ids: readonly number[], target: string, signal: AbortSignal) =>
+      massUserTags(ids, target, {
+        myTagsUrl: data.url,
+        loadDocument: load,
+        massTag: deps?.massTag,
+        signal,
+      }));
+
+  // Bulk actions mirror the site's own mass form: checkboxes pick ids, the select picks a
+  // destination set (or Delete removes them from My Tags).
+  const selected = new Set<number>();
+  const bulkCount = el("span", { class: "my-tags-bulk-count", text: "0 selected" });
+  const bulkError = el("p", { class: "my-tags-error my-tags-bulk-error", role: "alert" });
+  bulkError.hidden = true;
+  const moveTarget = el("select", {
+    class: "field-select my-tags-bulk-target",
+    "aria-label": "Destination tag set",
+  });
+  for (const choice of data.tagsets?.choices ?? []) {
+    if (choice.id !== data.tagsets?.currentId) {
+      moveTarget.append(el("option", { value: choice.id, text: choice.label }));
+    }
+  }
+  const moveButton = buttonEl({ class: "btn btn-small my-tags-move", text: "Move" });
+  const deleteButton = buttonEl({ class: "btn btn-small my-tags-delete", text: "Delete" });
+  const canMove = moveTarget.options.length > 0;
+  moveTarget.hidden = !canMove;
+  moveButton.hidden = !canMove;
+  const bulk = el(
+    "div",
+    { class: "my-tags-bulk" },
+    bulkCount,
+    moveTarget,
+    moveButton,
+    deleteButton,
+    bulkError,
+  );
+  bulk.hidden = api === null;
+
+  const updateBulk = (): void => {
+    bulkCount.textContent = `${selected.size} selected`;
+    moveTarget.disabled = selected.size === 0;
+    moveButton.disabled = selected.size === 0;
+    deleteButton.disabled = selected.size === 0;
+  };
+  updateBulk();
+
+  list.addEventListener(
+    "change",
+    (event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement) || !target.classList.contains("my-tags-select")) {
+        return;
+      }
+      const id = Number(target.closest<HTMLElement>(".my-tags-row")?.dataset.tagId);
+      if (!Number.isFinite(id)) {
+        return;
+      }
+      if ((target as HTMLInputElement).checked) {
+        selected.add(id);
+      } else {
+        selected.delete(id);
+      }
+      updateBulk();
+    },
+    { signal: ctx.signal },
+  );
+
+  const runBulk = async (target: string): Promise<void> => {
+    const ids = [...selected];
+    if (ids.length === 0) {
+      return;
+    }
+    bulkError.hidden = true;
+    moveButton.disabled = true;
+    deleteButton.disabled = true;
+    try {
+      await massTags(ids, target, ctx.signal);
+      showToast(target === "0" ? "Tags removed from My Tags" : "Tags moved");
+      ctx.reload();
+    } catch (cause) {
+      bulkError.textContent = errorText(cause, "Could not update tags.");
+      bulkError.hidden = false;
+    } finally {
+      updateBulk();
+    }
+  };
+  moveButton.addEventListener("click", () => void runBulk(moveTarget.value), {
+    signal: ctx.signal,
+  });
+  deleteButton.addEventListener("click", () => void runBulk("0"), { signal: ctx.signal });
 
   const buildRow = (tag: UserTagState, credentials: ApiCredentials | null): HTMLElement => {
     const inputs = tagInputs(tag, credentials === null, ctx.signal, false);
@@ -583,18 +697,29 @@ export function renderMyTags(
     const error = el("p", { class: "my-tags-error", role: "alert" });
     error.hidden = true;
 
+    const select = el("input", {
+      type: "checkbox",
+      class: "my-tags-select",
+      "aria-label": `Select ${tag.name}`,
+    });
+    select.disabled = credentials === null;
+
     // EH has no rename call, so the form only collects the new name; `replaceTag` adds it and
     // removes the old entry, and a failure leaves the saved row untouched.
+    const renameId = `my-tags-rename-${tag.id}`;
     const renameInput = textInput({
       class: "field-input my-tags-rename-input",
       value: tag.name,
       "aria-label": "Tag to track",
     });
+    if (getSettings().tagSuggestions) {
+      attachTagCombobox({ input: renameInput, signal: ctx.signal });
+    }
     const renameSave = buttonEl({ class: "btn btn-small", type: "submit", text: "Change" });
     const renameCancel = buttonEl({ class: "btn btn-small my-tags-rename-cancel", text: "Cancel" });
     const rename = el(
       "form",
-      { class: "my-tags-rename", autocomplete: "off" },
+      { id: renameId, class: "my-tags-rename", autocomplete: "off" },
       renameInput,
       renameSave,
       renameCancel,
@@ -604,6 +729,7 @@ export function renderMyTags(
       class: "btn btn-small my-tags-rename-open",
       text: "Change",
       "aria-expanded": "false",
+      "aria-controls": renameId,
     });
     renameOpen.hidden = credentials === null;
 
@@ -614,19 +740,27 @@ export function renderMyTags(
         "data-tag-id": String(tag.id),
         "data-tag-name": tag.name.toLowerCase(),
       },
-      el("div", { class: "my-tags-row-head" }, name, summary, renameOpen),
+      el("div", { class: "my-tags-row-head" }, select, name, summary, renameOpen),
       rename,
       inputs.node,
       error,
     );
     rowInputs.set(row, inputs);
+    dirtyChecks.push(
+      () =>
+        (rename.hidden === false && renameInput.value.trim() !== tag.name) ||
+        !sameTagState(state, readChange(inputs)),
+    );
 
-    const closeRename = (): void => {
+    const closeRename = (focus: boolean): void => {
       rename.hidden = true;
       renameOpen.hidden = credentials === null;
       renameOpen.setAttribute("aria-expanded", "false");
       name.hidden = false;
       renameInput.value = tag.name;
+      if (focus) {
+        renameOpen.focus();
+      }
     };
     renameOpen.addEventListener(
       "click",
@@ -639,7 +773,17 @@ export function renderMyTags(
       },
       { signal: ctx.signal },
     );
-    renameCancel.addEventListener("click", closeRename, { signal: ctx.signal });
+    renameCancel.addEventListener("click", () => closeRename(true), { signal: ctx.signal });
+    renameInput.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          closeRename(true);
+        }
+      },
+      { signal: ctx.signal },
+    );
 
     let changing = false;
     const changeTag = async (): Promise<void> => {
@@ -692,6 +836,7 @@ export function renderMyTags(
           return;
         }
         busy = true;
+        const weightBefore = state.weight;
         await runSaveAction({
           button: save,
           idle: "Save",
@@ -718,7 +863,13 @@ export function renderMyTags(
             summary.textContent = describeTag(state);
             return "My Tags updated";
           },
-          onSaved: showToast,
+          onSaved: (message) => {
+            showToast(message);
+            // The site orders a set by weight; a reload shows the row where it now belongs.
+            if (state.weight !== weightBefore) {
+              ctx.reload();
+            }
+          },
         });
         busy = false;
       };
@@ -744,12 +895,13 @@ export function renderMyTags(
           ctx,
           deps?.saveTagset ??
             ((tagset, change, signal) => saveTagsetRequest(tagset, change, { signal })),
+          (check) => dirtyChecks.push(check),
         );
   const page = el("div", { id: "my-tags", class: "my-tags-page" }, tagsetSection, toolbar);
   if (api === null) {
     page.append(readOnlyNote(data));
   } else {
-    page.append(buildAddForm(api));
+    page.append(buildAddForm(api), bulk);
   }
   page.append(list);
   if (data.tags.length === 0) {
