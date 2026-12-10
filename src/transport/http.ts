@@ -73,6 +73,7 @@ async function post(
   }
   if (kind === "rate-limit") {
     net.purgeBelow("critical");
+    net.noteThrottled();
     throw new RateLimitedError(raw.text);
   }
   if (kind === "throttle-notice") {
@@ -80,6 +81,7 @@ async function post(
     // the site's limits (a just-posted comment can quote them): stop queued speculation, but
     // the mutation itself landed, so its result stands.
     net.purgeBelow("critical");
+    net.noteThrottled();
   }
   if (!raw.ok) {
     throw new HttpError(raw.status, url, options.failure);

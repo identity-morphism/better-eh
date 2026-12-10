@@ -67,6 +67,8 @@ interface PageLoaderDeps {
   parseViewer: (doc: Document, url: string) => PageData;
   /** Stop queued work below critical when the site throttles us. */
   purgeQueue: () => void;
+  /** Pause speculation until a foreground request succeeds; optional for test loaders. */
+  noteThrottled?: () => void;
 }
 
 /** The one interface for loading a page's HTML or parsed viewer data. */
@@ -314,10 +316,12 @@ export function createPageLoader(deps: PageLoaderDeps): PageLoader {
         const kind = classifyResponse(response.status, text);
         if (kind === "rate-limit") {
           deps.purgeQueue();
+          deps.noteThrottled?.();
           throw new RateLimitedError(text);
         }
         if (kind === "throttle-notice") {
           deps.purgeQueue();
+          deps.noteThrottled?.();
         }
         if (!response.ok) {
           throw new HttpError(response.status, finalUrl);
@@ -552,4 +556,5 @@ export const loader: PageLoader = createPageLoader({
     // below it: speculation, appends and background chrome. Priority cannot lie.
     net.purgeBelow("critical");
   },
+  noteThrottled: () => net.noteThrottled(),
 });

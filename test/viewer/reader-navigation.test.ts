@@ -308,6 +308,26 @@ describe("continuous reader sync", () => {
     expect(reads.count()).toBe(10);
     expect(navigation.currentPage().pageNum).toBe(1);
   });
+
+  test("switching layout keeps the scrolled-to page, not the mount page", async () => {
+    mountNavigation();
+    const first = pages.get(`${ORIGIN}1`);
+    if (first === undefined) {
+      throw new Error("missing first page");
+    }
+    navigation.show(first);
+    await appendUntil(6);
+    definePageRects();
+
+    // 2000px scroll + 400px viewport centre lands on page 3, as in the sync tests above.
+    await scrollFrame(2000);
+    expect(navigation.currentPage().pageNum).toBe(3);
+
+    navigation.setMode("single");
+
+    expect(navigation.currentPage().pageNum).toBe(3);
+    expect(hud.at(-1)?.page.pageNum).toBe(3);
+  });
 });
 
 describe("continuous page reservations", () => {

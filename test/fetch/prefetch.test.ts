@@ -260,6 +260,7 @@ interface Controls {
   imageCached?: (src: string) => boolean;
   retryResult: PageData | null;
   saveData: boolean;
+  hidden: boolean;
 }
 
 interface Rig {
@@ -270,6 +271,8 @@ interface Rig {
   readonly retries: PageData[];
   readonly retryOptions: (RetryWithNlOptions | undefined)[];
   readonly prefetcher: Prefetcher;
+  /** Fire every registered visible transition, as the tab becoming visible would. */
+  fireVisible(): void;
 }
 
 const rigs: Rig[] = [];
@@ -288,7 +291,9 @@ function createRig(name: string, total: number, depth = 1): Rig {
     byteBudget: Number.POSITIVE_INFINITY,
     retryResult: null,
     saveData: false,
+    hidden: false,
   };
+  const visibleCallbacks = new Set<() => void>();
 
   const prefetcher = createPrefetcher({
     viewerPage: pages.viewerPage,
@@ -304,9 +309,29 @@ function createRig(name: string, total: number, depth = 1): Rig {
     imageCached: (src) => controls.imageCached?.(src) ?? false,
     saveData: () => controls.saveData,
     clock,
+    hidden: () => controls.hidden,
+    onVisible: (callback) => {
+      visibleCallbacks.add(callback);
+      return () => {
+        visibleCallbacks.delete(callback);
+      };
+    },
   });
 
-  const rig: Rig = { pages, clock, images, controls, retries, retryOptions, prefetcher };
+  const rig: Rig = {
+    pages,
+    clock,
+    images,
+    controls,
+    retries,
+    retryOptions,
+    prefetcher,
+    fireVisible: () => {
+      for (const callback of [...visibleCallbacks]) {
+        callback();
+      }
+    },
+  };
   rigs.push(rig);
   return rig;
 }
@@ -334,6 +359,25 @@ describe("prefetch scheduling", () => {
 
     expect(rig.pages.calls).toEqual([]);
     expect(rig.images.preloaded).toEqual([]);
+  });
+
+  test("defers warming while hidden and resumes when the tab becomes visible", async () => {
+    const rig = createRig("hidden-tab", 5, 1);
+    rig.controls.hidden = true;
+
+    rig.prefetcher.warm(rig.pages.page(3));
+    rig.clock.advance(PREFETCH_IDLE_MS);
+    await flushMicrotasks(2);
+
+    // The idle delay elapsed, but a hidden tab warms nothing.
+    expect(rig.pages.calls).toEqual([]);
+
+    rig.controls.hidden = false;
+    rig.fireVisible();
+    rig.clock.advance(PREFETCH_IDLE_MS);
+    await flushMicrotasks(500);
+
+    expect(startedIndices(rig.pages).sort((a, b) => a - b)).toEqual([2, 4]);
   });
 
   test("idle debounce issues nothing before the delay and warms after it", async () => {

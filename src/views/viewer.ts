@@ -33,6 +33,7 @@ import { createViewerHud } from "./viewer-hud";
 import { installViewerKeys } from "./viewer-keys";
 import { lookupViewerShell } from "./viewer-shell";
 import { createSlideshow } from "./viewer-slideshow";
+import type { Slideshow } from "./viewer-slideshow";
 import { createViewerStrip } from "./viewer-strip";
 
 /** A cached image paints inside this window; only a real wait earns the loading panel. */
@@ -181,7 +182,16 @@ export function mountViewer(
     ui.elError.hidden = true;
   };
 
+  // Filled in below, once the slideshow exists; `showError` only runs on a mounted page.
+  const slideshowRef: { current: Slideshow | null } = { current: null };
+
   const showError = (page: PageData): void => {
+    // A running slideshow moves past a broken page at once instead of parking on this panel
+    // until the next tick; the last page keeps the panel (see `skipFailed`).
+    if (slideshowRef.current?.skipFailed() === true) {
+      hideLoading();
+      return;
+    }
     hideLoading();
     ui.elErrorText.textContent = `Page ${page.counterText} could not be loaded.`;
     // Retry cannot help when the page carries no `nl` token, so the native view is the way out.
@@ -279,6 +289,7 @@ export function mountViewer(
     nextHref: () => navigation.currentPage().nextHref,
     goNext: () => go("next"),
   });
+  slideshowRef.current = slideshow;
 
   function render(data: PageData): void {
     ui.elTitle.replaceChildren(titleNodes(data.galleryTitle));

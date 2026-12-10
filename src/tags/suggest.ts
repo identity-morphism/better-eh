@@ -4,8 +4,8 @@
  * Matching runs over the compact in-memory index. A tag may contain spaces, while the search
  * grammar splits on whitespace, so the engine also tries the longest run of words that ends at the
  * caret: typing `big b` completes `big breasts` instead of offering every tag that starts with `b`.
- * Results are ranked by match quality (exact, prefix, word start, substring), gallery popularity,
- * namespace popularity, key length, and the user's own history.
+ * Results are ranked by match quality (exact, prefix, word start, substring, word initials),
+ * gallery popularity, namespace popularity, key length, and the user's own history.
  */
 
 import { compareStrings, DAY_MS } from "../guards";
@@ -30,7 +30,7 @@ const RECENT_LIMIT = 8;
 const POPULARITY_WEIGHT = 450;
 const ALIAS_BOOST = 500;
 
-type MatchKind = "exact" | "prefix" | "word" | "substring";
+type MatchKind = "exact" | "prefix" | "word" | "substring" | "initials";
 
 interface TagSuggestion {
   readonly kind: "tag";
@@ -96,6 +96,31 @@ function completionBoost(
   return (800 + Math.min(4, Math.max(0, remembered.count - 1)) * 100) * decay;
 }
 
+/**
+ * Word-initials score for an abbreviation like `bb` standing for `big breasts`.
+ *
+ * The compacted query must be a prefix of the key's word initials, which needs at least two letters
+ * and at least two words. The cheap first-letter reject runs before any word split, so the full
+ * scan stays one `indexOf` plus a char compare for almost every entry. A null return means no
+ * initials match; the caller ranks the hit below substring matches.
+ */
+function initialsScore(key: string, query: string): number | null {
+  const compact = query.replace(/ /g, "");
+  if (compact.length < 2 || key.charCodeAt(0) !== compact.charCodeAt(0)) {
+    return null;
+  }
+  const words = key.split(" ");
+  if (words.length < 2) {
+    return null;
+  }
+  const initials = words.map((word) => word.charAt(0)).join("");
+  if (!initials.startsWith(compact)) {
+    return null;
+  }
+  // Shorter keys and closer initial counts win; popularity applies the substring factor below.
+  return 240 - Math.min(words.length - compact.length, 10) * 4 - Math.min(key.length, 40) * 0.5;
+}
+
 function scoreTag(
   entry: TagEntry,
   query: string,
@@ -104,7 +129,16 @@ function scoreTag(
   const key = entry.folded;
   const at = key.indexOf(query);
   if (at < 0) {
-    return null;
+    let initials = initialsScore(key, query);
+    if (initials === null) {
+      return null;
+    }
+    initials += entry.ns.weight * 2;
+    const maintenance = entry.ns.id === "other" && Object.hasOwn(MAINTENANCE_TAGS, entry.folded);
+    if (!maintenance && maxCount > 0 && entry.count > 0) {
+      initials += POPULARITY_WEIGHT * 0.15 * (Math.log1p(entry.count) / Math.log1p(maxCount));
+    }
+    return { score: initials, at: -1 };
   }
 
   let score: number;

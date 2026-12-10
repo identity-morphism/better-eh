@@ -662,6 +662,37 @@ describe("mountViewer", () => {
     }
   });
 
+  test("a running slideshow advances past a failed image instead of showing the error panel", async () => {
+    const data = page();
+    active = harness();
+    mountViewer(host, data, active.ctx);
+    const button = requireNode<HTMLButtonElement>(host, "#hud-slideshow");
+
+    updateSetting("slideshowSeconds", 5);
+    const originalSet = window.setInterval.bind(window);
+    const originalClear = window.clearInterval.bind(window);
+    Object.assign(window, {
+      setInterval: () => 1,
+      clearInterval: () => undefined,
+    });
+    try {
+      dispatchClick(button);
+      expect(button.getAttribute("aria-label")).toBe("Pause slideshow");
+
+      const img = requireNode<HTMLImageElement>(host, "#main-img");
+      img.onerror?.(new Event("error"));
+      await flushMicrotasks(12);
+
+      // The ladder gave up on this page, and the slideshow moved to the next one at once.
+      expect(active.navigations.at(-1)?.url).toBe(NEXT);
+      expect(requireNode<HTMLElement>(host, "#img-error").hidden).toBe(true);
+    } finally {
+      updateSetting("slideshowSeconds", 0);
+      active.controller.abort();
+      Object.assign(window, { setInterval: originalSet, clearInterval: originalClear });
+    }
+  });
+
   test("keyboard shortcuts drive help, fit, navigation and image reload", () => {
     const data = page();
     active = harness();

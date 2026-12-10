@@ -23,6 +23,12 @@ export interface Slideshow {
   readonly active: boolean;
   /** Re-arm the timer from now; a no-op while stopped. */
   restart(): void;
+  /**
+   * Advance past a page whose image gave up, instead of sitting on its error panel until the next
+   * tick. True only when it actually advanced; at the last page it stops and returns false, so the
+   * viewer still shows that page's error.
+   */
+  skipFailed(): boolean;
   /** Stop and repaint; optionally toast why. */
   stop(message?: string): void;
 }
@@ -83,11 +89,25 @@ export function createSlideshow(deps: SlideshowDeps): Slideshow {
     }
   };
 
+  const skipFailed = (): boolean => {
+    if (!active) {
+      return false;
+    }
+    if (nextHref() === null) {
+      stop("Last page");
+      return false;
+    }
+    // `goNext` is the viewer's restart-aware step, so the interval re-arms from this page.
+    goNext();
+    return true;
+  };
+
   const handle = {
     get active() {
       return active;
     },
     restart,
+    skipFailed,
     stop,
   } satisfies Slideshow;
 
