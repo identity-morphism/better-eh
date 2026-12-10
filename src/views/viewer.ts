@@ -17,7 +17,9 @@ import { isKey } from "../keymap";
 import { log } from "../log";
 import { shouldSaveData } from "../net/connection";
 import { networkByteBudget } from "../net/network-quality";
+import { priorityOf } from "../net/priority";
 import { net } from "../net/queue";
+import { parseGalleryPage } from "../parse/gallery";
 import type { ReaderHudState } from "../reader-navigation";
 import { createReaderNavigation } from "../reader-navigation";
 import { nativeUrl } from "../routes/identity";
@@ -25,6 +27,7 @@ import { getSettings, onSettingsChange, updateSetting } from "../settings";
 import shellHtml from "../shell.html" with { type: "text" };
 import type { PageData } from "../types";
 import { icon, isEditableTarget } from "../ui/dom";
+import { bindPageJump } from "../ui/page-jump";
 import type { PrefetchStripEntry } from "../ui/prefetch-strip";
 import { createPrefetchStrip } from "../ui/prefetch-strip";
 import { titleNodes } from "../ui/title";
@@ -310,6 +313,22 @@ export function mountViewer(host: HTMLElement, pageData: PageData, ctx: ViewCont
   let hudPage: PageData | null = null;
   let hudWritten: WrittenHud | null = null;
 
+  /** The counter is the page-jump button: its text stays the site counter, its name says the job. */
+  const syncCounter = (page: PageData): void => {
+    ui.elCounter.textContent = page.counterText;
+    ui.elCounter.setAttribute("aria-label", `Go to page. Page ${page.counterText}`);
+  };
+
+  /** Total pages carried by the site's "N / M" counter, or null when it carries none. */
+  const counterTotal = (page: PageData): number | null => {
+    const match = /\/\s*([\d,]+)\s*$/.exec(page.counterText);
+    if (match?.[1] === undefined) {
+      return null;
+    }
+    const total = Number.parseInt(match[1].replaceAll(",", ""), 10);
+    return Number.isFinite(total) && total > 0 ? total : null;
+  };
+
   const flushResume = (): void => {
     if (resumePage === null) {
       return;
@@ -367,7 +386,7 @@ export function mountViewer(host: HTMLElement, pageData: PageData, ctx: ViewCont
         return;
       }
       if (previous?.page !== state.page) {
-        ui.elCounter.textContent = state.page.counterText;
+        syncCounter(state.page);
         ui.elFileInfo.textContent = state.page.fileInfo;
       }
       if (previous?.first !== state.first) {
@@ -560,7 +579,7 @@ export function mountViewer(host: HTMLElement, pageData: PageData, ctx: ViewCont
 
   function render(data: PageData): void {
     ui.elTitle.replaceChildren(titleNodes(data.galleryTitle));
-    ui.elCounter.textContent = data.counterText;
+    syncCounter(data);
     ui.elFileInfo.textContent = data.fileInfo;
     ui.elGallery.href = data.galleryHref;
     ui.elOriginal.hidden = data.originalHref === null;
@@ -874,6 +893,25 @@ export function mountViewer(host: HTMLElement, pageData: PageData, ctx: ViewCont
     { signal: ctx.signal },
   );
 
+  // Page jump: the counter button and the jump key open the same Go-to-page panel. The first
+  // jump in a gallery fetches its document at background priority; the session cache in
+  // page-jump keeps later jumps to already-fetched thumbnail pages free.
+  const pageJump = bindPageJump(ui.elCounter, {
+    signal: ctx.signal,
+    galleryHref: () => hudPage?.galleryHref ?? pageData.galleryHref,
+    total: () => counterTotal(hudPage ?? pageData),
+    currentPage: () => hudPage?.pageNum ?? pageData.pageNum,
+    fetchGallery: async (url) => {
+      const response = await loader.document(url, {
+        priority: priorityOf("background"),
+        signal: ctx.signal,
+      });
+      return parseGalleryPage(response.doc, response.url);
+    },
+    navigate: (href) => ctx.navigate(href),
+  });
+  ui.elCounter.addEventListener("click", () => pageJump.toggle(), { signal: ctx.signal });
+
   ui.elErrorRetry.addEventListener("click", retryPage, { signal: ctx.signal });
 
   document.addEventListener(
@@ -949,6 +987,9 @@ export function mountViewer(host: HTMLElement, pageData: PageData, ctx: ViewCont
           event.preventDefault();
           window.scrollBy(0, getSettings().scrollStep);
         }
+      } else if (isKey(event, "jump")) {
+        event.preventDefault();
+        pageJump.toggle();
       } else if (isKey(event, "next")) {
         event.preventDefault();
         go("next");

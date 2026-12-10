@@ -280,6 +280,55 @@ body.hud-pinned #page-nav button {
   font-weight: 500;
   letter-spacing: 0.02em;
   text-shadow: var(--text-scrim);
+  /* The counter is a button (the page-jump trigger) inside a pointer-events-none stack. */
+  pointer-events: auto;
+  cursor: pointer;
+  font-family: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+
+#hud-counter:hover {
+  text-decoration: underline;
+}
+
+/* Go-to-page panel, anchored to the counter. */
+.page-jump-panel-wrap {
+  padding: 12px;
+}
+
+.page-jump {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 210px;
+}
+
+.page-jump-label {
+  font-size: var(--text-meta);
+  color: var(--color-muted);
+}
+
+.page-jump-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.page-jump-input {
+  width: 7rem;
+}
+
+.page-jump-hint {
+  font-size: var(--text-meta);
+  color: var(--color-muted);
+}
+
+.page-jump-error {
+  margin: 0;
+  font-size: var(--text-meta);
+  color: var(--color-danger-text);
 }
 
 #file-info {
