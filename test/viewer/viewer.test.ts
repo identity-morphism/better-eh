@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, mock, test, vi } from "bun:tes
 import {
   Element,
   HTMLElement as LinkedomElement,
-  HTMLInputElement,
+  HTMLInputElement as LinkedomHTMLInputElement,
   HTMLSelectElement,
   HTMLTextAreaElement,
 } from "linkedom";
@@ -14,7 +14,9 @@ import type { PrefetchSlot } from "../../src/fetch/prefetch";
 import { prefetchPolicy } from "../../src/fetch/prefetch-policy";
 import { DEFAULT_SETTINGS, getSettings, updateSetting, updateSettings } from "../../src/settings";
 import type { PageData } from "../../src/types";
+import { resetPageJumpCache } from "../../src/ui/page-jump";
 import type { ViewContext } from "../../src/views/context";
+import { loadFixture } from "../dom";
 import { flushMicrotasks } from "../ui/async";
 import { installDom, mountHost, requireNode, viewContext } from "../ui/dom";
 import { installTestObservers, TestResizeObserver } from "../ui/observers";
@@ -45,6 +47,8 @@ const state = {
     }
   },
   toasts: [] as string[],
+  documentCalls: [] as string[],
+  documentResponse: null as null | (() => Promise<{ doc: Document; url: string }>),
 };
 
 void mock.module("../../src/fetch/loader", () => ({
@@ -57,6 +61,12 @@ void mock.module("../../src/fetch/loader", () => ({
     retryWithNl: (data: PageData) => {
       state.retryCalls.push(data);
       return Promise.resolve(state.retry);
+    },
+    document: (url: string) => {
+      state.documentCalls.push(url);
+      return state.documentResponse !== null
+        ? state.documentResponse()
+        : Promise.reject(new Error(`no document for ${url}`));
     },
   },
 }));
@@ -193,6 +203,35 @@ function ctrlPress(key: string): void {
   document.dispatchEvent(event);
 }
 
+/** The parsed gallery fixture the page-jump fetch resolves against (pages 1–3 of 60). */
+async function galleryResponse(): Promise<{ doc: Document; url: string }> {
+  return { doc: await loadFixture("gallery.html"), url: GALLERY };
+}
+
+function jumpEdit(): HTMLFormElement {
+  return requireNode<HTMLFormElement>(host, "form.page-jump-edit");
+}
+
+function jumpInput(): HTMLInputElement {
+  return requireNode<HTMLInputElement>(jumpEdit(), ".page-jump-input");
+}
+
+/** Type into the Go-to-page field and submit its form, then let the async jump settle. */
+async function submitJump(text: string): Promise<void> {
+  jumpInput().value = text;
+  jumpEdit().dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  // The gallery fetch reads a fixture file, so settling takes macrotask turns as well as
+  // microtasks. Stop as soon as the jump lands (editor closed) or names its error (shown).
+  for (let turn = 0; turn < 25; turn++) {
+    await flushMicrotasks(4);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const error = host.querySelector<HTMLElement>(".page-jump-error");
+    if (host.querySelector("form.page-jump-edit") === null || (error !== null && !error.hidden)) {
+      return;
+    }
+  }
+}
+
 let document: Document;
 let host: HTMLElement;
 let active: Harness | null;
@@ -215,13 +254,16 @@ beforeEach(() => {
   state.prefetchSlots = [];
   state.prefetchListeners.clear();
   state.toasts.length = 0;
+  state.documentCalls.length = 0;
+  state.documentResponse = null;
+  resetPageJumpCache();
   TestProbeImage.instances.length = 0;
 
   installTestObservers();
   Object.assign(globalThis, {
     Element,
     HTMLElement: LinkedomElement,
-    HTMLInputElement,
+    HTMLInputElement: LinkedomHTMLInputElement,
     HTMLTextAreaElement,
     HTMLSelectElement,
     Image: TestProbeImage,
@@ -1223,5 +1265,102 @@ describe("mountViewer", () => {
 
     expect(active.navigations).toEqual([]);
     expect(state.toasts).toEqual([]);
+  });
+
+  test("G opens Go to page and jumps through one gallery fetch", async () => {
+    state.documentResponse = galleryResponse;
+    const data = page();
+    active = harness();
+    mountViewer(host, data, active.ctx);
+
+    const counter = requireNode<HTMLButtonElement>(host, "#hud-counter");
+    expect(counter.getAttribute("aria-label")).toBe("Go to page. Page 2 / 5");
+
+    press("G");
+    expect(counter.hidden).toBe(true);
+    const input = jumpInput();
+    expect(input.value).toBe("2");
+
+    await submitJump("3");
+    expect(active.navigations.map((entry) => entry.url)).toEqual([
+      "https://e-hentai.org/s/spr0/123456-3",
+    ]);
+    expect(state.documentCalls).toEqual([GALLERY]);
+    expect(host.querySelector("form.page-jump-edit")).toBeNull();
+    expect(counter.hidden).toBe(false);
+  });
+
+  test("clicking the counter opens Go to page; a second jump reuses the session cache", async () => {
+    state.documentResponse = galleryResponse;
+    const data = page();
+    active = harness();
+    mountViewer(host, data, active.ctx);
+
+    click(requireNode(host, "#hud-counter"));
+    expect(jumpInput().value).toBe("2");
+    await submitJump("1");
+    expect(active.navigations.map((entry) => entry.url)).toEqual([
+      "https://e-hentai.org/s/spr0/123456-1",
+    ]);
+
+    press("G");
+    await submitJump("3");
+    expect(active.navigations.map((entry) => entry.url)).toEqual([
+      "https://e-hentai.org/s/spr0/123456-1",
+      "https://e-hentai.org/s/spr0/123456-3",
+    ]);
+    expect(state.documentCalls).toEqual([GALLERY]);
+  });
+
+  test("out-of-range and non-numeric jumps keep the editor open and fetch nothing", async () => {
+    state.documentResponse = galleryResponse;
+    const data = page();
+    active = harness();
+    mountViewer(host, data, active.ctx);
+
+    press("G");
+    await submitJump("99");
+    expect(host.querySelector(".page-jump-error")?.textContent).toContain("between 1 and 5");
+    expect(jumpInput().getAttribute("aria-invalid")).toBe("true");
+    await submitJump("abc");
+    expect(host.querySelector(".page-jump-error")?.textContent).toContain("between 1 and 5");
+    expect(active.navigations).toEqual([]);
+    expect(state.documentCalls).toEqual([]);
+  });
+
+  test("a failed gallery fetch names the failure and a retry still jumps", async () => {
+    state.documentResponse = () => Promise.reject(new Error("offline"));
+    const data = page();
+    active = harness();
+    mountViewer(host, data, active.ctx);
+
+    press("G");
+    await submitJump("3");
+    expect(host.querySelector(".page-jump-error")?.textContent).toContain("Could not load");
+    expect(active.navigations).toEqual([]);
+
+    state.documentResponse = galleryResponse;
+    await submitJump("3");
+    expect(active.navigations.map((entry) => entry.url)).toEqual([
+      "https://e-hentai.org/s/spr0/123456-3",
+    ]);
+    expect(state.documentCalls).toEqual([GALLERY, GALLERY]);
+  });
+
+  test("Escape in the jump field closes the editor without leaving the reader", async () => {
+    const data = page();
+    active = harness();
+    mountViewer(host, data, active.ctx);
+
+    press("G");
+    const input = jumpInput();
+    const escape = new Event("keydown", { bubbles: true, cancelable: true });
+    Object.defineProperty(escape, "key", { value: "Escape" });
+    input.dispatchEvent(escape);
+    await flushMicrotasks(4);
+
+    expect(host.querySelector("form.page-jump-edit")).toBeNull();
+    expect(requireNode<HTMLButtonElement>(host, "#hud-counter").hidden).toBe(false);
+    expect(active.navigations).toEqual([]);
   });
 });
