@@ -41,6 +41,14 @@ describe("parseViewer", () => {
     expect(last.prevHref).toBe("https://e-hentai.org/s/hash123/987654-2");
   });
 
+  test("last page whose image link returns to the gallery has no next link", async () => {
+    const lastDoc = await loadFixture("viewer-last-gallery.html");
+    const last = parseViewer(lastDoc, "https://e-hentai.org/s/hash123/987654-3");
+
+    expect(last.nextHref).toBeNull();
+    expect(last.galleryHref).toBe("https://e-hentai.org/g/987654/abcdef1234/");
+  });
+
   test("fallback markup degrades missing fields and still builds navigation", async () => {
     const fallbackDoc = await loadFixture("viewer-fallback.html");
     const first = parseViewer(fallbackDoc, "https://e-hentai.org/s/hash123/987654-1");
