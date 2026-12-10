@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
-import { getResume, RESUME_TTL_MS, saveResume } from "../../src/data/resume";
+import { clearResume, getResume, RESUME_TTL_MS, saveResume } from "../../src/data/resume";
 import type { GalleryData } from "../../src/types";
 import { viewContext } from "./dom";
 import { GALLERY_URL, mountGallery, renderGalleryAt } from "./gallery-harness";
@@ -70,6 +70,23 @@ describe("gallery resume control", () => {
     renderGalleryAt(host, data);
 
     host.querySelector<HTMLButtonElement>(".gallery-resume-clear")?.click();
+
+    const primary = host.querySelector<HTMLAnchorElement>(".gallery-actions .btn-primary");
+    expect(primary?.classList.contains("gallery-resume")).toBe(false);
+    expect(primary?.textContent).toContain("Read");
+    expect(primary?.getAttribute("href")).toBe(data.firstPageHref);
+    expect(host.querySelector(".gallery-resume-clear")).toBeNull();
+  });
+
+  test("clearing progress elsewhere reverts the primary button to Read", () => {
+    save(9);
+    renderGalleryAt(host, data);
+    expect(
+      host.querySelector(".gallery-actions .btn-primary")?.classList.contains("gallery-resume"),
+    ).toBe(true);
+
+    // The Continue popover clears through this same call while the gallery stays mounted.
+    clearResume(GALLERY_URL);
 
     const primary = host.querySelector<HTMLAnchorElement>(".gallery-actions .btn-primary");
     expect(primary?.classList.contains("gallery-resume")).toBe(false);

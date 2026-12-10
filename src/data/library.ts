@@ -11,6 +11,8 @@
  * removed, so no reader loses a saved position when they update.
  */
 
+import type { Unsubscribe } from "../emitter";
+import { createEmitter } from "../emitter";
 import { isRecord } from "../guards";
 import { galleryHref, galleryIdentity } from "../parse/url";
 import { createStore, gmStorage } from "../store";
@@ -250,7 +252,13 @@ function readAll(): Map<string, LibraryEntry> {
       }
     }
     writeAll(entries);
-    legacyResumeStore.remove();
+    // Storage writes swallow failures (see store.ts), so the legacy key is removed only once a
+    // re-read proves the migrated records actually persisted. A refused write keeps the legacy
+    // data for the next read to retry instead of deleting the only copy.
+    const persisted = libraryStore.read();
+    if (migrated.every((entry) => libraryKey(entry.gid, entry.token) in persisted)) {
+      legacyResumeStore.remove();
+    }
   }
   return entries;
 }
@@ -319,7 +327,10 @@ function applyMeta(entry: LibraryEntry, meta: GalleryMeta): void {
     entry.cover = meta.cover;
   }
   if (isFiniteNumber(meta.pageCount) && meta.pageCount > 0) {
-    entry.pageCount = meta.pageCount;
+    // A gallery's page total never shrinks, and a metadata page count can be an inferred
+    // thumbnail count (the parser's fallback when no Length row exists). Never let a later
+    // smaller estimate overwrite a total a viewer counter already proved.
+    entry.pageCount = Math.max(entry.pageCount ?? 0, meta.pageCount);
   }
 }
 
@@ -347,11 +358,11 @@ export function recordProgress(
   };
   entry.lastReadAt = now;
   applyMeta(entry, page);
-  if (entry.pageCount === undefined) {
-    const pageCount = parseCounterTotal(page.counterText);
-    if (pageCount !== null) {
-      entry.pageCount = pageCount;
-    }
+  // The live viewer's counter is authoritative for the total: it refreshes an inferred
+  // thumbnail-count estimate, and a counter without a total leaves the stored count alone.
+  const counterTotal = parseCounterTotal(page.counterText);
+  if (counterTotal !== null) {
+    entry.pageCount = counterTotal;
   }
   entries.set(key, entry);
   writeAll(entries);
@@ -384,6 +395,17 @@ export function rememberGallery(galleryUrl: string, meta: GalleryMeta, now = Dat
   writeAll(entries);
 }
 
+const libraryChanged = createEmitter<void>();
+
+/** Notify mounted surfaces (cards, the gallery header) after progress is cleared. */
+export function subscribeLibrary(listener: () => void): Unsubscribe {
+  return libraryChanged.subscribe(listener);
+}
+
+function notifyLibraryChanged(): void {
+  libraryChanged.emit();
+}
+
 /** Forget the saved page for one gallery; a queued record (when one exists) survives. */
 export function clearResumeForKey(key: string): void {
   const entries = readAll();
@@ -399,6 +421,7 @@ export function clearResumeForKey(key: string): void {
     entries.set(key, entry);
   }
   writeAll(entries);
+  notifyLibraryChanged();
 }
 
 /** Forget the saved page for one gallery. */
@@ -412,6 +435,7 @@ export function clearResume(galleryUrl: string): void {
 /** Forget every library record. */
 export function clearLibrary(): void {
   libraryStore.write({});
+  notifyLibraryChanged();
 }
 
 /** Galleries with a live resume, newest read first. */

@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 
-import { recordProgress, RESUME_TTL_MS, snapshot } from "../../src/data/library";
+import { clearLibrary, recordProgress, RESUME_TTL_MS, snapshot } from "../../src/data/library";
 import { getSettings, updateSetting } from "../../src/settings";
 import { resultCard } from "../../src/ui/result-card";
 import { until } from "./async";
@@ -277,5 +277,16 @@ describe("resultCard", () => {
     });
     expect(noTotal.querySelector(".card-resume")?.textContent).toBe("Resume p. 4");
     expect(noTotal.querySelector(".card-progress")).toBeNull();
+  });
+
+  test("clearing the library removes the resume overlay from a mounted card", () => {
+    saveProgress();
+    const article = resultCard(ITEM, new AbortController().signal);
+    expect(article.querySelector(".card-resume")).not.toBeNull();
+
+    clearLibrary();
+
+    expect(article.querySelector(".card-resume")).toBeNull();
+    expect(article.querySelector(".card-progress")).toBeNull();
   });
 });

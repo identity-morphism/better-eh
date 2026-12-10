@@ -12,6 +12,7 @@ import {
   liveLastPage,
   progressRatio,
   snapshot as librarySnapshot,
+  subscribeLibrary,
 } from "../data/library";
 import type { LibraryEntry, LibrarySnapshot } from "../data/library";
 import type { FavoriteMark, ListItem } from "../types";
@@ -273,13 +274,46 @@ export function resultCard(
   if (options.favorite !== false) {
     cover.append(favoriteButton(favorite, signal));
   }
-  const resume = cardResume(item, options);
-  if (resume !== null) {
-    cover.append(resume);
+  let resumeNode = cardResume(item, options);
+  if (resumeNode !== null) {
+    cover.append(resumeNode);
   }
   if (options.cover) {
     cover.append(options.cover);
   }
+
+  // Progress cleared elsewhere (the Continue popover) removes this card's overlay in place;
+  // a fresh snapshot decides, so a record captured at render time cannot outlive its clearing.
+  const repaintResume = (): void => {
+    const next = cardResume(item, { library: librarySnapshot() });
+    const same =
+      (next === null && resumeNode === null) ||
+      (next !== null &&
+        resumeNode !== null &&
+        next.querySelector(".card-resume")?.getAttribute("href") ===
+          resumeNode.querySelector(".card-resume")?.getAttribute("href") &&
+        next.querySelector(".card-resume")?.textContent ===
+          resumeNode.querySelector(".card-resume")?.textContent);
+    if (same) {
+      return;
+    }
+    if (resumeNode !== null) {
+      if (next !== null) {
+        resumeNode.replaceWith(next);
+      } else {
+        resumeNode.remove();
+      }
+    } else if (next !== null) {
+      if (options.cover) {
+        cover.insertBefore(next, options.cover);
+      } else {
+        cover.append(next);
+      }
+    }
+    resumeNode = next;
+  };
+  const unsubscribeResume = subscribeLibrary(repaintResume);
+  signal.addEventListener("abort", unsubscribeResume, { once: true });
 
   const body = el(
     "div",

@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
+import { HTMLElement as LinkedomElement } from "linkedom";
+
 import { recordProgress, snapshot } from "../../src/data/library";
 import { renderTopbar } from "../../src/ui/topbar";
 import { installDom, mountHost } from "./dom";
@@ -26,6 +28,47 @@ function continuePanel(): HTMLElement {
 function openContinue(): HTMLElement {
   host.querySelector<HTMLButtonElement>('[aria-label="Continue reading"]')?.click();
   return continuePanel();
+}
+
+/** Seed the two sample galleries the focus tests rebuild around. */
+function seedTwo(): void {
+  const now = Date.now();
+  recordProgress(
+    "https://e-hentai.org/g/111/aaaa/",
+    {
+      pageUrl: "https://e-hentai.org/s/hash/4-111",
+      pageNum: 4,
+      counterText: "4 / 10",
+      title: "Older",
+    },
+    now,
+  );
+  recordProgress(
+    "https://e-hentai.org/g/222/bbbb/",
+    {
+      pageUrl: "https://e-hentai.org/s/hash/9-222",
+      pageNum: 9,
+      counterText: "9 / 20",
+      title: "Newer",
+    },
+    now + 1000,
+  );
+}
+
+/** Record focus calls instead: linkedom has no document.activeElement to read back. */
+function recordFocus(): { focused: Element[]; restore: () => void } {
+  const focused: Element[] = [];
+  const proto = LinkedomElement.prototype as unknown as { focus: () => void };
+  const originalFocus = proto.focus;
+  proto.focus = function focus(this: HTMLElement): void {
+    focused.push(this);
+  };
+  return {
+    focused,
+    restore: () => {
+      proto.focus = originalFocus;
+    },
+  };
 }
 
 beforeEach(() => {
@@ -120,5 +163,34 @@ describe("continue reading popover", () => {
     expect(panel.querySelector(".continue-item")).toBeNull();
     expect(panel.textContent).toContain("No saved reading positions yet");
     expect(snapshot().size).toBe(0);
+  });
+
+  test("removing a row lands focus on the first remaining row control", () => {
+    seedTwo();
+    const panel = openContinue();
+    const recorded = recordFocus();
+    try {
+      panel.querySelector<HTMLButtonElement>(".continue-remove")?.click();
+    } finally {
+      recorded.restore();
+    }
+
+    const remaining = continuePanel().querySelector(".continue-link");
+    expect(remaining).not.toBeNull();
+    expect(recorded.focused.at(-1)).toBe(remaining ?? undefined);
+  });
+
+  test("clear-all lands focus on the panel title instead of dropping to the page", () => {
+    seedTwo();
+    const panel = openContinue();
+    const recorded = recordFocus();
+    try {
+      panel.querySelector<HTMLButtonElement>(".continue-clear")?.click();
+    } finally {
+      recorded.restore();
+    }
+
+    const title = continuePanel().querySelector(".continue-title");
+    expect(recorded.focused.at(-1)).toBe(title ?? undefined);
   });
 });

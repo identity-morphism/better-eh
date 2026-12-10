@@ -94,9 +94,14 @@ export function continueButton(signal?: AbortSignal): HTMLButtonElement {
   });
   button.append(icon("book"));
 
-  function renderInto(container: HTMLElement, close: () => void): void {
+  function renderInto(container: HTMLElement, close: () => void, refocus = false): void {
     container.replaceChildren();
-    container.append(el("h2", { class: "continue-title", text: "Continue reading" }));
+    const title = el("h2", {
+      class: "continue-title",
+      tabindex: "-1",
+      text: "Continue reading",
+    });
+    container.append(title);
 
     const entries = continueReading();
     if (entries.length === 0) {
@@ -106,21 +111,29 @@ export function continueButton(signal?: AbortSignal): HTMLButtonElement {
           text: "No saved reading positions yet. Pages you read will appear here.",
         }),
       );
-      return;
+    } else {
+      const list = el("div", { class: "continue-list" });
+      for (const entry of entries) {
+        list.append(continueRow(entry, close, () => renderInto(container, close, true)));
+      }
+      container.append(list);
+
+      const clear = buttonEl({ class: "continue-clear", text: "Clear all" });
+      clear.addEventListener("click", () => {
+        clearLibrary();
+        renderInto(container, close, true);
+      });
+      container.append(clear);
     }
 
-    const list = el("div", { class: "continue-list" });
-    for (const entry of entries) {
-      list.append(continueRow(entry, close, () => renderInto(container, close)));
+    // A rebuild removes the button that held focus; falling back to <body> would strand Tab
+    // outside the panel and lose the close-focus return to the Continue button. Land on the
+    // first remaining row control, or on the title when the list is empty.
+    if (refocus) {
+      const target =
+        container.querySelector<HTMLElement>(".continue-link, .continue-remove") ?? title;
+      target.focus();
     }
-    container.append(list);
-
-    const clear = buttonEl({ class: "continue-clear", text: "Clear all" });
-    clear.addEventListener("click", () => {
-      clearLibrary();
-      renderInto(container, close);
-    });
-    container.append(clear);
   }
 
   const popover = bindPopover(

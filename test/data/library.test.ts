@@ -15,6 +15,7 @@ import {
   RESUME_TTL_MS,
   saveResume,
   snapshot,
+  subscribeLibrary,
 } from "../../src/data/library";
 import { storedValue } from "../setup";
 
@@ -157,6 +158,44 @@ describe("library store", () => {
     expect(getResume(GALLERY)?.pageNum).toBe(2);
   });
 
+  test("a viewer counter refreshes an inferred page total that metadata cannot shrink", () => {
+    // 25 is the parser's thumbnail-count fallback when no Length row exists.
+    rememberGallery(GALLERY, { title: "Alpha", pageCount: 25 });
+    recordProgress(GALLERY, {
+      pageUrl: "https://e-hentai.org/s/hash/26",
+      pageNum: 26,
+      counterText: "26 / 60",
+    });
+    expect(getLibraryEntry(GALLERY)?.pageCount).toBe(60);
+
+    rememberGallery(GALLERY, { pageCount: 25 });
+    expect(getLibraryEntry(GALLERY)?.pageCount).toBe(60);
+
+    recordProgress(GALLERY, {
+      pageUrl: "https://e-hentai.org/s/hash/27",
+      pageNum: 27,
+      counterText: "27",
+    });
+    expect(getLibraryEntry(GALLERY)?.pageCount).toBe(60);
+  });
+
+  test("clearing progress notifies subscribers until unsubscribed", () => {
+    let calls = 0;
+    const unsubscribe = subscribeLibrary(() => {
+      calls += 1;
+    });
+    saveResume(GALLERY, page(3));
+    expect(calls).toBe(0);
+
+    clearResume(GALLERY);
+    expect(calls).toBe(1);
+
+    unsubscribe();
+    saveResume(GALLERY, page(4));
+    clearLibrary();
+    expect(calls).toBe(1);
+  });
+
   test("progressRatio clamps to the page total and needs one", () => {
     recordProgress(GALLERY, page(25, 50));
     const entry = getLibraryEntry(GALLERY);
@@ -195,6 +234,37 @@ describe("legacy resume migration", () => {
     // A second read now comes from the library store alone.
     expect(snapshot().get(libraryKey("123456", "abcdef1234"))?.lastPage?.num).toBe(17);
     expect(snapshot().size).toBe(1);
+  });
+
+  test("a refused library write keeps the legacy key for the next read", () => {
+    const savedAt = Date.now() - 1000;
+    GM_setValue(LEGACY_KEY, {
+      "123456/abcdef1234": {
+        pageUrl: "https://e-hentai.org/s/hash/17-7",
+        pageNum: 17,
+        counterText: "17 / 42",
+        savedAt,
+      },
+    });
+    const realSetValue = globalThis.GM_setValue;
+    Object.assign(globalThis, {
+      GM_setValue: (key: string, value: Parameters<typeof realSetValue>[1]) => {
+        if (key !== LIBRARY_KEY) {
+          realSetValue(key, value);
+        }
+      },
+    });
+    try {
+      // The migration still answers this read from the merged records…
+      expect(getResume(GALLERY)?.pageNum).toBe(17);
+      // …but nothing was proven persisted, so the only copy is not deleted.
+      expect(storedValue(LEGACY_KEY)).not.toBeNull();
+    } finally {
+      Object.assign(globalThis, { GM_setValue: realSetValue });
+    }
+
+    expect(getResume(GALLERY)?.pageNum).toBe(17);
+    expect(storedValue(LEGACY_KEY)).toBeNull();
   });
 
   test("migration never rewinds a newer library record", () => {

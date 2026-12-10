@@ -1,6 +1,6 @@
 import type { CommentTransports, GalleryActionDeps } from "../data/gallery-actions";
 import { voteTag } from "../data/gallery-actions";
-import { clearResume, getResume, rememberGallery } from "../data/library";
+import { clearResume, getResume, rememberGallery, subscribeLibrary } from "../data/library";
 import type { MyTagChange } from "../data/my-tags";
 import { applyMyTag, lookupUserTag, preloadUserTags, removeUserTag } from "../data/my-tags";
 import type { DocumentOptions, HtmlResponse } from "../fetch/loader";
@@ -230,27 +230,42 @@ function primaryAction(
     title: "Clear saved reading position",
   });
   const group = el("span", { class: "gallery-resume-group" }, link, clear);
+  let resumed = true;
+  const revert = (): void => {
+    if (!resumed) {
+      return;
+    }
+    resumed = false;
+    if (read === null) {
+      group.replaceWith(el("span", { class: "btn is-disabled", text: "No pages" }));
+      return;
+    }
+    // The button reverts to the plain Read action in the same spot, so focus is not lost.
+    link.classList.remove("gallery-resume");
+    link.removeAttribute("title");
+    link.href = read.href;
+    const label = link.querySelector("span");
+    if (label !== null) {
+      label.textContent = read.label;
+    }
+    clear.remove();
+  };
   clear.addEventListener(
     "click",
     () => {
       clearResume(data.url);
       showToast("Saved reading position cleared");
-      if (read === null) {
-        group.replaceWith(el("span", { class: "btn is-disabled", text: "No pages" }));
-        return;
-      }
-      // The button reverts to the plain Read action in the same spot, so focus is not lost.
-      link.classList.remove("gallery-resume");
-      link.removeAttribute("title");
-      link.href = read.href;
-      const label = link.querySelector("span");
-      if (label !== null) {
-        label.textContent = read.label;
-      }
-      clear.remove();
+      revert();
     },
     { signal: ctx.signal },
   );
+  // Clearing progress elsewhere (the Continue popover) reverts this button without a reload.
+  const unsubscribe = subscribeLibrary(() => {
+    if (getResume(data.url) === null) {
+      revert();
+    }
+  });
+  ctx.signal.addEventListener("abort", unsubscribe, { once: true });
   return group;
 }
 
