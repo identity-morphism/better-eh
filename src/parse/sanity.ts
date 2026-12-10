@@ -23,14 +23,36 @@ import type { UconfigSection } from "./uconfig";
  * rather than forcing a cast at the call site. The viewer check itself needs no document.
  */
 
-/** A viewer page must resolve the current page's image. */
+/**
+ * A viewer page must still carry some viewer structure: an image, a page total, or a link.
+ *
+ * The image alone is deliberately not gated: a missing image is a broken-image retry (the `nl`
+ * ladder owns it), not a layout break, and ejecting the whole reader to the native page for one bad
+ * image would lose the retry affordance the site itself offers. Real layouts vary in which markers
+ * they carry (the next-fallback layout has an image and navigation but no counter or gallery link),
+ * so the gate fires only when every marker is gone. `prevHref` is not a marker: the parser
+ * synthesizes it from the URL for any page after the first, markup or not.
+ */
 export function assertViewerPage(data: PageData): void {
-  if (data.imgSrc === null || data.imgSrc.trim() === "") {
-    throw new ParseMismatchError("the page image is missing");
+  if (
+    data.imgSrc === null &&
+    data.totalPages === null &&
+    data.galleryHref === null &&
+    data.nextHref === null &&
+    data.firstHref === null &&
+    data.lastHref === null
+  ) {
+    throw new ParseMismatchError("the viewer layout markers are missing");
   }
 }
 
-/** A gallery page must have page thumbnails and a parsed title. */
+/**
+ * A gallery page must resolve its page thumbnails.
+ *
+ * This is the one layout gate for galleries (the parser does not throw): a layout the selectors no
+ * longer know leaves no thumbnail row, and rendering that as an empty gallery would present a dead
+ * page as real, so the app hands the reader the site's own page instead.
+ */
 export function assertGalleryPage(data: GalleryData): void {
   if (data.thumbs.length === 0) {
     throw new ParseMismatchError("the page thumbnails are missing");

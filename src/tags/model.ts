@@ -175,7 +175,7 @@ export function termTagIdentity(term: SearchTerm): string | null {
 /** Identity of a term for expression matching: sign, quoting and exact markers do not matter. */
 export function termIdentity(term: SearchTerm): string {
   const tag = termTagIdentity(term);
-  return tag ?? `v\u0000${fold(term.value)}`;
+  return tag === null ? `v\u0000${fold(term.value)}` : `t\u0000${tag}`;
 }
 
 function blankTerm(position: number): SearchTerm {

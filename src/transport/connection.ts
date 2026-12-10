@@ -24,14 +24,14 @@ export interface NavigatorLike {
 }
 
 /** The browser's connection snapshot, or undefined when the API is absent. */
-export function connectionInfo(
+function connectionInfo(
   nav: NavigatorLike = globalThis.navigator as unknown as NavigatorLike,
 ): NetworkConnectionInfo | undefined {
   return nav.connection;
 }
 
 /** True for a 2G-class effective type. */
-export function isSlowLink(connection: NetworkConnectionInfo | undefined): boolean {
+function isSlowLink(connection: NetworkConnectionInfo | undefined): boolean {
   return connection?.effectiveType === "slow-2g" || connection?.effectiveType === "2g";
 }
 

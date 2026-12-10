@@ -226,17 +226,24 @@ interface SavedTagNext {
 
 /** POST one `setusertag` update for an id the page exposed. */
 async function saveUserTag(deps: MyTagDeps, id: number, next: SavedTagNext): Promise<void> {
-  const post = deps.post ?? ((url: string, body: unknown) => postTagJson(url, body, deps.signal));
-  const data = await post(siteApiUrl(deps.config.apiUrl, "Tag request refused"), {
-    method: "setusertag",
-    apiuid: deps.config.apiUid,
-    apikey: deps.config.apiKey,
-    tagid: id,
-    tagwatch: next.watched ? 1 : 0,
-    taghide: next.hidden ? 1 : 0,
-    tagcolor: next.color,
-    tagweight: next.weight,
-  });
+  const post =
+    deps.post ??
+    ((url: string, body: unknown, signal?: AbortSignal) =>
+      postTagJson(url, body, signal ?? deps.signal));
+  const data = await post(
+    siteApiUrl(deps.config.apiUrl, "Tag request refused"),
+    {
+      method: "setusertag",
+      apiuid: deps.config.apiUid,
+      apikey: deps.config.apiKey,
+      tagid: id,
+      tagwatch: next.watched ? 1 : 0,
+      taghide: next.hidden ? 1 : 0,
+      tagcolor: next.color,
+      tagweight: next.weight,
+    },
+    deps.signal,
+  );
   assertApiOk(data, "Could not save tag");
 }
 

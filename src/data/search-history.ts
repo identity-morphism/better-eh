@@ -5,7 +5,7 @@
  * stored twice), capped, and expiring. Named quick tags live in `quick-tags`.
  */
 
-import { DAY_MS } from "../guards";
+import { DAY_MS, isRecord } from "../guards";
 import { STORAGE_KEYS } from "../storage-keys";
 import { createListStore } from "../store";
 import { collapseWhitespace } from "../strings";
@@ -21,11 +21,7 @@ interface RecentQuery {
 }
 
 function isRecent(value: unknown): value is RecentQuery {
-  if (typeof value !== "object" || value === null) {
-    return false;
-  }
-  const record = value as Record<string, unknown>;
-  return typeof record.text === "string" && typeof record.usedAt === "number";
+  return isRecord(value) && typeof value.text === "string" && typeof value.usedAt === "number";
 }
 
 /** The stored list reduced to valid recent queries; anything else is an empty list. */

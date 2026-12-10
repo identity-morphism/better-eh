@@ -35,7 +35,7 @@ export type KeyMap = Record<KeyAction, string[]>;
  * binding stores that key, never a modifier combination.
  */
 export const MAX_KEYS_PER_ACTION = 8;
-export const MAX_KEY_LENGTH = 32;
+const MAX_KEY_LENGTH = 32;
 
 /** `KeyboardEvent.key` values that modify another key; capture ignores them. */
 export const MODIFIER_KEYS: ReadonlySet<string> = new Set([

@@ -88,6 +88,7 @@ function harness(respond: (url: string) => Response) {
     purgeQueue: () => {
       purges += 1;
     },
+    noteThrottled: () => undefined,
   });
   return { loader: pageLoader, calls, requests, purges: () => purges };
 }
@@ -216,6 +217,7 @@ describe("PageLoader.document in flight", () => {
       parseHtml: (text) => parseDocument(text),
       parseViewer: (doc, url) => parseViewer(doc, url),
       purgeQueue: () => undefined,
+      noteThrottled: () => undefined,
     });
 
     const first = pageLoader.document(GALLERY_URL);
@@ -248,10 +250,46 @@ describe("PageLoader.document in flight", () => {
       parseHtml: (text) => parseDocument(text),
       parseViewer: (doc, url) => parseViewer(doc, url),
       purgeQueue: () => undefined,
+      noteThrottled: () => undefined,
     });
 
     const pending = pageLoader.document(GALLERY_URL);
     pageLoader.invalidate(GALLERY_URL);
+    gate.resolve(await mat(htmlResponse(html)));
+    const stale = await pending;
+
+    const refetched = await pageLoader.document(GALLERY_URL);
+    expect(refetched.doc).not.toBe(stale.doc);
+    expect(calls).toEqual([GALLERY_URL, GALLERY_URL]);
+  });
+
+  test("a barred load stays barred across a flood of later invalidations", async () => {
+    const html = await fixtureHtml("gallery.html");
+    const calls: string[] = [];
+    const gate = Promise.withResolvers<MaterializedResponse>();
+    let firstRequest = true;
+    const pageLoader = createPageLoader({
+      request: (url) => {
+        calls.push(url);
+        if (firstRequest) {
+          firstRequest = false;
+          return gate.promise;
+        }
+        return mat(htmlResponse(html));
+      },
+      parseHtml: (text) => parseDocument(text),
+      parseViewer: (doc, url) => parseViewer(doc, url),
+      purgeQueue: () => undefined,
+      noteThrottled: () => undefined,
+    });
+
+    const pending = pageLoader.document(GALLERY_URL);
+    pageLoader.invalidate(GALLERY_URL);
+    // Bars prune by live-load reach, never by count: flooding sixty later invalidations must
+    // not forget the bar this in-flight load depends on.
+    for (let index = 0; index < 60; index++) {
+      pageLoader.invalidate(`https://e-hentai.org/other-${index}`);
+    }
     gate.resolve(await mat(htmlResponse(html)));
     const stale = await pending;
 
@@ -277,6 +315,7 @@ describe("PageLoader.document in flight", () => {
       parseHtml: (text) => parseDocument(text),
       parseViewer: (doc, url) => parseViewer(doc, url),
       purgeQueue: () => undefined,
+      noteThrottled: () => undefined,
     });
 
     const first = pageLoader.document(GALLERY_URL);
@@ -305,6 +344,7 @@ describe("PageLoader.document in flight", () => {
       parseHtml: (text) => parseDocument(text),
       parseViewer: (doc, url) => parseViewer(doc, url),
       purgeQueue: () => undefined,
+      noteThrottled: () => undefined,
     });
 
     const pending = pageLoader.document(GALLERY_URL);
@@ -337,6 +377,7 @@ describe("PageLoader.document in flight", () => {
       parseHtml: (text) => parseDocument(text),
       parseViewer: (doc, url) => parseViewer(doc, url),
       purgeQueue: () => undefined,
+      noteThrottled: () => undefined,
     });
 
     const controller = new AbortController();
@@ -363,6 +404,7 @@ describe("PageLoader.document in flight", () => {
       parseHtml: (text) => parseDocument(text),
       parseViewer: (doc, url) => parseViewer(doc, url),
       purgeQueue: () => undefined,
+      noteThrottled: () => undefined,
     });
 
     const controller = new AbortController();
@@ -401,6 +443,7 @@ describe("PageLoader.document in flight", () => {
       parseHtml: (text) => parseDocument(text),
       parseViewer: (doc, url) => parseViewer(doc, url),
       purgeQueue: () => undefined,
+      noteThrottled: () => undefined,
     });
 
     const controller = new AbortController();
@@ -501,6 +544,7 @@ describe("PageLoader.viewerPage in flight", () => {
       parseHtml: (text) => parseDocument(text),
       parseViewer: (doc, url) => parseViewer(doc, url),
       purgeQueue: () => undefined,
+      noteThrottled: () => undefined,
     });
 
     const first = pageLoader.viewerPage(VIEWER_URL);
@@ -529,6 +573,7 @@ describe("PageLoader.viewerPage in flight", () => {
       parseHtml: (text) => parseDocument(text),
       parseViewer: (doc, url) => parseViewer(doc, url),
       purgeQueue: () => undefined,
+      noteThrottled: () => undefined,
     });
 
     const pending = pageLoader.viewerPage(VIEWER_URL);
@@ -557,6 +602,7 @@ describe("PageLoader.viewerPage in flight", () => {
       parseHtml: (text) => parseDocument(text),
       parseViewer: (doc, url) => parseViewer(doc, url),
       purgeQueue: () => undefined,
+      noteThrottled: () => undefined,
     });
     gates.set(VIEWER_URL, Promise.withResolvers<MaterializedResponse>());
     gates.set(OTHER_VIEWER_URL, Promise.withResolvers<MaterializedResponse>());
@@ -591,6 +637,7 @@ describe("PageLoader.viewerPage in flight", () => {
       parseHtml: (text) => parseDocument(text),
       parseViewer: (doc, url) => parseViewer(doc, url),
       purgeQueue: () => undefined,
+      noteThrottled: () => undefined,
     });
 
     const controller = new AbortController();
@@ -635,6 +682,7 @@ describe("PageLoader.viewerPage cancellation", () => {
       parseHtml: parseDocument,
       parseViewer: (doc, url) => parseViewer(doc, url),
       purgeQueue: () => undefined,
+      noteThrottled: () => undefined,
     });
 
     const owner = new AbortController();
@@ -663,6 +711,7 @@ describe("PageLoader.viewerPage cancellation", () => {
       parseHtml: parseDocument,
       parseViewer: (doc, url) => parseViewer(doc, url),
       purgeQueue: () => undefined,
+      noteThrottled: () => undefined,
     });
 
     const owner = new AbortController();

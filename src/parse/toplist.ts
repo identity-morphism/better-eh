@@ -80,7 +80,7 @@ export interface ToplistCategory {
 export type ToplistPage = ToplistOverview | ToplistCategory;
 
 /** The seven ranked categories and the tens digit of their `tl` values. */
-const CATEGORIES: ReadonlyArray<{ base: number; name: string }> = [
+const RANK_CATEGORIES: ReadonlyArray<{ base: number; name: string }> = [
   { base: 10, name: "Galleries" },
   { base: 20, name: "Uploader" },
   { base: 30, name: "Tagging" },
@@ -153,7 +153,7 @@ function buildTabs(sources: readonly TabSource[], requested: string | null): Top
 function catalogueSources(url: string): TabSource[] {
   const base = safeUrl(url);
   const sources: TabSource[] = [];
-  for (const category of CATEGORIES) {
+  for (const category of RANK_CATEGORIES) {
     for (const period of PERIODS) {
       const key = String(category.base + Number.parseInt(period.digit, 10));
       const path = `${SITE_PATHS.toplist}?tl=${key}`;

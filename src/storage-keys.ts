@@ -20,5 +20,3 @@ export const STORAGE_KEYS = {
   tagUsage: "eh:tag-usage:v1",
   tagCompletions: "eh:tag-completions:v1",
 } as const;
-
-export type StorageKeyName = keyof typeof STORAGE_KEYS;

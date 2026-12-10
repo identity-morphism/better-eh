@@ -42,6 +42,29 @@ export function classifyResponse(status: number, text: string): ResponseKind {
 }
 
 /**
+ * Apply a classified throttle outcome: purge queued speculation below critical and pause it.
+ *
+ * A `rate-limit` kind also throws `RateLimitedError` (the page itself was refused); a
+ * `throttle-notice` on a 2xx page only purges and pauses, because legitimate pages quote the
+ * phrase. Every other kind is a no-op. The loader and `post` share this one policy.
+ */
+export function noteThrottleKind(
+  kind: ResponseKind,
+  text: string,
+  hooks: { purge: () => void; noteThrottled: () => void },
+): void {
+  if (kind === "rate-limit") {
+    hooks.purge();
+    hooks.noteThrottled();
+    throw new RateLimitedError(text);
+  }
+  if (kind === "throttle-notice") {
+    hooks.purge();
+    hooks.noteThrottled();
+  }
+}
+
+/**
  * Send a POST through the request queue.
  *
  * Every mutation on the site is the same request: session cookie, critical priority, and a
@@ -70,18 +93,12 @@ async function post(
   if (kind === "login") {
     throw new LoginRequiredError();
   }
-  if (kind === "rate-limit") {
-    net.purgeBelow("critical");
-    net.noteThrottled();
-    throw new RateLimitedError(raw.text);
-  }
-  if (kind === "throttle-notice") {
-    // A 2xx page quoting the throttle phrase is a successful response that happens to mention
-    // the site's limits (a just-posted comment can quote them): stop queued speculation, but
-    // the mutation itself landed, so its result stands.
-    net.purgeBelow("critical");
-    net.noteThrottled();
-  }
+  // A throttle-notice on a 2xx quoting page only purges speculation (the mutation landed and
+  // its result stands); noteThrottleKind throws for a refused rate-limit.
+  noteThrottleKind(kind, raw.text, {
+    purge: () => net.purgeBelow("critical"),
+    noteThrottled: () => net.noteThrottled(),
+  });
   if (!raw.ok) {
     throw new HttpError(raw.status, url, options.failure);
   }
@@ -171,7 +188,7 @@ const LIMIT_PATTERNS = [
 ];
 
 /** True when the body is the site's throttling or ban notice rather than a page. */
-export function isRateLimitText(text: string): boolean {
+function isRateLimitText(text: string): boolean {
   return LIMIT_PATTERNS.some((pattern) => pattern.test(text));
 }
 

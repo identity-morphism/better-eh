@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { updateSetting } from "../../src/settings";
 import { el } from "../../src/ui/dom";
+import { createPagedRegion } from "../../src/ui/infinite-scroll";
 import type { CursorPage } from "../../src/ui/page-cursor";
-import { createPagedRegion } from "../../src/ui/paged-region";
 import { installDom, mountHost } from "./dom";
 import { installTestObservers, lastObserver, settle } from "./observers";
 

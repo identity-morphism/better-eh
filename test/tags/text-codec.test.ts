@@ -123,4 +123,11 @@ describe("gunzipText", () => {
     });
     expect(await gunzipText(new Uint8Array(gzipSync(text, { level: 9 })))).toBe(text);
   });
+
+  test("rejects a body that expands past the decompressed cap", async () => {
+    // A few kilobytes on the wire, megabytes expanded: the cap must stop the inflation, not
+    // merely bound the compressed size the mirror already checked.
+    const bomb = gzipSync(Buffer.alloc(8 * 1024 * 1024 + 1, 0x61), { level: 9 });
+    await expect(gunzipText(new Uint8Array(bomb))).rejects.toThrow("exceeds");
+  });
 });

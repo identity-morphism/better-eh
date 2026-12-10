@@ -150,7 +150,7 @@ describe("the userscript storage adapter", () => {
     expect(failures).toBe(0);
   });
 
-  test("reports a refused store write once per listener and returns false", () => {
+  test("reports every refused store write and returns false", () => {
     let failures = 0;
     const stop = onStorageFailure(() => {
       failures += 1;
@@ -161,9 +161,10 @@ describe("the userscript storage adapter", () => {
     const store = numbersStore(gmStorage());
 
     expect(store.write([1])).toBe(false);
+    expect(store.write([2])).toBe(false);
     stop();
 
-    expect(failures).toBe(1);
+    expect(failures).toBe(2);
   });
 
   test("contains a throwing manager on read but lets write and remove throw", () => {

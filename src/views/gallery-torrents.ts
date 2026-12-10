@@ -1,6 +1,5 @@
-import type { TorrentInfo } from "../data/gallery-torrents";
 import { loadTorrentInfo } from "../data/gallery-torrents";
-import type { GalleryTorrent, GalleryTorrentsPage } from "../parse/gallery-torrents";
+import type { GalleryTorrent, GalleryTorrentsPage, TorrentInfo } from "../parse/gallery-torrents";
 import { buttonEl, countText, el, factRow } from "../ui/dom";
 import { galleryBackLink, pageScaffold } from "../ui/page-scaffold";
 import { createPendingAction } from "../ui/pending-action";

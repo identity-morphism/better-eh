@@ -12,7 +12,7 @@ import {
 import { categoryPathBit } from "../routes/identity";
 import type { RouteOf } from "../routes/types";
 import { STORAGE_KEYS } from "../storage-keys";
-import { createStore, gmStorage } from "../store";
+import { createStore } from "../store";
 
 const VERSION = 1;
 
@@ -49,25 +49,19 @@ function normalizeStoredFilters(value: unknown): Partial<SearchFilters> {
   return out;
 }
 
-const filters = createStore<Partial<SearchFilters>>(
-  {
-    key: STORAGE_KEYS.listFilters,
-    version: VERSION,
-    empty: () => ({}),
-    decode: normalizeStoredFilters,
-  },
-  gmStorage(),
-);
+const filters = createStore<Partial<SearchFilters>>({
+  key: STORAGE_KEYS.listFilters,
+  version: VERSION,
+  empty: () => ({}),
+  decode: normalizeStoredFilters,
+});
 
-const panel = createStore<boolean>(
-  {
-    key: STORAGE_KEYS.listFiltersPanel,
-    version: VERSION,
-    empty: () => false,
-    decode: (value) => (typeof value === "boolean" ? value : false),
-  },
-  gmStorage(),
-);
+const panel = createStore<boolean>({
+  key: STORAGE_KEYS.listFiltersPanel,
+  version: VERSION,
+  empty: () => false,
+  decode: (value) => (typeof value === "boolean" ? value : false),
+});
 
 /** The saved filters, or empty filters when nothing has been stored yet. */
 function getListFilters(): SearchFilters {

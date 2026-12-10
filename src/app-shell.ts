@@ -626,6 +626,7 @@ export function createAppShell(routeView: (route: Route) => RouteView<unknown>):
     view.seed(initialRoute, initial);
     ensureShell();
     // The shell owns the body now, so a refused write can be reported instead of vanishing.
+    // The store emits on every refusal; the reader is told once per session.
     let storageWarned = false;
     onStorageFailure(() => {
       if (storageWarned) {

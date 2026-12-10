@@ -52,14 +52,14 @@ export function parsePageFileInfo(label: string): PageFileInfo {
         : 1;
   const bytes =
     size !== null && Number.isFinite(value) && value > 0 ? Math.round(value * factor) : null;
-  const dimensions = FILE_DIMENSIONS.exec(label);
-  const width = dimensions === null ? null : Number(dimensions[1]);
-  const height = dimensions === null ? null : Number(dimensions[2]);
+  const match = FILE_DIMENSIONS.exec(label);
+  const width = match === null ? null : Number(match[1]);
+  const height = match === null ? null : Number(match[2]);
   return {
     label,
     bytes,
-    width: width !== null && width > 0 ? width : null,
-    height: height !== null && height > 0 ? height : null,
+    dimensions:
+      width !== null && height !== null && width > 0 && height > 0 ? { width, height } : null,
   };
 }
 
