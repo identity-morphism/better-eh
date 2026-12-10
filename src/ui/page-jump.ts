@@ -199,9 +199,12 @@ export function bindPageJump(anchor: HTMLElement, deps: PageJumpDeps): PageJumpC
     });
     const go = buttonEl({ class: "page-jump-go", type: "submit", text: "Go" });
     const error = el("p", { class: "page-jump-error", role: "alert", hidden: "hidden" });
+    // The error sits above the row: the form is anchored to the bottom edge, so a line below
+    // the row would push the field upward every time an error appears.
     const form = el(
       "form",
       { class: "page-jump-edit", novalidate: "" },
+      error,
       el(
         "span",
         { class: "page-jump-row" },
@@ -211,7 +214,6 @@ export function bindPageJump(anchor: HTMLElement, deps: PageJumpDeps): PageJumpC
           : el("span", { class: "page-jump-total", "aria-hidden": "true", text: `/ ${total}` }),
         go,
       ),
-      error,
     );
     edit = form;
     anchor.hidden = true;
