@@ -3,7 +3,7 @@
  *
  * A viewer document carries only the current page's links, so the first jump fetches the gallery
  * document (background priority) and reads its thumbnails. Thumbs are cached per gallery for the
- * reader session — a later jump to a page whose thumbnail page was already fetched costs no
+ * reader session, so a later jump to a page whose thumbnail page was already fetched costs no
  * request. Galleries paginate their thumbnails, so a jump beyond the fetched range costs one extra
  * fetch of the exact thumbnail page (`?p=<index>`) holding the target page.
  */
@@ -127,7 +127,7 @@ export async function resolvePageHref(
  * The cached thumbnails of the fetched thumb page holding `currentPage`, for the reader rail.
  *
  * A gallery whose loaded pages do not hold the current page still has a loaded page to show, so the
- * earliest fetched page stands in. Nothing fetched yet — or a gallery never seen — reads as no
+ * earliest fetched page stands in. Nothing fetched yet (or a gallery never seen) reads as no
  * thumbnails, and the rail stays hidden. Fetching stays `resolvePageHref`'s job alone.
  */
 export function loadedThumbs(galleryUrl: string, currentPage: number): readonly GalleryThumb[] {

@@ -15,7 +15,10 @@ export interface SignPresentation {
   readonly state: string;
   readonly chipClass: string;
   readonly action: string;
-  /** Phrase that completes "… — …" in a tooltip and accessible name. */
+  /**
+   * Phrase appended after the tag name in a tooltip and accessible name (for example, "in the
+   * search").
+   */
   readonly searchState: string;
 }
 

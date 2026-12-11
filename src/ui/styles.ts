@@ -12,7 +12,7 @@ let injected = false;
  * Inject the one compiled stylesheet once per document.
  *
  * The bundle is a single Tailwind output in which the reader sheet (`src/style.css`) sits in the
- * final `reader` layer, so reader rules outrank app components and utilities by layer order — no
+ * final `reader` layer, so reader rules outrank app components and utilities by layer order; no
  * second, unlayered sheet is needed to win that contest. The sentinel and attribute let the shell's
  * site-stylesheet sweep spare the sheet however the manager inserted it.
  */

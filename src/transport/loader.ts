@@ -309,7 +309,7 @@ export function createPageLoader(deps: PageLoaderDeps): PageLoader {
         entry.keys.add(finalUrl);
 
         // Classify every response before its status. A non-2xx throttle rejects and purges; a
-        // throttle phrase on a 2xx page only purges — legitimate pages quote the phrase, so
+        // throttle phrase on a 2xx page only purges: legitimate pages quote the phrase, so
         // the page itself stands or falls by the checks below.
         const kind = classifyResponse(response.status, text);
         noteThrottleKind(kind, text, {

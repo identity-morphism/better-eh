@@ -506,7 +506,7 @@ export function renderFavorites(
     data.items.length === 0
       ? statePanel({
           text: searching
-            ? `No favorites match “${data.search}”.`
+            ? `No favorites match "${data.search}".`
             : data.active === "all"
               ? "You have no favorites yet."
               : "This folder has no favorites yet.",

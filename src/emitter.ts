@@ -3,8 +3,8 @@ import { recordError } from "./log";
 /**
  * The one listener contract behind in-app change notifications.
  *
- * Every surface that repaints after a write — settings, quick tags, the search draft, a favorites
- * selection, a cached snapshot — needs the same three mechanics: a listener set, an unsubscribe
+ * Every surface that repaints after a write (settings, quick tags, the search draft, a favorites
+ * selection, a cached snapshot) needs the same three mechanics: a listener set, an unsubscribe
  * function, and a notify loop. Owning them once keeps iteration and teardown identical instead of
  * five near-copies drifting apart.
  */

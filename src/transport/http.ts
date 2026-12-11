@@ -24,7 +24,7 @@ export type ResponseKind = "ok" | "login" | "rate-limit" | "throttle-notice";
  * The site answers a dead session with HTTP 200 and its login form, so the login check runs on the
  * text alone and first. A throttle phrase on a non-2xx response is a throttle (`rate-limit`: purge
  * and reject). The same phrase on a 2xx page is only a notice (`throttle-notice`): legitimate pages
- * quote it — a gallery comment can contain the very words — so callers purge queued speculation but
+ * quote it (a gallery comment can contain the very words), so callers purge queued speculation but
  * let the page itself stand or fall by its own markup checks.
  */
 export function classifyResponse(status: number, text: string): ResponseKind {

@@ -193,7 +193,7 @@ export function icon(name: IconName, filled = false): SVGSVGElement {
 }
 
 /**
- * Run `fn` when `signal` aborts — immediately, if it already has — exactly once.
+ * Run `fn` when `signal` aborts (immediately, if it already has), exactly once.
  *
  * Registering a bare abort listener misses the already-aborted case, which teardown code then has
  * to special-case at every site.
@@ -209,7 +209,7 @@ export function whenAborted(signal: AbortSignal, fn: () => void): void {
 /**
  * Run `fn` on the first user input (scroll gesture, tap, or key) on `target`, exactly once.
  *
- * Scroll takeovers — a history restore, an anchor landing — each need the same quartet of passive
+ * Scroll takeovers (a history restore, an anchor landing) each need the same quartet of passive
  * listeners and the same "stop the moment the user reaches for the page" rule. Returns the disposer
  * that drops them when the takeover finishes on its own.
  */

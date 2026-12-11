@@ -48,7 +48,7 @@ export interface InfiniteScrollHandle {
  * This module is the one sentinel implementation shared by the listing views and the reader's
  * continuous mode: it owns what the user sees, the status line, the retry button and the Load more
  * escape hatch. A single gesture stops after {@link InfiniteScrollOptions.maxChainedPages}; the
- * sentinel then offers “Load more”, so a jump to the end of a huge gallery cannot fetch every
+ * sentinel then offers "Load more", so a jump to the end of a huge gallery cannot fetch every
  * remaining page in one burst. A failed request stops the chain until the user retries, which is
  * why the sentinel carries its own retry button instead of leaning on the view's error handling.
  */
@@ -93,7 +93,7 @@ export function infiniteScroll<T>({
         return;
       }
       // The sentinel left the pre-fetch range: the next entry is a fresh gesture, so its chain
-      // budget starts over — including one that ended on Load more.
+      // budget starts over, including one that ended on Load more.
       chained = 0;
       if (!more.hidden) {
         more.hidden = true;
@@ -277,7 +277,7 @@ interface PagedRegionOptions<T> {
  * the undo callback each append returns, so leaving infinite mode removes exactly what it added.
  * The initial mode is drawn immediately, so the view never paints a pager the controller then
  * replaces. The returned handle fetches the next page on demand (null in paged mode), so a view
- * that must reach a later page — the gallery anchor landing — drives the same sentinel the history
+ * that must reach a later page (the gallery anchor landing) drives the same sentinel the history
  * restore registers, rather than mirroring its registration to capture it.
  */
 export function createPagedRegion<T>({

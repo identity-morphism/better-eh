@@ -6,7 +6,7 @@
  * the address and cancelling the saved-position restore. What happens next depends on the anchor
  * kind (see `GalleryAnchor`): a block already shown is left to the restore unless the paged remount
  * still owes its scroll; a missing block is reached by appending pages in infinite mode, or by
- * replacing to its paged address — re-anchoring as `paged-remount` — in paged mode or when it lies
+ * replacing to its paged address (re-anchoring as `paged-remount`) in paged mode or when it lies
  * before the shown range.
  */
 

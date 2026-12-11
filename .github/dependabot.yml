@@ -25,8 +25,8 @@ updates:
       #
       # Bump the pin by hand (both places in package.json: the `bun` devDependency and
       # `packageManager`), then run `bun run check && bun run test`. A newer canary tip
-      # once failed the lint gate on its own; only land a bump whose gates pass — roughly
-      # quarterly, or when stable Bun ships `lint` and the pin can go away entirely.
+      # once failed the lint gate on its own; only land a bump whose gates pass, roughly
+      # quarterly or when stable Bun ships `lint` and the pin can go away entirely.
       - dependency-name: bun
   - package-ecosystem: github-actions
     directory: "/"

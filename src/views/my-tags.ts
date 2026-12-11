@@ -102,7 +102,7 @@ export function renderMyTags(
   const reloadUnlessOtherDirty = (exceptKey?: string): void => {
     for (const [key, check] of dirtyChecks) {
       if (key !== exceptKey && check()) {
-        showToast("Done. Unsaved edits on other rows were kept — reload the page when ready.");
+        showToast("Done. Unsaved edits on other rows were kept. Reload the page when ready.");
         return;
       }
     }

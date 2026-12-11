@@ -2,8 +2,8 @@
  * Live-site parser canary.
  *
  * Fixtures are frozen copies of pages the site served once. This script fetches a handful of public
- * pages the app owns — a listing, the popular tab, a gallery, one of its pages, the toplist and the
- * news page — and runs the same parsers and sanity assertions the app uses, so a markup change is
+ * pages the app owns (a listing, the popular tab, a gallery, one of its pages, the toplist and the
+ * news page) and runs the same parsers and sanity assertions the app uses, so a markup change is
  * reported before a reader hits the native fallback. It is advisory: the scheduled workflow opens
  * an issue instead of failing a pull request.
  *

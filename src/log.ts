@@ -53,7 +53,7 @@ export function recordError(error: unknown, source = "error"): void {
 /**
  * Whether debug lines reach the console. Settings owns the preference; it registers the gate here
  * once at startup so this module needs no settings import (settings imports the emitter, and the
- * emitter records through this module — a static cycle either way round).
+ * emitter records through this module, a static cycle either way round).
  */
 let debugGate: () => boolean = () => false;
 

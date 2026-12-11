@@ -458,7 +458,7 @@ export function mountViewer(
   ui.elCounter.addEventListener("click", () => pageJump.toggle(), { signal: ctx.signal });
 
   // Thumbnail rail beside the prefetch strip: tiles for the thumb page the jump cache has
-  // loaded, whatever the reader mode. It fetches nothing itself — the mount warm below (or
+  // loaded, whatever the reader mode. It fetches nothing itself: the mount warm below (or
   // the first jump) fills the cache, and either sync paints the rail.
   const thumbRail = createThumbRail(ui.elThumbs, {
     signal: ctx.signal,
@@ -472,7 +472,7 @@ export function mountViewer(
 
   // Warm the first thumb page so the rail appears without a jump: `resolvePageHref` for
   // page 1 fetches only `?p=0` on a cold cache and nothing once any page is fetched, which
-  // is exactly the page `loadedThumbs` paints. Fire-and-forget at background priority —
+  // is exactly the page `loadedThumbs` paints. Fire-and-forget at background priority, so it
   // never blocks first paint or navigation; a failed warm leaves the rail hidden, exactly
   // the pre-jump state, and a torn-down view never paints.
   void (async () => {

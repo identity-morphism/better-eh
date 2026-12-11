@@ -340,7 +340,7 @@ export function attachTagCombobox(options: TagComboboxOptions): TagCombobox {
         "No matching tags",
         query === ""
           ? "Pick a namespace or type a tag name."
-          : `Press Enter to search for “${query}” instead.`,
+          : `Press Enter to search for "${query}" instead.`,
         false,
       );
     } else {

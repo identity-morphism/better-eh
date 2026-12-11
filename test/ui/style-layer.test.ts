@@ -2,9 +2,9 @@ import { describe, expect, test } from "bun:test";
 
 /**
  * The reader sheet (`src/style.css`) compiles into the app bundle in the final `reader` layer, so
- * layer order — not a second unlayered injection — is what makes its rules outrank app components
- * and utilities. This pins that wiring: the layer declaration ends at `reader`, and the reader
- * import is the one import assigned to it, after every component sheet.
+ * layer order (not a second unlayered injection) is what makes its rules outrank app components and
+ * utilities. This pins that wiring: the layer declaration ends at `reader`, and the reader import
+ * is the one import assigned to it, after every component sheet.
  */
 const tailwindCss = await Bun.file(`${import.meta.dir}/../../src/tailwind.css`).text();
 

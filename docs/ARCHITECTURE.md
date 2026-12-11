@@ -18,7 +18,7 @@ debugging, and the [README](../README.md) is the user manual.
   It hides the document until the shell is ready, strips the site's ad
   loader (`src/site-ads.ts`), warms the tag vocabulary at idle, and reports refused storage
   writes once.
-- **`src/view-lifecycle.ts`**: the one mount/teardown sequence — close panels, abort the previous
+- **`src/view-lifecycle.ts`**: the one mount/teardown sequence: close panels, abort the previous
   view, reset view mode, dispose sticky tracking, clear the host, render, title, start sticky
   tracking, focus and scroll restore. Dependencies default from the host globals; scroll
   restoration is the one step the shell supplies. A mount that positions the page itself cancels
@@ -37,7 +37,7 @@ debugging, and the [README](../README.md) is the user manual.
 - **`src/transport/`**: the request plumbing every load goes through. `queue` is the priority
   scheduler: tasks carry a `PriorityClass` literal, `purgeBelow` selects by class, the response
   body is materialised inside the queued run so the concurrency slot covers the transfer, and the
-  timeout is an idle timer re-armed on every chunk — a slow transfer that keeps arriving is never
+  timeout is an idle timer re-armed on every chunk, so a slow transfer that keeps arriving is never
   cut off. `http` holds the shared `postForm`/`postJson` helpers and the one `classifyResponse`:
   a throttle phrase on a 2xx page purges queued speculation without rejecting the page, and only
   a non-2xx throttle rejects; the loader reads its login wall after the status and HTML checks.
@@ -48,7 +48,7 @@ debugging, and the [README](../README.md) is the user manual.
   in-flight dedup for documents and viewer pages, dual-key viewer caching, stale-flag
   invalidation, and the one `DOMParser` seam (`parseHtml`) the data layer parses confirmation
   fragments through. `lru` is the cache primitive.
-- **`src/fetch/`**: image warming only — a distance-ordered image cache, image preloading, and a
+- **`src/fetch/`**: image warming only: a distance-ordered image cache, image preloading, and a
   prefetch window (configured depth, asymmetric only by the last step's sign, the link factor
   applied once to a per-window byte budget) that publishes each planned page's image state and
   its own warming plan for the status strip.
@@ -77,7 +77,7 @@ debugging, and the [README](../README.md) is the user manual.
   `errors` (`ParseMismatchError`; the shell already knows the route, so the error carries only
   the reason), shared title parsing, and `url` (ungated `safeUrl`, gallery identity/href helpers,
   the `gid`/token query).
-- **`src/data/`**: `library` (one record per gallery — reading position, first-seen stamp and
+- **`src/data/`**: `library` (one record per gallery: reading position, first-seen stamp and
   read-later queue stamp; the parsed store is cached after the first read, writes keep the cache
   in memory, a refused write drops the cache so the next read re-reads storage, and another tab's
   write replaces it via the store subscription; `rememberGalleries` batches one listing render
@@ -96,7 +96,7 @@ debugging, and the [README](../README.md) is the user manual.
 - **`src/tags/`**: `model` (the search-expression grammar, toggling, the `TagSign` type, key
   cleaning), `tag-data` (both remote assets end to end: the mirror hosts, fetch policy with its
   compressed and decompressed size caps, and refresh cadence; the one shared cache policy for a
-  remotely downloaded value — freshness from stored time, retry window, single-flight downloads,
+  remotely downloaded value: freshness from stored time, retry window, single-flight downloads,
   cross-tab replacement; the compact index build and its popularity attachment, rebinding in place
   when counts refresh; and the generated core decoded in-module as the synchronous fallback),
   `core-vocabulary` (generated plain text from `assets/`), `usage` (picked-tag memory and
@@ -116,7 +116,7 @@ debugging, and the [README](../README.md) is the user manual.
 - **`src/search-draft.ts`**: the tab-scoped committed query and free-text draft shared by the
   list, gallery and top bar, persisted in session storage. Typing, tag clicks and chip edits
   change only the draft; submitting commits it.
-- **`src/store.ts`**: one persistence seam over userscript value and session storage — a strict
+- **`src/store.ts`**: one persistence seam over userscript value and session storage: a strict
   versioned `{version, values}` envelope, a `decode` normalizer per store, record removal, and
   one failure channel (`onStorageFailure`) the shell reports. `subscribeExternal` decodes another
   tab's write through the same envelope (the GM adapter watches with
@@ -149,8 +149,8 @@ debugging, and the [README](../README.md) is the user manual.
 - **`src/ui/`**: DOM helpers (`el`, the non-submitting `buttonEl`, inputs, icons, `countText` and
   `plural`, `factRow`, `openPopup`, `copyText`); top bar and
   site tabs (owned tabs stay internal, everything else is a plain link); the popover primitive
-  every panel uses — top-layer placement, a dismissal stack that closes only the top panel,
-  focus return, abort-signal teardown — tag combobox included; login gate; filter chips;
+  every panel uses (top-layer placement, a dismissal stack that closes only the top panel,
+  focus return, abort-signal teardown), tag combobox included; login gate; filter chips;
   quick-tag buttons and editor; title renderer; favorite popover and state; gallery tag
   row/rating/comments/tag menu; the pending-action protocol (in-flight guard, busy marking,
   result/error paint, focus restore) behind archive downloads, torrent details, comment and
@@ -166,7 +166,7 @@ debugging, and the [README](../README.md) is the user manual.
   seen-key dedupe, visited-URL loop detection) under infinite scroll and continuous reading;
   empty/error panel; sticky chrome measurer; jump row; the rAF coalescing seam (`frame`); the
   listing header and page scaffold (`page-scaffold`); the reader's prefetch strip and
-  thumbnail rail (the thumb page the page-jump cache has loaded only, beside the strip — it
+  thumbnail rail (the thumb page the page-jump cache has loaded only, beside the strip; it
   fetches nothing itself; the reader mount warms the first thumb page at background priority
   through the same page-jump fetch, so the rail appears without a jump and stays hidden if
   that warm fails; gallery and rail tiles share the one `thumb-tile` builder, the gallery
@@ -185,7 +185,7 @@ debugging, and the [README](../README.md) is the user manual.
   [Development](DEVELOPMENT.md#build-and-dev-server) bounds what the scan adds.
 - **`src/style.css`**: the reader sheet, compiled into the one app bundle in the final `reader`
   layer (declared last in `src/tailwind.css`), so layer order makes the reader outrank app
-  components and utilities and the shell injects a single sheet (see `src/ui/styles.ts`) —
+  components and utilities and the shell injects a single sheet (see `src/ui/styles.ts`).
   `test/ui/style-layer.test.ts` pins that wiring. Reader selectors stay viewer-scoped (`#id`,
   `body.<state>`, `html:has(…)`, or a `reader-`/`hud-`/`img-error-`/`page-nav-` class) by
   convention; the forced-colors block at the end of the sheet is the deliberate exception, using
@@ -212,7 +212,7 @@ Terms name the pages the script owns and the data each parser returns.
 - **List**: a search, category, tag or uploader results page, parsed into `ListPageData`. The
   Popular and Watched paths ride this route with a scope (`search`, `popular`, `watched`,
   `uploader`).
-- **Favorites page**: `/favorites.php` (`FavoritesPage`), distinct from a **favorite folder** —
+- **Favorites page**: `/favorites.php` (`FavoritesPage`), distinct from a **favorite folder**:
   one of ten named slots on an account (`FAVORITE_SLOTS`). A **favorite mark** is the folder name
   and colour the site paints on a favorited result, rendered as a folder-coloured inset bar.
 - **Toplist**: `/toplist.php`, the ranked overview or one `?tl=` category (`ToplistPage`). The

@@ -3,7 +3,7 @@
  *
  * Browsers always have `requestAnimationFrame`; the linkedom test DOM does not. This one wrapper
  * gives every coalescing module the same `typeof` fallback when rAF is missing, and `null` always
- * means “already ran synchronously”.
+ * means "already ran synchronously".
  */
 
 /** A scheduled frame, or null when the callback ran synchronously because rAF is missing. */

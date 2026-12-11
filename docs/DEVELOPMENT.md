@@ -6,9 +6,10 @@
   twice in `package.json` (`packageManager` and the `bun` devDependency); the `package.json`
   scripts go through `./node_modules/.bin/bun`, and CI bootstraps with released 1.4.5 to install
   dependencies and that binary. Two exceptions run outside the pinned binary: `build.ts` spawns
-  the Tailwind CLI, and CI installs Playwright with `bunx`. Dependabot ignores the `bun` pin, so bump it by hand — both places together,
-  then `bun run check && bun run test` — roughly quarterly, or when stable Bun ships `lint` and the
-  canary pin can go away entirely. A bump only lands when the gates pass on the new binary.
+  the Tailwind CLI, and CI installs Playwright with `bunx`. Dependabot ignores the `bun` pin, so
+  bump it by hand in both places together, then run `bun run check && bun run test`, roughly
+  quarterly or when stable Bun ships `lint` and the canary pin can go away entirely. A bump only
+  lands when the gates pass on the new binary.
   `prek` runs the pinned `bun lint --fix` and `bun fmt --no-script` (install the hooks once per
   clone with `prek install`; there is no package script for it). The `package.json` scripts invoke
   the pinned binary directly (`./node_modules/.bin/bun lint --no-script`), so the stable bootstrap
@@ -37,7 +38,7 @@ bun install
   account. Zero ids and tokens, crop the address bar, and keep cookie headers out of reports.
   Fixtures follow the same rule: no session values, no real uploaded images. Report security
   problems through [advisories](https://github.com/identity-morphism/better-eh/security/advisories/new),
-  not an issue — see [SECURITY](../SECURITY.md).
+  not an issue; see [SECURITY](../SECURITY.md).
 
 ## Pull requests
 

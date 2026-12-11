@@ -10,7 +10,7 @@ const PINNED_SELECTOR = ".topbar, .settings-jump, .toplist-tabs";
  * Publish the height of the sticky chrome as CSS variables.
  *
  * `.topbar`, the settings jump row and the toplist tab strip all pin to the top of the viewport.
- * Anything that scrolls under them — section headings reached by a jump link, `:target` anchors —
+ * Anything that scrolls under them (section headings reached by a jump link, `:target` anchors)
  * needs to know how much space they occupy, and the height changes with the row wrapping, the
  * viewport and the zoom. Measuring once per render and on resize keeps the CSS honest.
  *

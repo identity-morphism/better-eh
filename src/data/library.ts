@@ -26,8 +26,8 @@ const VERSION = 1;
 export const RESUME_TTL_MS = 30 * DAY_MS;
 
 /**
- * The library's own bound: records hold the whole reading history, not just a resume hint, and the
- * cap keeps userscript storage finite.
+ * The library's own bound: records hold reading position, first-seen and read-later stamps for
+ * every gallery, and the cap keeps userscript storage finite.
  */
 export const LIBRARY_LIMIT = 1024;
 
@@ -114,7 +114,7 @@ function isLastPage(value: unknown): value is LibraryLastPage {
  *
  * Only known fields survive. An entry without valid `gid`/`token` strings is dropped rather than
  * repaired from the key it was stored under: inventing an identity would file the record under a
- * gallery it may not describe. A bad `lastPage`, by contrast, costs only the saved page — the entry
+ * gallery it may not describe. A bad `lastPage`, by contrast, costs only the saved page: the entry
  * and its metadata survive.
  */
 function normalizeEntry(value: unknown): LibraryEntry | null {
@@ -532,8 +532,8 @@ export interface LibraryMergeResult {
 
 /**
  * Merge records exported by another browser (or an older backup of this one). Each field group
- * comes from the record that touched it last — metadata and reading position by their own stamps,
- * the queue stamp as a union — so importing an older backup cannot erase newer local progress.
+ * comes from the record that touched it last (metadata and reading position by their own stamps,
+ * the queue stamp as a union), so importing an older backup cannot erase newer local progress.
  * Invalid entries are skipped, never repaired.
  */
 export function mergeLibraryEntries(raw: readonly unknown[], now = Date.now()): LibraryMergeResult {

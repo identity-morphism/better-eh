@@ -2,9 +2,9 @@
  * Fails when the checked-out version is not the newest release tag.
  *
  * `bun run release` bumps `package.json`, builds and commits the bundle, and tags the same commit.
- * A version committed without its tag — or a tag that skips the version — is drift: the release
- * asset would advertise a version no release exists for, and the next release has to guess which
- * number is free. Master therefore only ever carries versions that are already tagged.
+ * A version committed without its tag (or a tag that skips the version) is drift: the release asset
+ * would advertise a version no release exists for, and the next release has to guess which number
+ * is free. Master therefore only ever carries versions that are already tagged.
  */
 
 import { join } from "node:path";

@@ -217,7 +217,7 @@ export class ZoomController {
     // Space is the viewer's scroll key (Shift+Space goes back): while the zoomed surface
     // still has room, pan a screenful instead of letting the window-scroll branch act under
     // a document that cannot scroll. At the pan limit the press is consumed and clamps,
-    // like a browser at the bottom of a page — it never turns the page.
+    // like a browser at the bottom of a page: it never turns the page.
     const step = e.key === " " ? Math.round(window.innerHeight * 0.75) : getSettings().scrollStep;
     let panDelta: number;
     if (e.key === " ") {

@@ -62,7 +62,7 @@ describe("RequestQueue cancellation", () => {
     expect(firstBody.status).toBe(200);
     expect(firstBody.ok).toBe(true);
 
-    // Aborting the queued task must not spend the single slot — even for one instant — on a
+    // Aborting the queued task must not spend the single slot, even for one instant, on a
     // request nobody awaits: the third request is the one that starts next.
     expect(calls).toEqual(["https://example.test/first", "https://example.test/third"]);
 

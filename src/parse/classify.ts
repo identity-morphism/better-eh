@@ -43,7 +43,7 @@ const NOT_FOUND_TEXT = /^(?:gallery not found|gallery not available|page not fou
  * True when the parsed document is the host's own 404 page.
  *
  * The site answers with three different shapes: an HTML page titled "404" or "Not Found", a
- * "Gallery Not Available" page, and — for a gallery it never had — a ~170-byte plain-text body
+ * "Gallery Not Available" page, and, for a gallery it never had, a ~170-byte plain-text body
  * ("Gallery not found. If you just added this gallery…"). A route that owns a path can be handed
  * any of them on initial load instead of an HTTP error.
  */

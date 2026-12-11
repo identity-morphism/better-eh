@@ -15,7 +15,7 @@ import type { InfiniteScrollHandle } from "./ui/infinite-scroll";
 import { infiniteScroll } from "./ui/infinite-scroll";
 import { displayTitlePrimary } from "./ui/title";
 
-/** `1,234 KB :: 800 x 1200` — width x height, in CSS pixels, at the end of the info bar. */
+/** `1,234 KB :: 800 x 1200`: width x height, in CSS pixels, at the end of the info bar. */
 
 /** Pages measured around the current index while the cached geometry is stale. */
 const GEOMETRY_SCAN = 3;

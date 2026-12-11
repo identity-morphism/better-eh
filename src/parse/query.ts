@@ -99,7 +99,7 @@ export function emptySearchQuery(): SearchQuery {
  * The one inventory of filter fields: each `SearchFilters` key, the site parameter that carries it,
  * how its text parses, and whether it counts as an advanced filter. Parsing, writing,
  * `FILTER_PARAMS`, `hasAdvancedFilters` and the stored-filter validation all read this table, so
- * adding a filter is one row here plus its label in the panel — never three lists to re-sync.
+ * adding a filter is one row here plus its label in the panel, never three lists to re-sync.
  */
 export type NumberFilterKey = "cats" | "rating";
 export type StringFilterKey = "pageFrom" | "pageTo" | "since" | "until";

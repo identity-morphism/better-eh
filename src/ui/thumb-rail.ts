@@ -92,7 +92,7 @@ export function createThumbRail(root: HTMLElement, deps: ThumbRailDeps): ThumbRa
         root.replaceChildren(...ordered);
       }
       root.hidden = ordered.length === 0;
-      // No smooth behaviour is requested, so centring is instant at every motion setting —
+      // No smooth behaviour is requested, so centring is instant at every motion setting,
       // the same default the combobox and gallery landing scrolls use.
       if (currentCell !== null && typeof currentCell.scrollIntoView === "function") {
         currentCell.scrollIntoView({ block: "nearest", inline: "center" });

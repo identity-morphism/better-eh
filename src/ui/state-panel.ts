@@ -50,7 +50,7 @@ function actionNode(action: StateAction): HTMLElement {
 /**
  * Build the shared empty/error panel.
  *
- * Every dead end in the app — no results, no favorites, a failed route — renders this shape: an
+ * Every dead end in the app (no results, no favorites, a failed route) renders this shape: an
  * optional icon, a heading, one or two lines of explanation and a row of actions. Views never
  * hand-roll their own stack of paragraphs, so the panels stay identical across routes.
  */
