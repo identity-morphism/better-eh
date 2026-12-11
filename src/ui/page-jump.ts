@@ -13,7 +13,7 @@ import type { GalleryData } from "../types";
 import { buttonEl, el, textInput } from "./dom";
 
 /** The slice of a parsed gallery document the jump resolution needs. */
-export type GallerySlice = Pick<GalleryData, "thumbs" | "pageCount" | "pageRange" | "nextHref">;
+export type GallerySlice = Pick<GalleryData, "thumbs" | "pageCount" | "thumbPageSize" | "nextHref">;
 
 /** Fetch one gallery document (or one of its thumbnail pages) and parse the slice. */
 export type FetchGallery = (url: string) => Promise<GallerySlice>;
@@ -62,10 +62,9 @@ function ingest(cache: ThumbCache, slice: GallerySlice, fetchedIndex: number): v
   }
   cache.fetchedPages.add(fetchedIndex);
   if (fetchedIndex === 0) {
-    // Only the first thumbnail page is guaranteed full, unless it is also the last.
-    const ranged =
-      slice.pageRange === null ? null : slice.pageRange.end - slice.pageRange.start + 1;
-    cache.perPage = ranged !== null && ranged > 0 ? ranged : slice.thumbs.length || null;
+    // Only the first thumbnail page is guaranteed full, unless it is also the last; the parser
+    // already inferred the size from the range line, so trust it when it could.
+    cache.perPage = slice.thumbPageSize ?? (slice.thumbs.length || null);
     cache.complete = slice.nextHref === null;
   }
 }

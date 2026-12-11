@@ -21,7 +21,7 @@ import {
 } from "./transport/errors";
 import { loader } from "./transport/loader";
 import { showBanner } from "./ui/banner";
-import { el } from "./ui/dom";
+import { el, watchUserInput } from "./ui/dom";
 import { loginGate } from "./ui/login-gate";
 import { restoreScrollWhenReady } from "./ui/scroll-restore";
 import { siteNav } from "./ui/site-nav";
@@ -118,9 +118,9 @@ export function createAppShell(routeView: (route: Route) => RouteView<unknown>):
    */
   function restoreScroll(y: number): () => void {
     stopScrollRestore?.();
-    const controller = new AbortController();
     let stopped = false;
     let stopRestore = (): void => undefined;
+    let stopWatching: () => void = () => undefined;
 
     const stop = (): void => {
       if (stopped) {
@@ -128,7 +128,7 @@ export function createAppShell(routeView: (route: Route) => RouteView<unknown>):
       }
       stopped = true;
       stopRestore();
-      controller.abort();
+      stopWatching();
       if (stopScrollRestore === stop) {
         stopScrollRestore = null;
       }
@@ -149,15 +149,7 @@ export function createAppShell(routeView: (route: Route) => RouteView<unknown>):
     if (isStopped()) {
       return stop;
     }
-    const options: AddEventListenerOptions = {
-      once: true,
-      passive: true,
-      signal: controller.signal,
-    };
-    viewWindow.addEventListener("wheel", stop, options);
-    viewWindow.addEventListener("touchstart", stop, options);
-    viewWindow.addEventListener("pointerdown", stop, options);
-    viewWindow.addEventListener("keydown", stop, options);
+    stopWatching = watchUserInput(viewWindow, stop);
     stopScrollRestore = stop;
     return stop;
   }
@@ -408,6 +400,9 @@ export function createAppShell(routeView: (route: Route) => RouteView<unknown>):
         lifecycle.setLeaveGuard(guard);
       },
       registerPageAdvance,
+      cancelScrollRestore: () => {
+        lifecycle.cancelScrollRestore();
+      },
     };
   }
 

@@ -101,6 +101,7 @@ describe("parseGalleryPage", () => {
       "Showing 1 - 25 of 60",
     );
     expect(data.pageRange).toEqual({ start: 1, end: 25, total: 60, suffix: "" });
+    expect(data.thumbPageSize).toBe(25);
     expect(data.pageSummary).toBeNull();
     expect(data.prevHref).toBeNull();
     expect(data.nextHref).toBe("https://e-hentai.org/g/123456/abcdef1234/?p=1");
@@ -122,6 +123,7 @@ describe("parseGalleryPage", () => {
     );
     expect(paged.prevHref).toBe(GALLERY_URL);
     expect(paged.nextHref).toBe("https://e-hentai.org/g/123456/abcdef1234/?p=2");
+    expect(paged.thumbPageSize).toBe(25);
 
     // The last page has fewer thumbnails; infer the page size from `p`.
     const last = parseGalleryPage(
@@ -130,6 +132,8 @@ describe("parseGalleryPage", () => {
     );
     expect(last.prevHref).toBe("https://e-hentai.org/g/123456/abcdef1234/?p=1");
     expect(last.nextHref).toBeNull();
+    // The short last page still reports the full size its predecessors imply.
+    expect(last.thumbPageSize).toBe(25);
   });
 
   test("rejects a URL that is not a gallery", () => {

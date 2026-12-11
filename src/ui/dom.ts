@@ -206,6 +206,28 @@ export function whenAborted(signal: AbortSignal, fn: () => void): void {
   signal.addEventListener("abort", fn, { once: true });
 }
 
+/**
+ * Run `fn` on the first user input (scroll gesture, tap, or key) on `target`, exactly once.
+ *
+ * Scroll takeovers — a history restore, an anchor landing — each need the same quartet of passive
+ * listeners and the same "stop the moment the user reaches for the page" rule. Returns the disposer
+ * that drops them when the takeover finishes on its own.
+ */
+export function watchUserInput(target: Window | HTMLElement, fn: () => void): () => void {
+  const controller = new AbortController();
+  const options: AddEventListenerOptions = {
+    once: true,
+    passive: true,
+    signal: controller.signal,
+  };
+  for (const type of ["wheel", "touchstart", "pointerdown", "keydown"] as const) {
+    target.addEventListener(type, fn, options);
+  }
+  return () => {
+    controller.abort();
+  };
+}
+
 export function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) {
     return false;

@@ -11,6 +11,7 @@ import {
 } from "../data/library";
 import type { MyTagChange } from "../data/my-tags";
 import { applyMyTag, lookupUserTag, preloadUserTags, removeUserTag } from "../data/my-tags";
+import { takeGalleryAnchor } from "../gallery-anchor";
 import { warn } from "../log";
 import { ParseMismatchError } from "../parse/errors";
 import { parseGalleryPage } from "../parse/gallery";
@@ -42,6 +43,7 @@ import { ratingControl } from "../ui/gallery-rating";
 import { createTagRow } from "../ui/gallery-tag-row";
 import type { TagRow, TagRowActions } from "../ui/gallery-tag-row";
 import { createPagedRegion } from "../ui/infinite-scroll";
+import type { PagedRegionHandle } from "../ui/infinite-scroll";
 import type { PageSource } from "../ui/page-cursor";
 import { pager } from "../ui/pager";
 import { paintReadLaterButton } from "../ui/result-card";
@@ -52,6 +54,7 @@ import { showToast } from "../ui/toast";
 import { renderTopbar } from "../ui/topbar";
 import { bindViewScale } from "../ui/view-scale";
 import type { ViewContext } from "./context";
+import { landGalleryAnchor } from "./gallery-anchor-landing";
 
 /** Optional transports so tests can drive mutations and refreshes without the network. */
 export interface GalleryViewDeps extends GalleryActionDeps, CommentTransports {
@@ -186,7 +189,7 @@ function thumbTile(thumb: GalleryThumb): HTMLElement {
   tile.dataset.sprite = thumb.sprite;
   return el(
     "div",
-    { class: "thumb-cell" },
+    { class: "thumb-cell", "data-page": String(thumb.label) },
     tile,
     el("span", { class: "thumb-page", text: `Page ${thumb.label}`, "aria-hidden": "true" }),
   );
@@ -714,8 +717,12 @@ export function renderGallery(
     });
   };
 
+  // The region's handle, so an anchor landing can append pages itself; null only when there
+  // are no thumbnails to page through.
+  let region: PagedRegionHandle | null = null;
+
   if (emptyThumbs === null) {
-    createPagedRegion<GalleryThumb>({
+    region = createPagedRegion<GalleryThumb>({
       signal: ctx.signal,
       registerAdvance: ctx.registerPageAdvance,
       next: data.nextHref,
@@ -762,6 +769,25 @@ export function renderGallery(
           grid.after(node);
         }
       },
+    });
+  }
+
+  // Leaving the reader anchors this mount on the thumbnail block holding the page that was
+  // left (see gallery-anchor-landing.ts). Taking consumes the anchor for this mount whatever
+  // the landing decides, so it can never fire twice; a mount whose parser could not infer a
+  // thumb page size has no blocks to land on and simply drops it.
+  const anchor = takeGalleryAnchor(data.url);
+  if (anchor !== null && data.thumbPageSize !== null && data.thumbs.length > 0) {
+    landGalleryAnchor({
+      anchor,
+      signal: ctx.signal,
+      grid,
+      url: data.url,
+      pageSize: data.thumbPageSize,
+      rangeStart: data.pageRange?.start ?? data.thumbs[0]?.label ?? 1,
+      region,
+      navigate: ctx.navigate,
+      cancelScrollRestore: ctx.cancelScrollRestore,
     });
   }
 

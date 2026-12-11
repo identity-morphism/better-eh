@@ -38,4 +38,10 @@ export interface ViewContext {
    * Returns the unregister for leaving the view; only the latest registration advances.
    */
   registerPageAdvance: (next: () => Promise<boolean>) => () => void;
+  /**
+   * Cancel the shell's saved-position restore for this mount because the view positions the page
+   * itself. Called during render, it also suppresses the restore the mount is about to start, so
+   * the two never fight over the scroll position.
+   */
+  cancelScrollRestore: () => void;
 }

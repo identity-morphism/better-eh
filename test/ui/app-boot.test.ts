@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
 import { createAppShell, isFragmentOnlyChange } from "../../src/app-shell";
+import { setGalleryAnchor } from "../../src/gallery-anchor";
 import { parseRoute } from "../../src/router";
 import { createRouteViews } from "../../src/routes";
 import { nativeUrl } from "../../src/routes/identity";
@@ -15,7 +16,7 @@ import {
 import type { DocumentOptions, HtmlResponse, ViewerPageOptions } from "../../src/transport/loader";
 import type { PageData } from "../../src/types";
 import { loadFixture } from "../parse-dom";
-import { dispatchClick } from "./async";
+import { dispatchClick, until } from "./async";
 import { installDom, installNoopObservers, requireNode } from "./dom";
 
 const LIST_URL = "https://e-hentai.org/";
@@ -52,6 +53,8 @@ interface Harness {
   go(href: string, state: unknown): void;
   /** Requests the route loader made, in order. */
   loads: string[];
+  /** Every vertical scroll target the shell applied, in order. */
+  scrolls: number[];
   /** Load a route through the same adapters the shell uses, with optional cache options. */
   load(route: Route, options?: LoadOptions): Promise<unknown>;
   setRespond(respond: Respond): void;
@@ -109,8 +112,13 @@ function construct(): Harness {
   };
   globals.history = history;
 
+  const scrolls: number[] = [];
   Object.assign(view, {
-    scrollTo: () => undefined,
+    scrollTo: (_x: unknown, y?: unknown) => {
+      if (typeof y === "number") {
+        scrolls.push(y);
+      }
+    },
     scrollY: 0,
     requestAnimationFrame: (callback: FrameRequestCallback) => {
       callback(0);
@@ -167,6 +175,7 @@ function construct(): Harness {
       view.dispatchEvent(event);
     },
     loads,
+    scrolls,
     load(route, options) {
       return views.routeView(route).load(route, new AbortController().signal, options);
     },
@@ -275,6 +284,53 @@ describe("boot shell", () => {
     expect(harness.url()).toBe(GALLERY_URL);
     // The pushed entry marks the app's own history, with no stored position.
     expect(harness.history.state).toEqual({ eh: true, scrollY: 0 });
+  });
+
+  test("a gallery anchoring on the reader's page suppresses the saved scroll restore", async () => {
+    const harness = construct();
+    const { view } = harness;
+    // The shell restores through the view's rAF; queue it by hand so one restore tick is
+    // observable before the anchored remount lands.
+    const queue = new Map<number, FrameRequestCallback>();
+    let nextId = 0;
+    Object.assign(view, {
+      requestAnimationFrame: (callback: FrameRequestCallback) => {
+        nextId += 1;
+        queue.set(nextId, callback);
+        return nextId;
+      },
+      cancelAnimationFrame: (id: number) => {
+        queue.delete(id);
+      },
+    });
+    const drainFrames = (): void => {
+      for (const [id, callback] of [...queue]) {
+        queue.delete(id);
+        callback(0);
+      }
+    };
+    const pending = Promise.withResolvers<HtmlResponse>();
+    harness.setRespond((address) =>
+      address.includes("?p=1")
+        ? pending.promise
+        : Promise.resolve({ doc: galleryDoc, url: address }),
+    );
+
+    setGalleryAnchor(GALLERY_URL, { kind: "reader-exit", pageNum: 30 });
+    harness.go(GALLERY_URL, { eh: true, scrollY: 5000 });
+    await until(() => harness.loads.some((url) => url.includes("?p=1")));
+
+    // The first mount is parked on the anchored block's load; its saved-position restore
+    // would tick here if the anchor had not taken over the scroll.
+    drainFrames();
+    expect(harness.scrolls).not.toContain(5000);
+
+    // The remount replaces the first mount's grid; wait for that swap, then settle frames.
+    const firstCell = harness.host.querySelector(".thumb-cell");
+    pending.resolve({ doc: galleryDoc, url: `${GALLERY_URL}?p=1` });
+    await until(() => firstCell === null || !harness.host.contains(firstCell));
+    drainFrames();
+    expect(harness.scrolls).not.toContain(5000);
   });
 
   test("renders the error panel with the native escape when the load fails", async () => {

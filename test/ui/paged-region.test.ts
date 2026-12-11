@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { updateSetting } from "../../src/settings";
 import { el } from "../../src/ui/dom";
 import { createPagedRegion } from "../../src/ui/infinite-scroll";
+import type { PagedRegionHandle } from "../../src/ui/infinite-scroll";
 import type { CursorPage } from "../../src/ui/page-cursor";
 import { installDom, mountHost } from "./dom";
 import { installTestObservers, lastObserver, settle } from "./observers";
@@ -31,6 +32,8 @@ interface Harness {
   modes: boolean[];
   appended: string[];
   undone: string[];
+  /** The region handle the view would drive. */
+  handle: PagedRegionHandle;
 }
 
 function region(
@@ -43,8 +46,10 @@ function region(
   if (signal === undefined) {
     controllers.push(owned);
   }
-  const harness: Harness = { modes: [], appended: [], undone: [] };
-  createPagedRegion<string>({
+  const modes: boolean[] = [];
+  const appended: string[] = [];
+  const undone: string[] = [];
+  const handle = createPagedRegion<string>({
     signal: signal ?? owned.signal,
     next,
     initial,
@@ -53,18 +58,18 @@ function region(
     enabled: (settings) => settings.galleryInfiniteScroll,
     slot,
     pager: (withNext) => {
-      harness.modes.push(withNext);
+      modes.push(withNext);
       return el("nav", { class: "pager" });
     },
     load: (url) => Promise.resolve(pages[url] ?? { items: [], next: null }),
     append: (items) => {
-      harness.appended.push(...items);
+      appended.push(...items);
       const batch = items.join(",");
-      return () => harness.undone.push(batch);
+      return () => undone.push(batch);
     },
     placeSentinel: (node) => sentinelHost.append(node),
   });
-  return harness;
+  return { modes, appended, undone, handle };
 }
 
 function sentinel(): HTMLElement {
@@ -105,6 +110,27 @@ describe("createPagedRegion", () => {
     expect(harness.modes).toEqual([true, false, true, false]);
     expect(slot.querySelectorAll(".pager")).toHaveLength(1);
     expect(sentinelHost.querySelectorAll(".infinite-scroll")).toHaveLength(1);
+  });
+
+  test("the handle fetches on demand in infinite mode and is null in paged mode", async () => {
+    const harness = region({
+      "/p2": { items: ["b"], next: "/p3" },
+      "/p3": { items: ["c"], next: null },
+    });
+
+    // Paged mode: no sentinel exists to fetch through.
+    expect(harness.handle.loadNext()).toBeNull();
+    expect(harness.appended).toEqual([]);
+
+    updateSetting("galleryInfiniteScroll", true);
+    await expect(harness.handle.loadNext()).resolves.toBe(true);
+    expect(harness.appended).toEqual(["b"]);
+
+    // Leaving infinite mode drops the sentinel; the handle goes null again rather
+    // than fetching through the torn-down one.
+    updateSetting("galleryInfiniteScroll", false);
+    expect(harness.handle.loadNext()).toBeNull();
+    expect(harness.appended).toEqual(["b"]);
   });
 
   test("abort removes the sentinel and stops listening for setting changes", () => {

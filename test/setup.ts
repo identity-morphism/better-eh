@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 import { resetLibraryCache } from "../src/data/library";
+import { resetGalleryAnchor } from "../src/gallery-anchor";
 import type { StorageAdapter } from "../src/store";
 import { resetFavoriteMarks } from "../src/ui/favorite-state";
 
@@ -19,6 +20,7 @@ if (!existsSync(generatedSheet)) {
 
 beforeEach(resetFavoriteMarks);
 beforeEach(resetLibraryCache);
+beforeEach(resetGalleryAnchor);
 
 /** The GM shim's backing map, cleared before every test. */
 export const gmValues = new Map<string, unknown>();

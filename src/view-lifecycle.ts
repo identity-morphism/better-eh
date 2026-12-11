@@ -53,6 +53,12 @@ export interface ViewLifecycle {
   setLeaveGuard(guard: (() => boolean) | null): void;
   /** True when leaving the current view is allowed. */
   guard(): boolean;
+  /**
+   * Cancel this mount's saved-position restore because the view positions the page itself. Called
+   * during render it suppresses the restore this mount is about to start; called after, it stops
+   * the active one. Either way it is scoped to this mount and cannot reach the next.
+   */
+  cancelScrollRestore(): void;
 }
 
 /**
@@ -83,6 +89,7 @@ export function createViewLifecycle({
   let controller: AbortController | null = null;
   let stickyDispose: (() => void) | null = null;
   let restoreStop: (() => void) | null = null;
+  let restoreSuppressed = false;
   let leaveGuard: (() => boolean) | null = null;
   let current: Route | null = null;
 
@@ -95,6 +102,9 @@ export function createViewLifecycle({
 
       restoreStop?.();
       restoreStop = null;
+      // A cancel from an earlier mount must not suppress this mount's restore; a cancel during
+      // this mount's own render sets the flag again below.
+      restoreSuppressed = false;
 
       closePanels();
       controller?.abort();
@@ -115,17 +125,21 @@ export function createViewLifecycle({
         hostElement.focus({ preventScroll: true });
       }
 
-      if (typeof request.scrollY === "number") {
-        const y = request.scrollY;
-        if (y > 0 && restoreScroll) {
-          restoreStop = restoreScroll(y);
-        } else {
-          scheduleScroll(() => {
-            scrollTo(y);
-          });
+      // Read through a call: the render above may have cancelled via the closure.
+      const isSuppressed = (): boolean => restoreSuppressed;
+      if (!isSuppressed()) {
+        if (typeof request.scrollY === "number") {
+          const y = request.scrollY;
+          if (y > 0 && restoreScroll) {
+            restoreStop = restoreScroll(y);
+          } else {
+            scheduleScroll(() => {
+              scrollTo(y);
+            });
+          }
+        } else if (request.scrollY === null) {
+          scrollTo(0);
         }
-      } else if (request.scrollY === null) {
-        scrollTo(0);
       }
 
       return controller.signal;
@@ -141,6 +155,16 @@ export function createViewLifecycle({
 
     guard() {
       return leaveGuard === null || leaveGuard();
+    },
+
+    cancelScrollRestore() {
+      if (restoreStop !== null) {
+        const stop = restoreStop;
+        restoreStop = null;
+        stop();
+      } else {
+        restoreSuppressed = true;
+      }
     },
   };
 }
