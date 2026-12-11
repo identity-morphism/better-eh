@@ -84,8 +84,9 @@
   box-shadow: inset 0 0 0 1px var(--thumb-ring);
 }
 
+/* 8px inside the card's card corner leaves a 2px step: inline is the closest step in the scale. */
 .card-cover-wrap .fav-btn {
-  @apply absolute rounded-control;
+  @apply absolute rounded-inline;
   top: 8px;
   right: 8px;
   max-width: calc(100% - 16px);

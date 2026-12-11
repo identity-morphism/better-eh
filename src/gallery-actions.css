@@ -285,8 +285,14 @@
   @apply inline-flex min-w-0 items-stretch;
 }
 
+/* Joined controls share one outer curve and square the join. */
+.gallery-resume-group .gallery-resume {
+  border-radius: var(--radius-control) 0 0 var(--radius-control);
+}
+
 .gallery-resume-clear {
   @apply -ml-px w-8 bg-transparent text-control leading-none text-muted;
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
 }
 
 /* --------------------------------------------------------- comment edit */

@@ -33,7 +33,7 @@
 }
 
 .fav-dot {
-  @apply size-2 shrink-0 rounded-full;
+  @apply size-2 shrink-0 rounded-chip;
   /* Fallback for a dot built without an inline folder colour. */
   background: var(--color-danger);
 }

@@ -92,14 +92,15 @@
   /* The one phone breakpoint; `sm:` utilities elsewhere must mean the same width. */
   --breakpoint-sm: 720px;
 
-  /* One soft-corner scale: cards take the largest step, controls a smaller one, rows less
-     again, and chips are full pills (progress bars and dots included, since a pill radius on a
-     hairline box is still a pill). */
-  --radius-card: 10px;
-  --radius-control: 8px;
-  --radius-row: 6px;
-  --radius-inline: 4px;
-  --radius-chip: 999px;
+  /* Sharp-square variant: every step is 0, so cards, controls, rows, and chips (progress bars
+     and dots included) all meet at square corners. The step names stay as the one home for
+     roundness: raising these values re-rounds the app, and nested boxed elements then take the
+     parent step minus their inset at the closest smaller step, with squared joins. */
+  --radius-card: 0px;
+  --radius-control: 0px;
+  --radius-row: 0px;
+  --radius-inline: 0px;
+  --radius-chip: 0px;
 
   /* The one control height used where a plain CSS rule needs it; compact rows use the 28px row. */
   --control-h: 32px;

@@ -190,7 +190,7 @@
 }
 
 .meta-dot + .meta-dot::before {
-  @apply absolute top-1/2 left-0 size-[3px] -translate-y-1/2 rounded-full bg-line-strong content-[''];
+  @apply absolute top-1/2 left-0 size-[3px] -translate-y-1/2 rounded-chip bg-line-strong content-[''];
 }
 
 /* The field holds a draft that the rendered results do not match yet. */
@@ -293,10 +293,16 @@
 }
 
 @media (pointer: coarse), (hover: none) {
+  /* The trigger joins the chip's right edge: one outer curve, squared at the join. */
+  .tag-chip-wrap .tag-chip {
+    border-radius: var(--radius-control) 0 0 var(--radius-control);
+  }
+
   .tag-menu-trigger {
     @apply grid w-6 cursor-pointer place-items-center text-control text-muted;
     border: 1px solid;
     border-left-width: 0;
+    border-radius: 0 var(--radius-control) var(--radius-control) 0;
     background: var(--color-panel);
     border-color: var(--ns-color, var(--color-line));
   }
@@ -327,7 +333,7 @@
 }
 
 .tag-chip.is-my-watched::after {
-  @apply ml-1.5 inline-block h-1.5 w-1.5 rounded-full align-middle;
+  @apply ml-1.5 inline-block h-1.5 w-1.5 rounded-chip align-middle;
   content: "";
   background: var(--tag-mark, currentColor);
 }
