@@ -184,10 +184,11 @@
 }
 
 /* Native `.cs` category buttons: the site's hue, re-tinted for a dark theme. The lightness and
-   chroma are fixed so one white label clears 4.5:1 on every one of the ten. */
+   chroma are fixed so one white label clears 4.5:1 on every one of the ten. The border stays
+   the neutral line every other chip uses; the hue lives in the fill alone. */
 .cat-chip {
   padding-inline: 12px;
-  border: 1px solid color-mix(in oklab, var(--cat, var(--color-accent)) 70%, transparent);
+  border: 1px solid var(--color-line-strong);
   background: oklch(var(--cat-l-hi) var(--cat-c, 0.1) var(--cat-h, 20));
   color: var(--color-fg);
 }

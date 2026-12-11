@@ -59,8 +59,9 @@
   @apply bg-panel-hover text-fg;
 }
 
+/* Inline, not row: 8px inside the card's card corner leaves a 2px step (see list.css). */
 .favorites-select {
-  @apply absolute flex cursor-pointer items-center rounded-row;
+  @apply absolute flex cursor-pointer items-center rounded-inline;
   top: 8px;
   left: 8px;
   padding: 6px;
@@ -120,6 +121,9 @@
 
 .favorites-move-item {
   @apply h-auto justify-between gap-3 border-0 bg-transparent py-1.5 text-left text-fg;
+  /* Flush with the popover's sides and foot: card step minus a zero inset, at the closest
+     smaller token. */
+  border-radius: var(--radius-control);
 }
 
 .favorites-move-name {
