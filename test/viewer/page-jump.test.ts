@@ -1,11 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
-import {
-  loadedThumbs,
-  parsePageInput,
-  resetPageJumpCache,
-  resolvePageHref,
-} from "../../src/ui/page-jump";
+import { parsePageInput } from "../../src/strings";
+import { loadedThumbs, resetPageJumpCache, resolvePageHref } from "../../src/ui/page-jump";
 import type { FetchGallery, GallerySlice } from "../../src/ui/page-jump";
 
 const GALLERY = "https://e-hentai.org/g/987654/abcdef1234/";

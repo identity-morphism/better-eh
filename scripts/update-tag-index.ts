@@ -12,18 +12,11 @@
  */
 
 import { join } from "node:path";
-import { gzipSync } from "node:zlib";
 
+import { isRecord } from "../src/guards";
+import { vocabularyGroups } from "../src/tags/tag-data";
 import { encodeTagVocabularyText } from "../src/tags/text-codec";
-import { vocabularyGroups } from "../src/tags/vocabulary";
-import {
-  assetBody,
-  assetTextUnchanged,
-  bodySha12,
-  reportOutcome,
-  stableBuiltAt,
-  writeAssetIfChanged,
-} from "./asset-file";
+import { bodySha12, refreshAsset, reportOutcome } from "./asset-file";
 import { ROOT } from "./root";
 
 const MIRRORS = [
@@ -61,26 +54,16 @@ async function main(): Promise<void> {
 
   const { raw } = await download();
   const groups = vocabularyGroups(raw);
-  const draft = encodeTagVocabularyText(groups, { builtAt: "", sha12: bodySha12 });
-  const builtAt = await stableBuiltAt(ASSET_PATH, "index", assetBody(draft));
-  const text = encodeTagVocabularyText(groups, { builtAt, sha12: bodySha12 });
-  const bytes = gzipSync(text, { level: 9 });
+  const { outcome, bytes } = await refreshAsset(
+    ASSET_PATH,
+    "index",
+    (builtAt) => encodeTagVocabularyText(groups, { builtAt, sha12: bodySha12 }),
+    check,
+  );
   const tagCount = [...groups.values()].reduce((sum, keys) => sum + keys.length, 0);
 
-  const revision =
-    typeof raw === "object" && raw !== null && "head" in raw && typeof raw.head === "object"
-      ? (() => {
-          const head = raw.head;
-          if (head === null || !("sha" in head) || typeof head.sha !== "string") {
-            return "unknown";
-          }
-          return head.sha.slice(0, 12);
-        })()
-      : "unknown";
-
-  const outcome = (await assetTextUnchanged(ASSET_PATH, text))
-    ? "unchanged"
-    : await writeAssetIfChanged(ASSET_PATH, bytes, { check });
+  const head = isRecord(raw) && isRecord(raw.head) ? raw.head : null;
+  const revision = typeof head?.sha === "string" ? head.sha.slice(0, 12) : "unknown";
   reportOutcome(outcome, {
     label: "Tag vocabulary",
     command: "update:tag-index",

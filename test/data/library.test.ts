@@ -9,6 +9,7 @@ import {
   LIBRARY_LIMIT,
   libraryKey,
   liveLastPage,
+  markWatchedSeen,
   mergeLibraryEntries,
   progressRatio,
   readingState,
@@ -21,6 +22,7 @@ import {
   setQueued,
   snapshot,
   subscribeLibrary,
+  watchedSeenAt,
 } from "../../src/data/library";
 import { parseCounterTotal } from "../../src/parse/helpers";
 
@@ -458,5 +460,37 @@ describe("library batch remembering and backup merge", () => {
     expect(result.updated).toBe(1);
     expect(getLibraryEntry(GALLERY)?.title).toBe("Remote");
     expect(getLibraryEntry(GALLERY)?.lastPage?.num).toBe(9);
+  });
+});
+
+describe("watched seen stamp", () => {
+  const WATCHED_KEY = "eh:watched-seen:v1";
+
+  beforeEach(() => {
+    GM_setValue(WATCHED_KEY, {});
+  });
+
+  test("starts at zero and only moves forward", () => {
+    expect(watchedSeenAt()).toBe(0);
+
+    markWatchedSeen(5000);
+    expect(watchedSeenAt()).toBe(5000);
+
+    markWatchedSeen(4000);
+    expect(watchedSeenAt()).toBe(5000);
+
+    markWatchedSeen(6000);
+    expect(watchedSeenAt()).toBe(6000);
+  });
+
+  test("reads a stored envelope and falls back to zero on junk", () => {
+    GM_setValue(WATCHED_KEY, { version: 1, values: 1234 });
+    expect(watchedSeenAt()).toBe(1234);
+
+    GM_setValue(WATCHED_KEY, { version: 1, values: "soon" });
+    expect(watchedSeenAt()).toBe(0);
+
+    GM_setValue(WATCHED_KEY, { version: 99, values: 1234 });
+    expect(watchedSeenAt()).toBe(0);
   });
 });

@@ -17,14 +17,6 @@ export function isCancelled(error: unknown): boolean {
   return isAbortError(error) || isTimeoutError(error);
 }
 
-/** The reader's own input is missing or invalid; the message says what to fix. */
-export class UserInputError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "UserInputError";
-  }
-}
-
 /** The server answered with a non-2xx status. */
 export class HttpError extends Error {
   readonly status: number;

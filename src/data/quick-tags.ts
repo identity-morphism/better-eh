@@ -10,7 +10,7 @@ import type { Unsubscribe } from "../emitter";
 import { createEmitter } from "../emitter";
 import { isFiniteNumber, isRecord } from "../guards";
 import { STORAGE_KEYS } from "../storage-keys";
-import { createListStore } from "../store";
+import { createStore } from "../store";
 import { collapseWhitespace } from "../strings";
 
 export interface QuickTag {
@@ -22,27 +22,45 @@ export interface QuickTag {
 const VERSION = 1;
 export const QUICK_TAG_LIMIT = 32;
 
-/** Records may carry extra fields such as `mode` and `pinned`; they are ignored, not rejected. */
-function isQuickTag(value: unknown): value is QuickTag {
-  if (!isRecord(value)) {
-    return false;
+/**
+ * One unknown record reduced to a clean entry, or null when it is not one. Records may carry extra
+ * fields such as `mode` and `pinned`; they are ignored, not rejected. A missing or junk `savedAt`
+ * counts as epoch 0 (oldest), for stored records and imports alike.
+ */
+function salvagedQuickTag(value: unknown): QuickTag | null {
+  if (!isRecord(value) || typeof value.name !== "string" || typeof value.query !== "string") {
+    return null;
   }
-  return (
-    typeof value.name === "string" &&
-    typeof value.query === "string" &&
-    isFiniteNumber(value.savedAt)
-  );
+  const name = collapseWhitespace(value.name);
+  const query = collapseWhitespace(value.query);
+  if (name === "" || query === "") {
+    return null;
+  }
+  const savedAt = isFiniteNumber(value.savedAt) ? value.savedAt : 0;
+  return { name, query, savedAt };
 }
 
-/** The stored list reduced to valid quick tags; anything else is an empty list. */
+/** The stored list reduced to clean quick tags; anything else is an empty list. */
 function decodeQuickTags(raw: unknown): QuickTag[] {
   if (!Array.isArray(raw)) {
     return [];
   }
-  return raw.filter(isQuickTag);
+  const tags: QuickTag[] = [];
+  for (const value of raw) {
+    const tag = salvagedQuickTag(value);
+    if (tag !== null) {
+      tags.push(tag);
+    }
+  }
+  return tags;
 }
 
-const store = createListStore<QuickTag>(STORAGE_KEYS.quickTags, VERSION, decodeQuickTags);
+const store = createStore<QuickTag[]>({
+  key: STORAGE_KEYS.quickTags,
+  version: VERSION,
+  empty: () => [],
+  decode: decodeQuickTags,
+});
 
 const quickTagsChanged = createEmitter<void>();
 
@@ -68,7 +86,8 @@ function cleanTags(values: readonly QuickTag[]): QuickTag[] {
 
 /** Every quick tag, newest first. */
 export function quickTags(): QuickTag[] {
-  return cleanTags(store.read())
+  return store
+    .read()
     .sort((a, b) => b.savedAt - a.savedAt)
     .slice(0, QUICK_TAG_LIMIT);
 }
@@ -84,20 +103,6 @@ export function removeQuickTag(name: string): void {
 export function replaceQuickTags(tags: readonly QuickTag[]): void {
   store.write(cleanTags(tags).slice(0, QUICK_TAG_LIMIT));
   notify();
-}
-
-/** One imported quick tag reduced to a clean entry, or null when it is not one. */
-function salvagedQuickTag(value: unknown): QuickTag | null {
-  if (!isRecord(value) || typeof value.name !== "string" || typeof value.query !== "string") {
-    return null;
-  }
-  const name = collapseWhitespace(value.name);
-  const query = collapseWhitespace(value.query);
-  if (name === "" || query === "") {
-    return null;
-  }
-  const savedAt = isFiniteNumber(value.savedAt) ? value.savedAt : 0;
-  return { name, query, savedAt };
 }
 
 /**

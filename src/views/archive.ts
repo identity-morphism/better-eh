@@ -229,7 +229,7 @@ export function renderArchive(
       : null;
 
   pageScaffold(host, {
-    title: ctx.heading ?? (data.title === "" ? "Archive Download" : data.title),
+    title: data.title === "" ? "Archive Download" : data.title,
     summary: [el("span", { class: "badge", text: "Archive Download" })],
     signal: ctx.signal,
   });

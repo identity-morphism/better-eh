@@ -8,11 +8,6 @@ import type { PageData } from "../types";
 /** Used when a page's info bar does not carry a size. */
 const FALLBACK_PAGE_BYTES = 2_097_152;
 
-/** The served image's file size in bytes, parsed once by the viewer parser. */
-export function pageImageBytes(page: PageData): number | null {
-  return page.fileInfo.bytes;
-}
-
 /** Pages to warm in each direction for the page now on screen. */
 export interface PrefetchPlan {
   readonly forward: number;
@@ -118,6 +113,8 @@ export interface Prefetcher {
   slots(): readonly PrefetchSlot[];
   /** Observe each window change; the returned function unsubscribes. */
   subscribe(listener: (slots: readonly PrefetchSlot[]) => void): () => void;
+  /** The warming plan for the page last given to `warm`: symmetric until a step settles it. */
+  plan(): PrefetchPlan;
 }
 
 /**
@@ -307,7 +304,7 @@ export function createPrefetcher(deps: PrefetcherDeps): Prefetcher {
         // pages are admitted only while the window's remaining bytes can hold their file size;
         // an image already decoded in the cache spends nothing.
         const cached = deps.imageCached(nextSrc);
-        const cost = cached ? 0 : (pageImageBytes(next) ?? FALLBACK_PAGE_BYTES);
+        const cost = cached ? 0 : (next.fileInfo.bytes ?? FALLBACK_PAGE_BYTES);
         // A zero-cost page is already requested; it must not be skipped just because the exempt
         // nearest page already pushed the window past its byte total.
         if (index > 0 && cost > 0 && budget.spent + cost > budget.total) {
@@ -350,9 +347,6 @@ export function createPrefetcher(deps: PrefetcherDeps): Prefetcher {
   function warm(data: PageData): void {
     stop();
     deferred = data;
-    slots.clear();
-    slots.set(0, { offset: 0, page: data, src: data.imgSrc || null, image: "current" });
-    notify();
     if (lastWarm !== null && lastWarm.galleryHref === data.galleryHref) {
       const delta = data.pageNum - lastWarm.pageNum;
       if (Number.isFinite(delta) && delta !== 0) {
@@ -362,6 +356,9 @@ export function createPrefetcher(deps: PrefetcherDeps): Prefetcher {
       lastStepSign = 0;
     }
     lastWarm = { galleryHref: data.galleryHref, pageNum: data.pageNum };
+    slots.clear();
+    slots.set(0, { offset: 0, page: data, src: data.imgSrc || null, image: "current" });
+    notify();
     if (deps.saveData()) {
       return;
     }
@@ -418,6 +415,7 @@ export function createPrefetcher(deps: PrefetcherDeps): Prefetcher {
 
   return {
     warm,
+    plan: () => planFor(),
     cancel: () => {
       stop();
       deferred = null;

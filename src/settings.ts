@@ -1,7 +1,14 @@
 import type { Unsubscribe } from "./emitter";
 import { createEmitter } from "./emitter";
 import { isRecord } from "./guards";
-import { defaultKeymap, freezeKeymap, KEY_ACTIONS, sanitizeKeymapPatch } from "./keymap-schema";
+import {
+  defaultKeymap,
+  freezeKeymap,
+  KEY_ACTIONS,
+  normalizeKey,
+  sanitizeKeymapPatch,
+} from "./keymap-schema";
+import type { KeyAction } from "./keymap-schema";
 import { setDebugGate } from "./log";
 import {
   applyScalar,
@@ -120,4 +127,15 @@ export function onSettingsChange(
   listener: (settings: Readonly<UserSettings>) => void,
 ): Unsubscribe {
   return settingsChanged.subscribe(listener);
+}
+
+/** Whether a keyboard event is bound to a reader action in the current keymap. */
+export function isKey(e: KeyboardEvent, action: KeyAction): boolean {
+  // Ctrl, Meta and Alt belong to the browser or an app shortcut. Shift is not checked because
+  // `KeyboardEvent.key` already reports the shifted symbol (`?`) or letter (`D`).
+  if (e.ctrlKey || e.metaKey || e.altKey) {
+    return false;
+  }
+  const key = normalizeKey(e.key);
+  return key !== null && getSettings().keymap[action].includes(key);
 }

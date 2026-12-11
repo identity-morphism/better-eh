@@ -1,5 +1,5 @@
-import type { GalleryPost } from "../data/gallery-actions";
 import { rateGallery } from "../data/gallery-actions";
+import type { JsonPost } from "../transport/http";
 import type { GalleryApiConfig, GalleryRating } from "../types";
 import { buttonEl, countText, el, whenAborted } from "./dom";
 import { createPendingAction } from "./pending-action";
@@ -10,7 +10,7 @@ import { showToast } from "./toast";
 interface RatingControlOptions {
   config: GalleryApiConfig;
   rating: GalleryRating;
-  post?: GalleryPost | undefined;
+  post?: JsonPost | undefined;
   signal: AbortSignal;
   /** Called after the server accepts a rating, so the cached gallery can be refreshed. */
   onRated?: () => void;

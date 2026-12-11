@@ -180,7 +180,7 @@ export function renderGalleryTorrents(
 ): void {
   const loadInfo: LoadTorrentInfo = deps.loadInfo ?? loadTorrentInfo;
   pageScaffold(host, {
-    title: ctx.heading ?? (data.title === "" ? "Gallery torrents" : data.title),
+    title: data.title === "" ? "Gallery torrents" : data.title,
     summary: [el("span", { text: countText(data.torrents.length, "torrent") })],
     signal: ctx.signal,
   });

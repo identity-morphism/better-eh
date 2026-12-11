@@ -115,6 +115,23 @@ export function normaliseTagKey(key: string): string {
 }
 
 /**
+ * Clean a key list the one way every index source does: clean each key, drop empties and
+ * duplicates. Order is preserved; producers that need sorted keys sort afterwards.
+ */
+export function cleanTagKeys(keys: readonly string[]): string[] {
+  const cleaned: string[] = [];
+  const seen = new Set<string>();
+  for (const key of keys) {
+    const value = cleanTagKey(key);
+    if (value !== "" && !seen.has(value)) {
+      seen.add(value);
+      cleaned.push(value);
+    }
+  }
+  return cleaned;
+}
+
+/**
  * Identity of a tag across namespace aliases, quoting, case, underscores, whitespace and accents.
  * `tagId` below remains the raw-key storage key for saved usage and completions.
  */
@@ -131,15 +148,6 @@ export function tagIdentity(ns: string | TagNamespace, key: string): string {
 export function tagId(ns: string, key: string): string {
   const id = canonicalNamespaceId(ns);
   return `${id}\u0000${cleanTagKey(key)}`;
-}
-
-/**
- * Identity for a key already in folded form (`entry.folded`), skipping the re-normalisation
- * `tagIdentity` would repeat on every keystroke.
- */
-export function tagIdentityFromFolded(ns: string | TagNamespace, folded: string): string {
-  const id = typeof ns === "string" ? canonicalNamespaceId(ns) : ns.id;
-  return `${id}\u0000${folded}`;
 }
 
 export interface SearchTerm {

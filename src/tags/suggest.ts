@@ -9,7 +9,6 @@
  */
 
 import { compareStrings, DAY_MS } from "../guards";
-import type { TagEntry, TagIndex } from "./db";
 import {
   caretPhrases,
   fold,
@@ -17,11 +16,11 @@ import {
   parseSearchTerms,
   TAG_NAMESPACES,
   tagId,
-  tagIdentityFromFolded,
   termAt,
   termTagIdentity,
 } from "./model";
 import type { NamespaceId, SearchTerm, TagNamespace, TagSign } from "./model";
+import type { TagEntry, TagIndex } from "./tag-data";
 import type { TagCompletion, TagUsage } from "./usage";
 import { COMPLETION_HALF_LIFE_MS, COMPLETION_TTL_MS, completionId } from "./usage";
 
@@ -403,9 +402,7 @@ function tagSuggestions(
         entry,
         score,
         match: { start: match.at, length: query.length },
-        applied: hasApplied
-          ? (applied.get(tagIdentityFromFolded(entry.ns, entry.folded)) ?? null)
-          : null,
+        applied: hasApplied ? (applied.get(`${entry.ns.id}\u0000${entry.folded}`) ?? null) : null,
         recent: hasUsage && usage.has(tagId(entry.ns.id, entry.key)),
       },
       limit,
@@ -425,7 +422,7 @@ function tagItems(
     entry,
     score: 0,
     match: null,
-    applied: applied.get(tagIdentityFromFolded(entry.ns, entry.folded)) ?? null,
+    applied: applied.get(`${entry.ns.id}\u0000${entry.folded}`) ?? null,
     recent: usage.has(tagId(entry.ns.id, entry.key)),
   }));
 }

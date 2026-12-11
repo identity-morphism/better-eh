@@ -33,6 +33,7 @@ describe("startArchiveDownload", () => {
         const response = new Response(CONFIRMATION);
         return Promise.resolve({
           status: response.status,
+          ok: response.ok,
           headers: response.headers,
           text: CONFIRMATION,
           url: response.url,
@@ -54,6 +55,7 @@ describe("startArchiveDownload", () => {
           const response = new Response(html);
           return Promise.resolve({
             status: response.status,
+            ok: response.ok,
             headers: response.headers,
             text: html,
             url: response.url,

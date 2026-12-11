@@ -252,7 +252,7 @@ export function renderMyTags(
   page.append(noMatch);
 
   pageScaffold(host, {
-    title: ctx.heading ?? "My Tags",
+    title: "My Tags",
     summary: [el("span", { class: "my-tags-count", text: countText(data.tags.length, "tag") })],
     signal: ctx.signal,
   });

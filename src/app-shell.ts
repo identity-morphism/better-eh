@@ -10,7 +10,7 @@ import { getSettings } from "./settings";
 import { documentTitle, siteLabel } from "./site";
 import { blockSiteAds } from "./site-ads";
 import { onStorageFailure } from "./store";
-import { loadTagIndex } from "./tags/db";
+import { loadTagIndex } from "./tags/tag-data";
 import { shouldSaveData } from "./transport/connection";
 import {
   HttpError,
@@ -378,10 +378,9 @@ export function createAppShell(routeView: (route: Route) => RouteView<unknown>):
       });
   }
 
-  function viewContext(route: Route, signal: AbortSignal, heading?: string): ViewContext {
+  function viewContext(route: Route, signal: AbortSignal): ViewContext {
     return {
       signal,
-      heading,
       fromGallery: historyState().fromGallery === true,
       navigate,
       replaceHash: (hash) => {
@@ -419,7 +418,7 @@ export function createAppShell(routeView: (route: Route) => RouteView<unknown>):
       scrollY,
       focus,
       render: (host, signal) => {
-        view.render(host, data, viewContext(route, signal, view.heading?.(data)), route);
+        view.render(host, data, viewContext(route, signal), route);
       },
     });
   }

@@ -120,7 +120,7 @@ function readUsage(): Map<string, TagUsage> {
   return usage;
 }
 
-// Another tab's picks replace the cached map; completions are read fresh on every use.
+// Another tab's picks replace the cached map.
 usageStore.subscribeExternal((stored) => {
   usage = readTimedCounts(stored);
 });
@@ -160,9 +160,40 @@ export function completionId(input: TagCompletionInput): string {
   return [prefixNs, normalizePrefix(input.prefix), ns, cleanTagKey(input.key)].join("\u0000");
 }
 
+let completions: Map<string, TagCompletion> | null = null;
+
+function readCompletions(): Map<string, TagCompletion> {
+  if (completions) {
+    return completions;
+  }
+  completions = readTimedCounts(completionStore.read());
+  return completions;
+}
+
+// Another tab's completions replace the cached map, like usage picks.
+completionStore.subscribeExternal((stored) => {
+  completions = readTimedCounts(stored);
+});
+
+/** Forget the cached completions; the next read consults storage again. */
+export function resetCompletionsCache(): void {
+  completions = null;
+}
+
+/** Live completions at `now`: the cached records whose last use is inside the TTL. */
+function liveCompletions(now: number): Map<string, TagCompletion> {
+  const live = new Map<string, TagCompletion>();
+  for (const [id, value] of readCompletions()) {
+    if (now - value.lastUsed < COMPLETION_TTL_MS) {
+      live.set(id, value);
+    }
+  }
+  return live;
+}
+
 /** Prefix completions the user confirmed, keyed by {@link completionId}. */
 export function tagCompletions(now = Date.now()): ReadonlyMap<string, TagCompletion> {
-  return readTimedCounts(completionStore.read(), COMPLETION_TTL_MS, now);
+  return liveCompletions(now);
 }
 
 /** Remember that the user picked `key` for this prefix. */
@@ -170,11 +201,12 @@ export function recordTagCompletion(input: TagCompletionInput, now = Date.now())
   if (normalizePrefix(input.prefix) === "") {
     return;
   }
-  const completions = readTimedCounts(completionStore.read(), COMPLETION_TTL_MS, now);
+  const live = liveCompletions(now);
   const id = completionId(input);
-  const previous = completions.get(id);
-  completions.set(id, { count: (previous?.count ?? 0) + 1, lastUsed: now });
-  writePruned(completions, COMPLETION_LIMIT, (value) => completionStore.write(value));
+  const previous = live.get(id);
+  live.set(id, { count: (previous?.count ?? 0) + 1, lastUsed: now });
+  completions = live;
+  writePruned(live, COMPLETION_LIMIT, (value) => completionStore.write(value));
 }
 
 /** The raw learning records a backup carries: picked tags and confirmed completions. */
@@ -226,10 +258,11 @@ export function mergeTagLearning(imported: { usage?: unknown; completions?: unkn
   if (usageMerged > 0) {
     writePruned(usageMap, USAGE_LIMIT, (value) => usageStore.write(value));
   }
-  const completions = readTimedCounts(completionStore.read(), COMPLETION_TTL_MS, now);
-  const completionsMerged = mergeCounts(completions, completionsIn);
+  const live = liveCompletions(now);
+  const completionsMerged = mergeCounts(live, completionsIn);
   if (completionsMerged > 0) {
-    writePruned(completions, COMPLETION_LIMIT, (value) => completionStore.write(value));
+    completions = live;
+    writePruned(live, COMPLETION_LIMIT, (value) => completionStore.write(value));
   }
   return { usage: usageMerged, completions: completionsMerged };
 }

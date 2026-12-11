@@ -6,6 +6,7 @@ import {
   isValidDate,
   listRequestUrl,
   postedDate,
+  seekHref,
   withDateRange,
 } from "../../src/data/list-date";
 import type { DateRange } from "../../src/data/list-date";
@@ -132,5 +133,14 @@ describe("listRequestUrl", () => {
 
     const invalid = "https://e-hentai.org/?eh_until=2024-02-30&advsearch=1";
     expect(listRequestUrl(invalid)).toBe(invalid);
+  });
+});
+
+describe("listing seek", () => {
+  test("replaces any cursor with a seek, or clears it when empty", () => {
+    expect(seekHref("https://e-hentai.org/?f_search=x&next=123&seek=2019", "2020-06")).toBe(
+      "/?f_search=x&seek=2020-06",
+    );
+    expect(seekHref("https://e-hentai.org/doujinshi?seek=2020&prev=1", "  ")).toBe("/doujinshi");
   });
 });

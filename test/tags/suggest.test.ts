@@ -1,32 +1,29 @@
 import { describe, expect, test } from "bun:test";
 
-import type { TagIndex } from "../../src/tags/db";
-import { buildTagIndex } from "../../src/tags/db";
 import type { NamespaceId } from "../../src/tags/model";
 import { parseSearchTerms, tagId, tagIdentity } from "../../src/tags/model";
 import type { SuggestResult } from "../../src/tags/suggest";
 import { buildSuggestions, effectiveSign, suggestionInsertion } from "../../src/tags/suggest";
+import type { TagIndex } from "../../src/tags/tag-data";
+import { buildTagIndex } from "../../src/tags/tag-data";
 import type { TagCompletion, TagUsage } from "../../src/tags/usage";
 import { COMPLETION_TTL_MS, completionId } from "../../src/tags/usage";
 
-const INDEX: TagIndex = buildTagIndex(
-  {
-    data: [
-      {
-        namespace: "female",
-        data: {
-          "big brevity": {},
-          "big brother": {},
-          "sole female": {},
-          "small brevity": {},
-        },
+const INDEX: TagIndex = buildTagIndex({
+  data: [
+    {
+      namespace: "female",
+      data: {
+        "big brevity": {},
+        "big brother": {},
+        "sole female": {},
+        "small brevity": {},
       },
-      { namespace: "male", data: { "big dick": {} } },
-      { namespace: "artist", data: { "big books artist": {} } },
-    ],
-  },
-  1,
-);
+    },
+    { namespace: "male", data: { "big dick": {} } },
+    { namespace: "artist", data: { "big books artist": {} } },
+  ],
+});
 
 /**
  * Popularity fixture: numbers are shaped like the live dataset so rank changes are realistic
@@ -53,7 +50,6 @@ const POPULAR: TagIndex = buildTagIndex(
       { namespace: "parody", data: { "resident evil": {} } },
     ],
   },
-  1,
   {
     counts: new Map([
       [tagIdentity("language", "english"), 771_349],
@@ -208,19 +204,15 @@ describe("suggestions", () => {
   });
 
   test("resolves empty-query recents from the sorted namespace arrays", () => {
-    const base = buildTagIndex(
-      {
-        data: [
-          { namespace: "female", data: { "big brevity": {}, "sole female": {} } },
-          { namespace: "male", data: { "sole male": {} } },
-        ],
-      },
-      1,
-    );
+    const base = buildTagIndex({
+      data: [
+        { namespace: "female", data: { "big brevity": {}, "sole female": {} } },
+        { namespace: "male", data: { "sole male": {} } },
+      ],
+    });
 
     const index: TagIndex = {
       entries: base.entries,
-      updated: base.updated,
       byNamespace: base.byNamespace,
       maxCount: base.maxCount,
     };
@@ -348,16 +340,13 @@ describe("suggestions", () => {
     });
 
     test("works from language aliases without popularity data", () => {
-      const index = buildTagIndex(
-        {
-          data: [
-            { namespace: "language", data: { english: {} } },
-            { namespace: "artist", data: { en: {} } },
-            { namespace: "female", data: { entry: {} } },
-          ],
-        },
-        1,
-      );
+      const index = buildTagIndex({
+        data: [
+          { namespace: "language", data: { english: {} } },
+          { namespace: "artist", data: { en: {} } },
+          { namespace: "female", data: { entry: {} } },
+        ],
+      });
       const result = buildSuggestions(index, "en", 2, new Map(), 50);
 
       expect(tagKeys(result)[0]).toBe("english");

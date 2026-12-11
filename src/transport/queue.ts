@@ -1,5 +1,4 @@
 import { getSettings } from "../settings";
-import type { UserSettings } from "../types";
 import { RequestPurgedError } from "./errors";
 
 /**
@@ -69,9 +68,6 @@ export function attachAbort(signal: AbortSignal, onAbort: () => void): () => voi
   return () => signal.removeEventListener("abort", onAbort);
 }
 
-/** The three pacing settings the scheduler reads; injected so tests need no global settings. */
-export type QueueLimits = Pick<UserSettings, "netConcurrency" | "netIntervalMs" | "netTimeoutMs">;
-
 /**
  * Throw away the wait, not the work, when the caller's signal aborts. The rejection is the signal's
  * own reason, preserved as-is so callers recognise their own cancellation. Shared by the loader's
@@ -101,11 +97,6 @@ export function waitFor<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T
 
 /** Priority-aware request scheduler with concurrency and interval limits, read from settings. */
 export class RequestQueue {
-  private readonly limits: () => QueueLimits;
-
-  constructor(limits: () => QueueLimits = () => getSettings()) {
-    this.limits = limits;
-  }
   private readonly pending: Task[] = [];
   private active = 0;
   private lastStart = 0;
@@ -115,7 +106,7 @@ export class RequestQueue {
   private prefetchPaused = false;
 
   private concurrencyLimit(): number {
-    return Math.max(1, this.limits().netConcurrency);
+    return getSettings().netConcurrency;
   }
 
   /**
@@ -211,7 +202,7 @@ export class RequestQueue {
       }
 
       const now = Date.now();
-      const wait = this.lastStart + this.limits().netIntervalMs - now;
+      const wait = this.lastStart + getSettings().netIntervalMs - now;
       if (wait > 0) {
         this.pending.unshift(task);
         this.timer = setTimeout(() => {
@@ -230,7 +221,7 @@ export class RequestQueue {
     // An idle timer, reset by every chunk that lands: a body that stalls rejects and frees the
     // slot, while a slow transfer that keeps arriving is never cut off mid-page. The slot is
     // held until the body lands, so the timer and the caller's signal cover the whole transfer.
-    const idleMs = Math.max(1000, this.limits().netTimeoutMs);
+    const idleMs = getSettings().netTimeoutMs;
     let idleTimer: ReturnType<typeof setTimeout> | undefined;
     const armIdle = (): void => {
       clearTimeout(idleTimer);

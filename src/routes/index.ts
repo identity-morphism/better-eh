@@ -124,10 +124,8 @@ interface DocumentSpec<K extends OwnedKind> {
     ctx: ViewContext,
     pageSource?: PageSource<RouteItemByKind[K]>,
   ): void;
-  /** Document title; defaults to `documentTitle(heading)` for a literal heading. */
-  title?: (data: RouteDataByKind[K]) => string;
-  /** Bare heading the view prints; defaults to none (the view keeps its own literal). */
-  heading?: string | ((data: RouteDataByKind[K]) => string);
+  /** Document title (with the site suffix); the view's bare heading literal stays in the view. */
+  title: (data: RouteDataByKind[K]) => string;
   /**
    * Load already-parsed data through the page loader instead of fetching a document here. The
    * viewer is the one such route: it asks the loader's viewer cache and seeds it, so it cannot use
@@ -232,17 +230,7 @@ function documentView<K extends OwnedKind>(
       return data;
     },
     render: (host, data, ctx, route) => spec.render(host, data, ctx, feed(route)),
-    title: (data) =>
-      spec.title !== undefined
-        ? spec.title(data)
-        : documentTitle(
-            typeof spec.heading === "string"
-              ? spec.heading
-              : typeof spec.heading === "function"
-                ? spec.heading(data)
-                : "",
-          ),
-    heading: (data) => (typeof spec.heading === "function" ? spec.heading(data) : spec.heading),
+    title: (data) => spec.title(data),
     feed,
   };
 }
@@ -429,7 +417,7 @@ export function createRouteViews(deps: RouteViewDeps): RouteViews {
         parse: parseTorrents,
         sanity: assertTorrentsPage,
         render: renderTorrents,
-        heading: "Torrents",
+        title: () => documentTitle("Torrents"),
       }),
     },
     galleryTorrents: {
@@ -443,7 +431,6 @@ export function createRouteViews(deps: RouteViewDeps): RouteViews {
         render: (host, data, ctx) => renderGalleryTorrents(host, data, ctx),
         title: (data) =>
           documentTitle(data.title === "" ? "Torrents" : `Torrents for ${data.title}`),
-        heading: (data) => (data.title === "" ? "Gallery torrents" : data.title),
       }),
     },
     archive: {
@@ -454,7 +441,6 @@ export function createRouteViews(deps: RouteViewDeps): RouteViews {
         sanity: assertArchivePage,
         render: (host, data, ctx) => renderArchive(host, data, ctx),
         title: () => documentTitle("Archive Download"),
-        heading: (data) => (data.title === "" ? "Archive Download" : data.title),
         // An unlocked resample and the printed GP price are server state; a cached chooser can be stale.
         fresh: true,
       }),
@@ -466,7 +452,7 @@ export function createRouteViews(deps: RouteViewDeps): RouteViews {
         parse: parseHome,
         sanity: assertHomePage,
         render: (host, data, ctx) => renderHome(host, data, ctx),
-        heading: "My Home",
+        title: () => documentTitle("My Home"),
       }),
     },
     myTags: {
@@ -476,7 +462,7 @@ export function createRouteViews(deps: RouteViewDeps): RouteViews {
         parse: parseMyTags,
         sanity: assertMyTagsPage,
         render: (host, data, ctx) => renderMyTags(host, data, ctx, { document: deps.document }),
-        heading: "My Tags",
+        title: () => documentTitle("My Tags"),
       }),
     },
     favorites: {
@@ -507,7 +493,7 @@ export function createRouteViews(deps: RouteViewDeps): RouteViews {
         parse: parseNews,
         sanity: assertNewsPage,
         render: (host, data, ctx) => renderNews(host, data, ctx),
-        heading: "News",
+        title: () => documentTitle("News"),
       }),
     },
     settings: {
@@ -518,7 +504,7 @@ export function createRouteViews(deps: RouteViewDeps): RouteViews {
         parse: parseUconfig,
         sanity: assertSettingsPage,
         render: (host, data, ctx) => renderSettings(host, data, ctx),
-        heading: "Settings",
+        title: () => documentTitle("Settings"),
         // A save changes this page's server state, so the cached copy is the pre-save page.
         fresh: true,
       }),

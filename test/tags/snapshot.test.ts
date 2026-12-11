@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import { createStore } from "../../src/store";
-import type { Snapshot } from "../../src/tags/snapshot";
-import { createSnapshot } from "../../src/tags/snapshot";
+import type { Snapshot } from "../../src/tags/tag-data";
+import { createSnapshot } from "../../src/tags/tag-data";
 import { testStorage } from "../setup";
 
 interface StoredNumber {

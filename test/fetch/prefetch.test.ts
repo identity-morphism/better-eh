@@ -6,7 +6,7 @@ import type {
   PrefetchSlot,
   PreloadedImage,
 } from "../../src/fetch/prefetch";
-import { createPrefetcher, pageImageBytes, PREFETCH_IDLE_MS } from "../../src/fetch/prefetch";
+import { createPrefetcher, PREFETCH_IDLE_MS } from "../../src/fetch/prefetch";
 import { clearEventLog, recentEvents } from "../../src/log";
 import { parsePageFileInfo } from "../../src/parse/viewer";
 import { RateLimitedError, RequestPurgedError } from "../../src/transport/errors";
@@ -817,7 +817,7 @@ describe("prefetch scheduling", () => {
   });
 });
 
-describe("pageImageBytes", () => {
+describe("page fileInfo bytes", () => {
   function bytesPage(fileInfo: string): PageData {
     const pages = new FakePages("bytes", 6);
     pages.fileInfo.set(1, fileInfo);
@@ -825,14 +825,14 @@ describe("pageImageBytes", () => {
   }
 
   test("reads the native file size in front of the dimensions", () => {
-    expect(pageImageBytes(bytesPage("1,234 KB :: 800 x 1200"))).toBe(1_234 * 1024);
-    expect(pageImageBytes(bytesPage("2.5 MB :: 1280 x 1810"))).toBe(Math.round(2.5 * 1024 ** 2));
-    expect(pageImageBytes(bytesPage("3 GB :: 8000 x 12000"))).toBe(3 * 1024 ** 3);
+    expect(bytesPage("1,234 KB :: 800 x 1200").fileInfo.bytes).toBe(1_234 * 1024);
+    expect(bytesPage("2.5 MB :: 1280 x 1810").fileInfo.bytes).toBe(Math.round(2.5 * 1024 ** 2));
+    expect(bytesPage("3 GB :: 8000 x 12000").fileInfo.bytes).toBe(3 * 1024 ** 3);
   });
 
   test("returns null when the info bar has no size", () => {
-    expect(pageImageBytes(bytesPage(""))).toBeNull();
-    expect(pageImageBytes(bytesPage("800 x 1200"))).toBeNull();
-    expect(pageImageBytes(bytesPage("0 KB :: 800 x 1200"))).toBeNull();
+    expect(bytesPage("").fileInfo.bytes).toBeNull();
+    expect(bytesPage("800 x 1200").fileInfo.bytes).toBeNull();
+    expect(bytesPage("0 KB :: 800 x 1200").fileInfo.bytes).toBeNull();
   });
 });

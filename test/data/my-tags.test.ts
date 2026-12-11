@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
-import type { GalleryPost } from "../../src/data/gallery-actions";
 import {
   applyMyTag,
   cacheUserTags,
@@ -14,6 +13,7 @@ import {
   saveTagset,
 } from "../../src/data/my-tags";
 import type { TagsetState, UserTagState } from "../../src/parse/my-tags";
+import type { JsonPost } from "../../src/transport/http";
 import type { DocumentOptions, HtmlResponse } from "../../src/transport/loader";
 import type { GalleryApiConfig } from "../../src/types";
 import { parseDocument } from "../parse-dom";
@@ -75,7 +75,7 @@ function tagList(entries: ReadonlyArray<{ id: number; name: string }>): Document
 interface DepsOverrides {
   config?: GalleryApiConfig;
   loadDocument?: (url: string, options: DocumentOptions) => Promise<HtmlResponse>;
-  post?: GalleryPost;
+  post?: JsonPost;
   addTag?: (url: string, body: URLSearchParams, signal?: AbortSignal) => Promise<void>;
   existing?: UserTagState;
   signal?: AbortSignal;

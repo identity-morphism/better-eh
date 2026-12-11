@@ -467,7 +467,7 @@ export function renderSettings(
   host.append(
     siteNav(ctx.signal),
     listHeader({
-      title: ctx.heading ?? "Settings",
+      title: "Settings",
       summary: [
         el("a", {
           class: "settings-native",

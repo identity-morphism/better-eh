@@ -3,13 +3,13 @@
  * editable rows.
  */
 
-import type { GalleryPost } from "../data/gallery-actions";
 import { applyMyTag, lookupUserTag, normalizeWeight } from "../data/my-tags";
 import type { ApiCredentials } from "../parse/helpers";
 import { isChecked } from "../parse/helpers";
 import type { TagsetChoice, UserTagState } from "../parse/my-tags";
 import { normalizeColor } from "../parse/my-tags";
 import { getSettings } from "../settings";
+import type { JsonPost } from "../transport/http";
 import type { DocumentOptions, HtmlResponse } from "../transport/loader";
 import { buttonEl, el, textInput } from "../ui/dom";
 import { createPendingAction } from "../ui/pending-action";
@@ -34,7 +34,7 @@ export interface AddFormDeps {
   pageUrl: string;
   signal: AbortSignal;
   load: LoadDocument;
-  post?: GalleryPost | undefined;
+  post?: JsonPost | undefined;
   addTag?:
     ((url: string, body: URLSearchParams, signal?: AbortSignal) => Promise<void>) | undefined;
   /** Called after a successful add, when the reload guard has been consulted. */
@@ -272,7 +272,7 @@ export interface RowBuilderDeps {
   pageUrl: string;
   signal: AbortSignal;
   load: LoadDocument;
-  post?: GalleryPost | undefined;
+  post?: JsonPost | undefined;
   addTag?:
     ((url: string, body: URLSearchParams, signal?: AbortSignal) => Promise<void>) | undefined;
   replaceTag: (from: UserTagState, to: string, signal: AbortSignal) => Promise<void>;

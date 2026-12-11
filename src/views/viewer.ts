@@ -6,9 +6,7 @@ import {
   setImagePage,
 } from "../fetch/images";
 import { createPrefetcher } from "../fetch/prefetch";
-import type { PrefetchPlan } from "../fetch/prefetch";
 import { setGalleryAnchor } from "../gallery-anchor";
-import { normalizeLimit } from "../guards";
 import { log } from "../log";
 import { parseGalleryPage } from "../parse/gallery";
 import { assertGalleryPage } from "../parse/sanity";
@@ -72,32 +70,6 @@ export function mountViewer(
   }
   setImagePage(pageData.pageNum);
 
-  // The strip reserves cells by plan, so this mirrors the prefetcher's own window rule
-  // (`planFor` in `fetch/prefetch`): the configured ceiling both ways until a step settles the
-  // direction, then the trailing side drops to zero. A remount on the same page is not a turn.
-  let lastWarm: { galleryHref: string | null; pageNum: number } | null = null;
-  let lastStepSign = 0;
-  const planFor = (data: PageData): PrefetchPlan => {
-    const count = normalizeLimit(getSettings().prefetchCount);
-    if (lastWarm !== null && lastWarm.galleryHref === data.galleryHref) {
-      const delta = data.pageNum - lastWarm.pageNum;
-      if (Number.isFinite(delta) && delta !== 0) {
-        lastStepSign = Math.sign(delta);
-      }
-    } else {
-      lastStepSign = 0;
-    }
-    lastWarm = { galleryHref: data.galleryHref, pageNum: data.pageNum };
-    if (lastStepSign > 0) {
-      return { forward: count, backward: 0 };
-    }
-    if (lastStepSign < 0) {
-      return { forward: 0, backward: count };
-    }
-    return { forward: count, backward: count };
-  };
-  let activePlan: PrefetchPlan = planFor(pageData);
-
   // One window owner per mount: a remount replaces it outright, and this view's abort cancels it
   // without touching any other instance. The deps read settings and queue state lazily.
   const prefetcher = createPrefetcher({
@@ -121,7 +93,7 @@ export function mountViewer(
   const startStrip = (): void => {
     strip.start(
       (listener) => prefetcher.subscribe(listener),
-      () => activePlan,
+      () => prefetcher.plan(),
     );
   };
 
@@ -141,9 +113,9 @@ export function mountViewer(
     }
     warmedUrl = page.viewerUrl;
     setImagePage(page.pageNum);
-    activePlan = planFor(page);
-    log("prefetch plan", page.counterText, activePlan.forward, activePlan.backward);
     prefetcher.warm(page);
+    const plan = prefetcher.plan();
+    log("prefetch plan", page.counterText, plan.forward, plan.backward);
   };
 
   let loadingTimer: number | undefined;

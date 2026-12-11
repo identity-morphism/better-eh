@@ -11,6 +11,7 @@
  * `subscribeExternal` decodes another tab's write through the same envelope for subscribers.
  */
 
+import type { Emitter } from "./emitter";
 import { createEmitter } from "./emitter";
 import { isRecord } from "./guards";
 
@@ -99,7 +100,7 @@ export function createStore<T>(
 ): Store<T> {
   const { key, version, empty, decode } = options;
 
-  const external = new Set<(value: T) => void>();
+  const external = createEmitter<T>();
   let watching = false;
 
   return {
@@ -134,31 +135,16 @@ export function createStore<T>(
     },
 
     subscribeExternal(listener: (value: T) => void): () => void {
-      external.add(listener);
+      const unsubscribe = external.subscribe(listener);
       if (!watching && adapter.watch) {
         watching = true;
         adapter.watch(key, (raw) => {
-          const value = unwrapEnvelope(raw, version, decode, empty);
-          for (const current of [...external]) {
-            current(value);
-          }
+          external.emit(unwrapEnvelope(raw, version, decode, empty));
         });
       }
-      return () => {
-        external.delete(listener);
-      };
+      return unsubscribe;
     },
   };
-}
-
-/** A list store: `decode` reduces the raw payload to the module's entry list. */
-export function createListStore<T>(
-  key: string,
-  version: number,
-  decode: (raw: unknown) => T[],
-  adapter?: StorageAdapter,
-): Store<T[]> {
-  return createStore<T[]>({ key, version, empty: () => [], decode }, adapter);
 }
 
 interface GreasemonkeyGlobals {
@@ -182,7 +168,7 @@ export function gmStorage(): StorageAdapter {
 
   // Cross-tab watching: one manager listener per watched key, fanned out to subscribers. The
   // manager's `remote` flag is the boundary: a tab never receives its own writes.
-  const watchers = new Map<string, Set<(value: unknown) => void>>();
+  const watchers = new Map<string, Emitter<unknown>>();
   const registered = new Set<string>();
   const tryRegister = (key: string): void => {
     if (registered.has(key) || globals.GM_addValueChangeListener === undefined) {
@@ -193,9 +179,7 @@ export function gmStorage(): StorageAdapter {
       if (!remote) {
         return;
       }
-      for (const current of [...(watchers.get(key) ?? [])]) {
-        current(newValue);
-      }
+      watchers.get(key)?.emit(newValue);
     });
   };
 
@@ -232,12 +216,12 @@ export function gmStorage(): StorageAdapter {
     },
 
     watch(key, listener) {
-      let set = watchers.get(key);
-      if (set === undefined) {
-        set = new Set();
-        watchers.set(key, set);
+      let emitter = watchers.get(key);
+      if (emitter === undefined) {
+        emitter = createEmitter<unknown>();
+        watchers.set(key, emitter);
       }
-      set.add(listener);
+      emitter.subscribe(listener);
       tryRegister(key);
     },
   };

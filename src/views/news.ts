@@ -51,7 +51,7 @@ function entryCard(entry: NewsEntry): HTMLElement {
 /** Render the site news, changelog and status without the legacy table layout. */
 export function renderNews(host: HTMLElement, data: NewsPage, ctx: ViewContext): void {
   pageScaffold(host, {
-    title: ctx.heading ?? "News",
+    title: "News",
     summary: [
       el("span", {
         text:

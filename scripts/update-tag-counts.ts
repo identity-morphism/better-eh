@@ -13,18 +13,11 @@
  */
 
 import { join } from "node:path";
-import { gunzipSync, gzipSync } from "node:zlib";
+import { gunzipSync } from "node:zlib";
 
 import { TAG_NAMESPACES, tagIdentity } from "../src/tags/model";
 import { encodeTagCountsText } from "../src/tags/text-codec";
-import {
-  assetBody,
-  assetTextUnchanged,
-  bodySha12,
-  reportOutcome,
-  stableBuiltAt,
-  writeAssetIfChanged,
-} from "./asset-file";
+import { bodySha12, refreshAsset, reportOutcome } from "./asset-file";
 import { ROOT } from "./root";
 
 const SOURCE_URL =
@@ -108,14 +101,12 @@ async function main(): Promise<void> {
   }
 
   const counts = parseTagCountsCsv(csv);
-  const draft = encodeTagCountsText(counts, { builtAt: "", sha12: bodySha12 });
-  const builtAt = await stableBuiltAt(ASSET_PATH, "counts", assetBody(draft));
-  const text = encodeTagCountsText(counts, { builtAt, sha12: bodySha12 });
-  const bytes = gzipSync(text, { level: 9 });
-
-  const outcome = (await assetTextUnchanged(ASSET_PATH, text))
-    ? "unchanged"
-    : await writeAssetIfChanged(ASSET_PATH, bytes, { check });
+  const { outcome, bytes } = await refreshAsset(
+    ASSET_PATH,
+    "counts",
+    (builtAt) => encodeTagCountsText(counts, { builtAt, sha12: bodySha12 }),
+    check,
+  );
   reportOutcome(outcome, {
     label: "Tag counts",
     command: "update:tag-counts",

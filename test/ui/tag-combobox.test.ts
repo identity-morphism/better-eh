@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
 import { DEFAULT_SETTINGS, updateSettings } from "../../src/settings";
-import type { TagIndex } from "../../src/tags/db";
-import { buildTagIndex } from "../../src/tags/db";
 import { tagId } from "../../src/tags/model";
+import type { TagIndex } from "../../src/tags/tag-data";
+import { buildTagIndex } from "../../src/tags/tag-data";
 import type { TagCompletionInput, TagUsage } from "../../src/tags/usage";
 import { attachTagCombobox } from "../../src/ui/tag-combobox";
 import { buildSuggestionRow } from "../../src/ui/tag-combobox-render";
@@ -11,18 +11,15 @@ import { deferred, until } from "./async";
 import { installDom } from "./dom";
 import { installFrameQueue } from "./frames";
 
-const INDEX: TagIndex = buildTagIndex(
-  {
-    data: [
-      {
-        namespace: "female",
-        data: { "big brevity": {}, "big brother": {}, "sole female": {} },
-      },
-      { namespace: "male", data: { "big dick": {} } },
-    ],
-  },
-  1,
-);
+const INDEX: TagIndex = buildTagIndex({
+  data: [
+    {
+      namespace: "female",
+      data: { "big brevity": {}, "big brother": {}, "sole female": {} },
+    },
+    { namespace: "male", data: { "big dick": {} } },
+  ],
+});
 
 interface Harness {
   input: HTMLInputElement;

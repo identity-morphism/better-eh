@@ -1,5 +1,4 @@
-import { isKey } from "./keymap";
-import { getSettings } from "./settings";
+import { getSettings, isKey } from "./settings";
 import { showToast } from "./ui/toast";
 
 /**

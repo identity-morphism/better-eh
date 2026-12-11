@@ -77,8 +77,6 @@ export interface RouteView<D, R extends Route = Route, I = unknown> {
   /** Render into `host`, which is empty on entry: the shell clears it before every mount. */
   render(host: HTMLElement, data: D, ctx: ViewContext, route: R): void;
   title(data: D): string;
-  /** Bare heading for the view's title block, when the route names one. */
-  heading?(data: D): string | undefined;
   /**
    * Keep the data parsed from the entry document so a history move back to it does not refetch a
    * page the app already has; `load` serves it until the caller asks for a fresh load.

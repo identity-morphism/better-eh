@@ -58,7 +58,8 @@ export const MODIFIER_KEYS: ReadonlySet<string> = new Set([
 
 /**
  * Normalize one captured or imported key to its stored form: trimmed and uppercased, with `" "`
- * kept as-is. Returns null for entries the binding policy rejects (empty, overlong, modifiers).
+ * kept as-is. Returns null for entries the binding policy rejects (empty, overlong, modifiers, and
+ * combinations).
  */
 const MODIFIER_KEYS_UPPER: ReadonlySet<string> = new Set(
   [...MODIFIER_KEYS].map((name) => name.toUpperCase()),
@@ -72,7 +73,18 @@ export function normalizeKey(entry: string): string | null {
   if (key === "" || key.length > MAX_KEY_LENGTH || MODIFIER_KEYS_UPPER.has(key.toUpperCase())) {
     return null;
   }
+  // A combination (`ctrl+k`) can never match a captured `KeyboardEvent.key`, and the runtime
+  // rejects Ctrl/Meta/Alt outright, so storing one would keep a dead binding. The literal `+`
+  // key is a single character and stays bindable.
+  if (key.length > 1 && key.includes("+")) {
+    return null;
+  }
   return key.toUpperCase();
+}
+
+/** Whether an imported entry names a modifier key on its own (case-insensitive, trimmed). */
+export function isModifierKey(entry: string): boolean {
+  return MODIFIER_KEYS_UPPER.has(entry.trim().toUpperCase());
 }
 
 function validKeyEntries(value: unknown): string[] | null {

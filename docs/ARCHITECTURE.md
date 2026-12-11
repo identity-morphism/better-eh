@@ -27,7 +27,7 @@ debugging, and the [README](../README.md) is the user manual.
 - **`src/routes/`**: `identity` (path regexes, scope/category tables, the native marker) and
   `types` (the `Route` sum type and the `RouteView` contract). `index.ts` holds the exhaustive
   route-view table: each row pairs a URL matcher with an adapter carrying `prepare`, `load`,
-  `parse`, `render`, `title`, `heading`, `seed`, `invalidate` and `feed`. A row prepares its own
+  `parse`, `render`, `title`, `seed`, `invalidate` and `feed`. A row prepares its own
   address (remembered filters, the date-cursor rewrite, history markers) and supplies its append
   feed, so the shell never names a kind. Document-backed kinds are rows behind the shared
   `documentView` builder, whose spec also carries the required `sanity` check, an optional
@@ -49,8 +49,8 @@ debugging, and the [README](../README.md) is the user manual.
   fragments through. `lru` is the cache primitive.
 - **`src/fetch/`**: image warming only — a distance-ordered image cache, image preloading, and a
   prefetch window (configured depth, asymmetric only by the last step's sign, the link factor
-  applied once to a per-window byte budget) that publishes each planned page's image state for
-  the status strip.
+  applied once to a per-window byte budget) that publishes each planned page's image state and
+  its own warming plan for the status strip.
 - **`src/page-image.ts`**: page image display, retry ladder and give-up handling; one slot
   factory per mount owns the retry limit and abort/currency composition.
 - **`src/reader-navigation.ts`**: the facade that picks one adapter per reader mode at mount.
@@ -64,7 +64,8 @@ debugging, and the [README](../README.md) is the user manual.
   issue-chooser URLs the bundle header and settings panel share.
 - **`src/types.ts`**: the shared data types (`PageData`, `GalleryData`, `UserSettings`, gallery
   API config). **`src/guards.ts`** and **`src/strings.ts`** hold the shape guards and string
-  primitives shared below the UI so storage, parsers and tag normalization fold alike.
+  primitives (page-number input parsing included) shared below the UI so storage, parsers and
+  tag normalization fold alike.
   **`src/diagnostics.ts`** assembles the settings-page diagnostics block.
 - **`src/parse/`**: HTML in, domain data out; functions take the URL they need and parsed pages
   carry it. `viewer`, `gallery` (with `gallery-comments` for comment parsing), `gallery-torrents`,
@@ -80,31 +81,32 @@ debugging, and the [README](../README.md) is the user manual.
   in memory, a refused write drops the cache so the next read re-reads storage, and another tab's
   write replaces it via the store subscription; `rememberGalleries` batches one listing render
   into a single write, finished galleries leave Continue reading, and `mergeLibraryEntries`
-  folds a backup's records field-group by field-group), `watched-seen` (the Watched listing's
+  folds a backup's records field-group by field-group, and carries the Watched listing's
   last-visit stamp behind its New badges), `favorites` (folder cache, add/remove, bulk delete/move), `gallery-actions`
   (rating, tag and comment votes, comment posts and edits, against the JSON API parsed from the
   page's inline config), `archive` (the chooser POST; it spends GP only for an enabled option
   with a known price), `gallery-torrents` (details and personalized links), `list-filters`,
-  `list-date` (the app-owned posted-date range and date cursor), `list-seek` (seek-cursor hrefs),
+  `list-date` (the app-owned posted-date range, date cursor and seek-cursor hrefs),
   `my-tags` (set save/rename, watch/hide/colour/weight, add), `search-history` (with a backup
   merge), and `quick-tags` (with a backup merge).
-  `gallery-actions` and `my-tags` also declare the transport contracts the gallery view and its
-  panels share. After a gallery mutation, one fresh gallery fetch feeds the tag and comment
+  The gallery and My Tags mutations share the `JsonPost` transport type from `transport/http`.
+  After a gallery mutation, one fresh gallery fetch feeds the tag and comment
   sections; they never load the page themselves.
-- **`src/tags/`**: `model` (the search-expression grammar, toggling, the `TagSign` type),
-  `db` (the compact index, popularity attachment, storage cache and download, with the generated
-  core decoded in-module as the synchronous fallback), `core-vocabulary` (generated plain text
-  from `assets/`), `vocabulary` (the upstream payload turned into the namespace-to-keys map the
-  data workflows use), `counts`, `snapshot` (the one shared policy for a remotely downloaded
-  value cached in userscript storage), `usage` (picked-tag memory and confirmed prefix
-  completions, pruned and persisted), `suggest` (ranking, with its language-alias and
-  maintenance-tag tables; usage ids resolve by binary search over the key-sorted namespace
-  arrays; `exportTagLearning`/`mergeTagLearning` carry the stores across browsers in a backup). One
-  `text-codec` serves both remote assets: gzipped text with a `built=`/`source=` header; counts
-  join by exact namespace+key identity. Cache freshness runs from when an asset was stored,
-  judged against the fixed seven-day TTL; the header's `built=` time stays inside the value as
-  an informational stamp, so an asset the mirror has not rebuilt still trusts for a week.
-  `mirror` owns the asset hosts, fetch policy and refresh cadence.
+- **`src/tags/`**: `model` (the search-expression grammar, toggling, the `TagSign` type, key
+  cleaning), `tag-data` (both remote assets end to end: the mirror hosts, fetch policy with its
+  compressed and decompressed size caps, and refresh cadence; the one shared cache policy for a
+  remotely downloaded value — freshness from stored time, retry window, single-flight downloads,
+  cross-tab replacement; the compact index build and its popularity attachment, rebinding in place
+  when counts refresh; and the generated core decoded in-module as the synchronous fallback),
+  `core-vocabulary` (generated plain text from `assets/`), `usage` (picked-tag memory and
+  confirmed prefix completions, both cached, pruned and persisted), `suggest` (ranking, with its
+  language-alias and maintenance-tag tables; usage ids resolve by binary search over the
+  key-sorted namespace arrays; `exportTagLearning`/`mergeTagLearning` carry the stores across
+  browsers in a backup). One `text-codec` serves both remote assets: gzipped text with a
+  `built=`/`source=` header; counts join by exact namespace+key identity. Cache freshness runs
+  from when an asset was stored, judged against the fixed seven-day TTL; the header's `built=`
+  time stays inside the value as an informational stamp, so an asset the mirror has not rebuilt
+  still trusts for a week.
   `scripts/update-tag-index.ts` and `update-tag-counts.ts` regenerate the remote assets (an
   upstream-unchanged body keeps its `built=` stamp, so the weekly run stays quiet);
   `update-core-vocabulary.ts` regenerates the core and verifies with `--check`;
@@ -126,8 +128,10 @@ debugging, and the [README](../README.md) is the user manual.
   account cookie.
 - **`src/settings-schema.ts`**: the single declaration of every scalar preference (default,
   control, bounds, hint); the store, panel, validation and import/export derive from it.
-  **`src/keymap-schema.ts`** declares every bindable reader action with its factory defaults;
-  `src/keymap.ts` only tests a keyboard event against the current bindings.
+  **`src/keymap-schema.ts`** declares every bindable reader action with its factory defaults and
+  the one key normalization (modifiers and combinations rejected) that stored salvage, capture
+  and import share; `src/settings.ts` tests a keyboard event against the current bindings
+  (`isKey`).
 - **`src/log.ts` / `src/menu.ts`**: debug logging and the userscript-menu commands (toggles,
   keymap reset, tag-data refresh/clear).
 - **`src/views/`**: `viewer`, `gallery`, `gallery-torrents`, `archive`, `list`, `favorites`,

@@ -1,6 +1,7 @@
 import { isRecord, recordField } from "../guards";
 import { siteEndpointUrl } from "../site";
 import { HttpError, LoginRequiredError, RateLimitedError, UnexpectedResponseError } from "./errors";
+import type { MaterializedResponse } from "./queue";
 import { net } from "./queue";
 
 /** Per-call differences between the site's POSTs. */
@@ -11,13 +12,8 @@ export interface FormPostOptions {
   signal?: AbortSignal | undefined;
 }
 
-/** What one POST came back with. `url` is the response's final address (after redirects). */
-export interface FormPostResult {
-  status: number;
-  headers: Headers;
-  text: string;
-  url: string;
-}
+/** Transport for the site's JSON API POSTs; tests inject a recorder. */
+export type JsonPost = (url: string, body: unknown, signal?: AbortSignal) => Promise<unknown>;
 
 /** How a response body reads: the page asked for, the login wall, or a throttle notice. */
 export type ResponseKind = "ok" | "login" | "rate-limit" | "throttle-notice";
@@ -77,7 +73,7 @@ async function post(
   body: BodyInit,
   contentType: string,
   options: FormPostOptions,
-): Promise<FormPostResult> {
+): Promise<MaterializedResponse> {
   const raw = await net.fetch(url, {
     priority: "critical",
     signal: options.signal,
@@ -102,7 +98,7 @@ async function post(
   if (!raw.ok) {
     throw new HttpError(raw.status, url, options.failure);
   }
-  return { status: raw.status, headers: raw.headers, text: raw.text, url: raw.url };
+  return raw;
 }
 
 /**
@@ -122,7 +118,7 @@ export function postForm(
   url: string,
   body: URLSearchParams,
   options: FormPostOptions,
-): Promise<FormPostResult> {
+): Promise<MaterializedResponse> {
   return post(url, body, "application/x-www-form-urlencoded", options);
 }
 

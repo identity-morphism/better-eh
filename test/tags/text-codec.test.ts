@@ -3,12 +3,12 @@ import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
 
 import { tagIdentity } from "../../src/tags/model";
+import { gunzipText } from "../../src/tags/tag-data";
 import {
   decodeTagCountsText,
   decodeTagVocabularyText,
   encodeTagCountsText,
   encodeTagVocabularyText,
-  gunzipText,
   TagCodecError,
 } from "../../src/tags/text-codec";
 

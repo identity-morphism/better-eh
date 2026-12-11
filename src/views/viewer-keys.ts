@@ -5,10 +5,9 @@
  * screen and never turns the page.
  */
 
-import { isKey } from "../keymap";
 import type { ReaderDirection } from "../reader-mode";
 import type { ReaderEnd } from "../reader-navigation";
-import { getSettings, updateSetting } from "../settings";
+import { getSettings, isKey, updateSetting } from "../settings";
 import { isEditableTarget } from "../ui/dom";
 import type { ZoomController } from "../zoom";
 

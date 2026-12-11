@@ -1,6 +1,5 @@
 import { numberField } from "../guards";
 import { UnexpectedResponseError } from "../transport/errors";
-import type { FormPostResult } from "../transport/http";
 import {
   assertApiOk,
   isHtmlResponse,
@@ -8,8 +7,10 @@ import {
   postJson as postJsonRequest,
   siteApiUrl,
 } from "../transport/http";
+import type { JsonPost } from "../transport/http";
 import type { HtmlResponse } from "../transport/loader";
 import { parseHtml } from "../transport/loader";
+import type { MaterializedResponse } from "../transport/queue";
 import type { GalleryApiConfig } from "../types";
 
 /** Response of a successful `rategallery` call. */
@@ -27,12 +28,9 @@ interface CommentVote {
   vote: number;
 }
 
-/** Transport for gallery API POSTs; tests inject a recorder. */
-export type GalleryPost = (url: string, body: unknown, signal?: AbortSignal) => Promise<unknown>;
-
 /** Optional transport overrides for gallery mutations. */
 export interface GalleryActionDeps {
-  post?: GalleryPost | undefined;
+  post?: JsonPost | undefined;
   /** View lifetime; threaded to the transport so a superseded mutation aborts. */
   signal?: AbortSignal | undefined;
 }
@@ -153,7 +151,10 @@ export async function voteComment(
  * body reaching this point is a page or not: any non-HTML body is not one the comment section can
  * render, so it resolves `undefined` and the caller refetches.
  */
-function readCommentPage(result: FormPostResult, fallbackUrl: string): HtmlResponse | undefined {
+function readCommentPage(
+  result: MaterializedResponse,
+  fallbackUrl: string,
+): HtmlResponse | undefined {
   if (!isHtmlResponse(result, result.text)) {
     return undefined;
   }

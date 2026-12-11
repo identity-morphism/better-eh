@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
-import { isKey } from "../src/keymap";
 import { DEFAULT_KEYMAP } from "../src/keymap-schema";
 import type { KeyMap } from "../src/keymap-schema";
 import {
   DEFAULT_SETTINGS,
   getSettings,
+  isKey,
   loadSettings,
   onSettingsChange,
   settingsFromStored,

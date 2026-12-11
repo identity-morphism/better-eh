@@ -9,24 +9,20 @@
 import type { DataSaverMode } from "../settings-schema";
 
 /** The effective-type spellings the Network Information API reports. */
-export type EffectiveType = "slow-2g" | "2g" | "3g" | "4g";
+type EffectiveType = "slow-2g" | "2g" | "3g" | "4g";
 
 /** The connection fields the app reads; absent in engines without the Network Information API. */
-export interface NetworkConnectionInfo {
+interface NetworkConnectionInfo {
   readonly saveData?: boolean;
   readonly effectiveType?: EffectiveType;
   readonly downlink?: number;
 }
 
-/** The slice of `Navigator` this module reads. */
-export interface NavigatorLike {
-  readonly connection?: NetworkConnectionInfo | undefined;
-}
-
 /** The browser's connection snapshot, or undefined when the API is absent. */
-function connectionInfo(
-  nav: NavigatorLike = globalThis.navigator as unknown as NavigatorLike,
-): NetworkConnectionInfo | undefined {
+function connectionInfo(): NetworkConnectionInfo | undefined {
+  const nav = globalThis.navigator as unknown as {
+    readonly connection?: NetworkConnectionInfo | undefined;
+  };
   return nav.connection;
 }
 
@@ -35,26 +31,21 @@ function isSlowLink(connection: NetworkConnectionInfo | undefined): boolean {
   return connection?.effectiveType === "slow-2g" || connection?.effectiveType === "2g";
 }
 
-/** True when the browser or the network asks for less data. Exported for tests. */
-export function browserSavesData(
-  nav: NavigatorLike = globalThis.navigator as unknown as NavigatorLike,
-): boolean {
-  const connection = connectionInfo(nav);
+/** True when the browser or the network asks for less data. */
+function browserSavesData(): boolean {
+  const connection = connectionInfo();
   return connection?.saveData === true || isSlowLink(connection);
 }
 
 /** Apply the user's mode over the browser hint. */
-export function shouldSaveData(
-  mode: DataSaverMode,
-  nav: NavigatorLike = globalThis.navigator as unknown as NavigatorLike,
-): boolean {
+export function shouldSaveData(mode: DataSaverMode): boolean {
   if (mode === "on") {
     return true;
   }
   if (mode === "off") {
     return false;
   }
-  return browserSavesData(nav);
+  return browserSavesData();
 }
 
 /**
@@ -66,8 +57,8 @@ export function shouldSaveData(
  */
 
 /** A multiplier in `(0, 1]` for the speculative byte budget on this link. */
-function linkFactor(nav: NavigatorLike): number {
-  const connection = connectionInfo(nav);
+function linkFactor(): number {
+  const connection = connectionInfo();
   if (connection === undefined) {
     return 1;
   }
@@ -105,8 +96,6 @@ const MIN_BYTE_BUDGET = 512 * 1024;
  * not a promise: the nearest page in each direction is always allowed so a page turn never waits on
  * the budget.
  */
-export function networkByteBudget(
-  nav: NavigatorLike = globalThis.navigator as unknown as NavigatorLike,
-): number {
-  return Math.max(MIN_BYTE_BUDGET, Math.round(FULL_BYTE_BUDGET * linkFactor(nav)));
+export function networkByteBudget(): number {
+  return Math.max(MIN_BYTE_BUDGET, Math.round(FULL_BYTE_BUDGET * linkFactor()));
 }

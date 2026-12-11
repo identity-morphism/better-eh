@@ -1,8 +1,12 @@
 import { DEFAULT_KEYMAP, KEY_ACTIONS } from "./keymap-schema";
 import { getSettings, updateSetting } from "./settings";
 import type { BooleanKey } from "./settings-schema";
-import { clearTagCountsCache, loadTagCounts } from "./tags/counts";
-import { clearTagIndexCache, loadTagIndex } from "./tags/db";
+import {
+  clearTagCountsCache,
+  clearTagIndexCache,
+  loadTagCounts,
+  loadTagIndex,
+} from "./tags/tag-data";
 import { serializeCurrentBackup } from "./ui/backup";
 import { downloadTextFile } from "./ui/dom";
 import { showToast } from "./ui/toast";

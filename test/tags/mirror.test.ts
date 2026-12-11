@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { gzipSync } from "node:zlib";
 
-import { ASSET_TIMEOUT_MS, assetUrls, fetchAsset } from "../../src/tags/mirror";
+import { ASSET_TIMEOUT_MS, assetUrls, fetchAsset } from "../../src/tags/tag-data";
 
 const originalFetch = globalThis.fetch;
 

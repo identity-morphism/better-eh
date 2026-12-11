@@ -9,9 +9,9 @@
 import {
   copyKeymap,
   DEFAULT_KEYMAP,
+  isModifierKey,
   KEY_ACTIONS,
   MAX_KEYS_PER_ACTION,
-  MODIFIER_KEYS,
   normalizeKey,
 } from "../keymap-schema";
 import type { KeyAction, KeyMap } from "../keymap-schema";
@@ -76,7 +76,6 @@ export function assignKey(
 }
 
 function parseKeymap(value: Record<string, unknown>): KeyMap | string {
-  const modifierNames = new Set([...MODIFIER_KEYS].map((name) => name.toUpperCase()));
   const seen = new Set<KeyAction>();
   let imported = copyKeymap(DEFAULT_KEYMAP);
   for (const { action } of KEY_ACTIONS) {
@@ -98,15 +97,12 @@ function parseKeymap(value: Record<string, unknown>): KeyMap | string {
       }
       // The runtime compares `KeyboardEvent.key` with Ctrl, Meta and Alt rejected; Shift is
       // already part of that effective key. A combination would never match, so reject it.
-      if (modifierNames.has(entry.trim().toUpperCase())) {
+      if (isModifierKey(entry) || (entry.trim().length > 1 && entry.includes("+"))) {
         return `The "${action}" bindings contain a modifier combination; bind the effective key instead.`;
       }
       const key = normalizeKey(entry);
       if (key === null) {
         return `The "${action}" bindings contain an invalid key.`;
-      }
-      if (key.includes("+")) {
-        return `The "${action}" bindings contain a modifier combination; bind the effective key instead.`;
       }
       const result = assignKey(imported, action, key, "reject");
       if (!result.ok) {

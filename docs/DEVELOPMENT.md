@@ -221,7 +221,7 @@ secret: the publish fails with `TAG_DATA_TOKEN is required`. Rerun from the Acti
   mode, infinite scroll (feed and gallery independently, applied to open views), tag suggestions and
   debug logging, plus a keymap reset, refresh/clear commands for cached tag data and an
   Export backup JSON command. A refused
-  storage write shows one toast. Settings, the library, tag snapshots and tag usage also sync
+  storage write shows one toast. Settings, the library, tag snapshots and tag learning also sync
   live between tabs through `GM_addValueChangeListener` (registered on the first write when a
   manager injects it late); stores without a cache pick the change up on their next read.
 - Favorites add/remove needs a session: without one the folder menu shows a login prompt, a failed

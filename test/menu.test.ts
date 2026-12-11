@@ -20,7 +20,7 @@ let indexFailure: Error | null = null;
 
 // The menu's tag-refresh commands talk to the dataset loaders; mock those boundaries so the
 // command wiring, force flag and toast are observable without a network or a store.
-void mock.module("../src/tags/counts", () => ({
+void mock.module("../src/tags/tag-data", () => ({
   clearTagCountsCache: () => {
     clearCalls.push("counts");
   },
@@ -28,9 +28,6 @@ void mock.module("../src/tags/counts", () => ({
     countsLoads.push(force === true);
     return countsFailure === null ? Promise.resolve() : Promise.reject(countsFailure);
   },
-}));
-
-void mock.module("../src/tags/db", () => ({
   clearTagIndexCache: () => {
     clearCalls.push("index");
   },

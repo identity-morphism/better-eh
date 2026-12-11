@@ -13,12 +13,19 @@ import { buildFormBody } from "../parse/helpers";
 import type { TagsetField, TagsetState, UserTagState } from "../parse/my-tags";
 import { normalizeColor, parseTagset, parseUserTags } from "../parse/my-tags";
 import { collapseWhitespace } from "../strings";
-import { UserInputError } from "../transport/errors";
 import { assertApiOk, postForm, postJson, siteApiUrl } from "../transport/http";
+import type { JsonPost } from "../transport/http";
 import type { DocumentOptions, HtmlResponse } from "../transport/loader";
-import type { GalleryPost } from "./gallery-actions";
 
 const DEFAULT_WEIGHT = 10;
+
+/** The reader's own input is missing or invalid; the message says what to fix. */
+export class UserInputError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "UserInputError";
+  }
+}
 
 /**
  * Rebuild the native tagset form body.
@@ -63,7 +70,7 @@ export interface MyTagTransports {
   /** Fetch the page that holds the saved tag ids; defaults to the shared loader. */
   loadDocument?: ((url: string, options: DocumentOptions) => Promise<HtmlResponse>) | undefined;
   /** Transport for the `setusertag` JSON API. */
-  post?: GalleryPost | undefined;
+  post?: JsonPost | undefined;
   /** Transport for the native add-form POST. */
   addTag?:
     ((url: string, body: URLSearchParams, signal?: AbortSignal) => Promise<void>) | undefined;
@@ -205,15 +212,6 @@ export function normalizeWeight(weight: number | null | undefined): number {
   return Math.min(99, Math.max(-99, Math.round(weight)));
 }
 
-async function postTagJson(url: string, body: unknown, signal?: AbortSignal): Promise<unknown> {
-  const data = await postJson(url, body, {
-    failure: "Tag request failed",
-    signal,
-  });
-  assertApiOk(data, "Could not save tag");
-  return data;
-}
-
 async function addTagForm(url: string, body: URLSearchParams, signal?: AbortSignal): Promise<void> {
   await postForm(url, body, { failure: "Could not save tag", signal });
 }
@@ -230,7 +228,7 @@ async function saveUserTag(deps: MyTagDeps, id: number, next: SavedTagNext): Pro
   const post =
     deps.post ??
     ((url: string, body: unknown, signal?: AbortSignal) =>
-      postTagJson(url, body, signal ?? deps.signal));
+      postJson(url, body, { failure: "Tag request failed", signal: signal ?? deps.signal }));
   const data = await post(
     siteApiUrl(deps.config.apiUrl, "Tag request refused"),
     {

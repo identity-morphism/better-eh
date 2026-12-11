@@ -9,6 +9,7 @@
  */
 
 import { zeroBasedPageUrl } from "../parse/url";
+import { parsePageInput } from "../strings";
 import type { GalleryData, GalleryThumb } from "../types";
 import { buttonEl, el, textInput } from "./dom";
 
@@ -146,16 +147,6 @@ export function loadedThumbs(galleryUrl: string, currentPage: number): readonly 
     }
   }
   return first;
-}
-
-/** Parse a page-jump field: a whole page number, or null for anything else. */
-export function parsePageInput(text: string): number | null {
-  const trimmed = text.trim();
-  if (!/^\d+$/u.test(trimmed)) {
-    return null;
-  }
-  const value = Number.parseInt(trimmed, 10);
-  return Number.isFinite(value) ? value : null;
 }
 
 /** What the jump control reads from the reader, refreshed on every open. */

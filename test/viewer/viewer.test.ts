@@ -81,23 +81,46 @@ void mock.module("../../src/transport/loader", () => ({
 }));
 
 void mock.module("../../src/fetch/prefetch", () => ({
-  createPrefetcher: () => ({
-    warm: (data: PageData) => {
-      state.prefetched.push(data);
-      state.emitPrefetch([{ offset: 0, page: data, src: data.imgSrc, image: "current" }]);
-    },
-    cancel: () => {
-      state.prefetchCancels += 1;
-    },
-    slots: () => state.prefetchSlots,
-    subscribe: (listener: (slots: readonly PrefetchSlot[]) => void) => {
-      state.prefetchListeners.add(listener);
-      listener(state.prefetchSlots);
-      return () => {
-        state.prefetchListeners.delete(listener);
-      };
-    },
-  }),
+  createPrefetcher: () => {
+    let lastWarm: { galleryHref: string | null; pageNum: number } | null = null;
+    let lastStepSign = 0;
+    return {
+      warm: (data: PageData) => {
+        if (lastWarm !== null && lastWarm.galleryHref === data.galleryHref) {
+          const delta = data.pageNum - lastWarm.pageNum;
+          if (Number.isFinite(delta) && delta !== 0) {
+            lastStepSign = Math.sign(delta);
+          }
+        } else {
+          lastStepSign = 0;
+        }
+        lastWarm = { galleryHref: data.galleryHref, pageNum: data.pageNum };
+        state.prefetched.push(data);
+        state.emitPrefetch([{ offset: 0, page: data, src: data.imgSrc, image: "current" }]);
+      },
+      plan: () => {
+        const count = getSettings().prefetchCount;
+        if (lastStepSign > 0) {
+          return { forward: count, backward: 0 };
+        }
+        if (lastStepSign < 0) {
+          return { forward: 0, backward: count };
+        }
+        return { forward: count, backward: count };
+      },
+      cancel: () => {
+        state.prefetchCancels += 1;
+      },
+      slots: () => state.prefetchSlots,
+      subscribe: (listener: (slots: readonly PrefetchSlot[]) => void) => {
+        state.prefetchListeners.add(listener);
+        listener(state.prefetchSlots);
+        return () => {
+          state.prefetchListeners.delete(listener);
+        };
+      },
+    };
+  },
 }));
 
 void mock.module("../../src/ui/toast", () => ({

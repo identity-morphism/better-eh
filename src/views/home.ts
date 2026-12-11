@@ -90,7 +90,7 @@ function sectionCard(section: HomeSection, url: string): HTMLElement {
 /** Render the signed-in account overview. Actions that spend or reset state stay native. */
 export function renderHome(host: HTMLElement, data: HomePage, ctx: ViewContext): void {
   pageScaffold(host, {
-    title: ctx.heading ?? "My Home",
+    title: "My Home",
     summary: [el("span", { text: "Account overview" })],
     signal: ctx.signal,
   });

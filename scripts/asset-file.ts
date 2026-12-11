@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { gunzipSync } from "node:zlib";
+import { gunzipSync, gzipSync } from "node:zlib";
 
 import { tagAssetHeader } from "../src/tags/text-codec";
 
@@ -67,6 +67,9 @@ export async function readExistingAsset(path: string): Promise<Uint8Array | null
   return new Uint8Array(await file.arrayBuffer());
 }
 
+/** One refresh outcome: already current, stale under `--check`, or just written. */
+export type AssetWriteOutcome = "unchanged" | "outdated" | "written";
+
 /**
  * Write `bytes` to `path` only when they differ from what is already there.
  *
@@ -78,7 +81,7 @@ export async function writeAssetIfChanged(
   path: string,
   content: Uint8Array | string,
   options: { check?: boolean } = {},
-): Promise<"unchanged" | "outdated" | "written"> {
+): Promise<AssetWriteOutcome> {
   const bytes = typeof content === "string" ? new TextEncoder().encode(content) : content;
   const existing = await readExistingAsset(path);
   if (existing !== null && Buffer.compare(existing, bytes) === 0) {
@@ -93,12 +96,33 @@ export async function writeAssetIfChanged(
 }
 
 /**
+ * Encode one refreshed asset and land it: draft-encode once to learn the stable `built=` stamp,
+ * re-encode with it, gzip, and write unless the vendored text already matches. Each refresh script
+ * keeps only its download, its parse, and its reporting around this sequence.
+ */
+export async function refreshAsset(
+  path: string,
+  kind: "index" | "counts",
+  encode: (builtAt: string) => string,
+  check: boolean,
+): Promise<{ outcome: AssetWriteOutcome; text: string; bytes: Uint8Array }> {
+  const draft = encode("");
+  const builtAt = await stableBuiltAt(path, kind, assetBody(draft));
+  const text = encode(builtAt);
+  const bytes = gzipSync(text, { level: 9 });
+  const outcome = (await assetTextUnchanged(path, text))
+    ? "unchanged"
+    : await writeAssetIfChanged(path, bytes, { check });
+  return { outcome, text, bytes };
+}
+
+/**
  * Report one refresh outcome: exit 1 when the asset is outdated under `--check`, otherwise log the
  * written or unchanged line. `detail` is the stats tail each script already formats; the caller
  * picks the written tail (with path) or the unchanged tail (without it).
  */
 export function reportOutcome(
-  outcome: "unchanged" | "outdated" | "written",
+  outcome: AssetWriteOutcome,
   options: { label: string; command: string; detail: string },
 ): void {
   if (outcome === "outdated") {

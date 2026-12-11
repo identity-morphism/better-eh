@@ -339,7 +339,7 @@ function torrentTable(data: TorrentPage): HTMLTableElement {
 /** Render the torrent index with its filters, table and numeric pager. */
 export function renderTorrents(host: HTMLElement, data: TorrentPage, ctx: ViewContext): void {
   pageScaffold(host, {
-    title: ctx.heading ?? "Torrents",
+    title: "Torrents",
     summary: [
       el("span", {
         text: data.summary ?? countText(data.rows.length, "torrent"),

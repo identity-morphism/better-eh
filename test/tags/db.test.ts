@@ -2,11 +2,16 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
 
-import { loadTagCounts, resetTagCounts } from "../../src/tags/counts";
-import { buildTagIndex, getTagIndex, resetTagIndex } from "../../src/tags/db";
-import type { TagEntry, TagIndex } from "../../src/tags/db";
 import type { NamespaceId } from "../../src/tags/model";
 import { tagId, tagIdentity } from "../../src/tags/model";
+import {
+  buildTagIndex,
+  getTagIndex,
+  loadTagCounts,
+  resetTagCounts,
+  resetTagIndex,
+} from "../../src/tags/tag-data";
+import type { TagEntry, TagIndex } from "../../src/tags/tag-data";
 import { encodeTagCountsText } from "../../src/tags/text-codec";
 
 const sha12 = (body: string): string =>
@@ -64,9 +69,7 @@ describe("tag index", () => {
       [tagIdentity("female", "big brevity"), 500],
       [tagIdentity("female", "big brother"), 25],
     ]);
-    const index = buildTagIndex(RAW, 1234, { counts, max: 500 });
-
-    expect(index.updated).toBe(1234);
+    const index = buildTagIndex(RAW, { counts, max: 500 });
     expect(index.byNamespace.get("female")?.map((entry) => entry.key)).toEqual([
       "big brevity",
       "big brother",
@@ -104,7 +107,6 @@ describe("tag index", () => {
 
     const index = getTagIndex();
 
-    expect(index?.updated).toBe(55);
     expect(index?.byNamespace.get("female")?.map((entry) => entry.key)).toEqual([
       "big brevity",
       "big brother",
@@ -167,7 +169,6 @@ describe("tag index", () => {
           { namespace: "male", data: { entry: {} } },
         ],
       },
-      1,
       {
         counts: new Map([
           [tagIdentity("female", "entry"), 5],

@@ -8,24 +8,25 @@
  */
 
 import { getSettings } from "../settings";
-import type { TagIndex } from "../tags/db";
-import { getTagIndex, loadTagIndex, onTagIndexChange } from "../tags/db";
 import type { SearchTerm, TagSign } from "../tags/model";
 import { removeTerm, replaceTerm } from "../tags/model";
 import { buildSuggestions, effectiveSign, suggestionInsertion } from "../tags/suggest";
 import type { Suggestion, SuggestResult } from "../tags/suggest";
+import type { TagIndex } from "../tags/tag-data";
+import { getTagIndex, loadTagIndex, onTagIndexChange } from "../tags/tag-data";
 import type { TagCompletion, TagCompletionInput, TagUsage } from "../tags/usage";
 import { recordTagCompletion, recordTagUse, tagCompletions, tagUsage } from "../tags/usage";
 import { countText, el, whenAborted } from "./dom";
 import type { FrameHandle } from "./frame";
 import { cancelFrame, requestFrame } from "./frame";
 import type { Popover } from "./popover";
-import type { LoadState } from "./tag-combobox-loader";
-import { createComboboxLoader } from "./tag-combobox-loader";
 import { buildComboboxPanel } from "./tag-combobox-panel";
 import { buildSuggestionRow, countsRevision } from "./tag-combobox-render";
 
 const LIMIT = 64;
+
+/** Index load state shown by the panel: nothing asked yet, in flight, usable, or failed. */
+type LoadState = "idle" | "loading" | "ready" | "error";
 
 let nextId = 0;
 
@@ -425,18 +426,41 @@ export function attachTagCombobox(options: TagComboboxOptions): TagCombobox {
 
   // ---------------------------------------------------------------- loading
 
-  const loader = createComboboxLoader(deps, {
-    adopt: (built) => adoptIndex(built),
-    setState: (next) => {
-      state = next;
-    },
-    onSettled: () => scheduleRender(),
-  });
+  let loading: Promise<void> | null = null;
 
   function startLoad(): void {
-    if (!destroyed) {
-      loader.start();
+    if (destroyed || loading !== null) {
+      return;
     }
+    const cached = deps.getIndex();
+    if (cached) {
+      adoptIndex(cached);
+      state = "ready";
+      // Refresh the vocabulary in the background under the same in-flight guard, so reopening the
+      // panel does not restart the refresh. A rejection leaves the cached index usable.
+      loading = deps
+        .loadIndex()
+        .catch(() => undefined)
+        .then(() => undefined)
+        .finally(() => {
+          loading = null;
+        });
+      return;
+    }
+    state = "loading";
+    loading = deps
+      .loadIndex()
+      .then((built) => {
+        adoptIndex(built);
+        state = "ready";
+      })
+      .catch(() => {
+        state = "error";
+      })
+      .finally(() => {
+        loading = null;
+        scheduleRender();
+      });
   }
 
   // ---------------------------------------------------------------- panel

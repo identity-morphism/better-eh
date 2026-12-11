@@ -4,12 +4,6 @@ interface NavigateOptions {
 
 export interface ViewContext {
   signal: AbortSignal;
-  /**
-   * The route's bare heading (no site suffix), owned by the route table beside the document title,
-   * so a view never restates the literal its route already names. Falls back to the view's own
-   * literal when a route supplies none (standalone renders in tests).
-   */
-  heading?: string | undefined;
   /** True when the current entry was pushed from its gallery, so back pops that entry. */
   fromGallery: boolean;
   navigate: (url: string, options?: NavigateOptions) => void;

@@ -2,11 +2,10 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
 
-import { resetTagCounts } from "../../src/tags/counts";
-import { coreTagData, getTagIndex, loadTagIndex, resetTagIndex } from "../../src/tags/db";
-import type { TagEntry, TagIndex } from "../../src/tags/db";
 import type { NamespaceId } from "../../src/tags/model";
 import { TAG_NAMESPACES, tagId } from "../../src/tags/model";
+import { getTagIndex, loadTagIndex, resetTagCounts, resetTagIndex } from "../../src/tags/tag-data";
+import type { TagEntry, TagIndex } from "../../src/tags/tag-data";
 import { encodeTagVocabularyText } from "../../src/tags/text-codec";
 
 const sha12 = (body: string): string =>
@@ -50,24 +49,25 @@ afterEach(() => {
 
 describe("core tag vocabulary", () => {
   test("embeds every namespace with the popularity the slice was chosen by", () => {
-    const data = coreTagData();
+    const index = getTagIndex();
 
-    expect(data).not.toBeNull();
-    if (!data) {
+    expect(index).not.toBeNull();
+    if (!index) {
       throw new Error("expected the embedded vocabulary to decode");
     }
     for (const namespace of TAG_NAMESPACES) {
-      expect(data.groups.has(namespace.id)).toBe(true);
+      expect(index.byNamespace.has(namespace.id)).toBe(true);
     }
-    expect(data.groups.get("language")).toContain("english");
-    expect(data.groups.get("female")).toContain("sole female");
-    expect(data.counts?.max).toBeGreaterThan(100_000);
-    expect(data.counts?.counts.size).toBeGreaterThan(500);
+    const keysOf = (id: NamespaceId): readonly string[] | undefined =>
+      index.byNamespace.get(id)?.map((entry) => entry.key);
+    expect(keysOf("language")).toContain("english");
+    expect(keysOf("female")).toContain("sole female");
 
-    const total = [...data.groups.values()].reduce((sum, keys) => sum + keys.length, 0);
-    expect(total).toBeGreaterThan(1_000);
-    for (const keys of data.groups.values()) {
-      expect(keys.length).toBeLessThanOrEqual(200);
+    expect(index.maxCount).toBeGreaterThan(100_000);
+    expect(index.entries.filter((entry) => entry.count > 0).length).toBeGreaterThan(500);
+    expect(index.entries.length).toBeGreaterThan(1_000);
+    for (const entries of index.byNamespace.values()) {
+      expect(entries.length).toBeLessThanOrEqual(200);
     }
   });
 
@@ -81,7 +81,6 @@ describe("core tag vocabulary", () => {
     const index = getTagIndex();
 
     expect(requests).toBe(0);
-    expect(index?.updated).toBe(0);
     // First-run suggestions rank with the same popularity the core was selected by.
     expect(lookupOf(index).get(tagId("language", "english"))?.count).toBeGreaterThan(100_000);
     expect(lookupOf(index).get(tagId("female", "sole female"))?.count).toBeGreaterThan(100_000);
@@ -101,7 +100,6 @@ describe("core tag vocabulary", () => {
     const index = await loadTagIndex(false);
 
     expect(indexRequests).toBe(1);
-    expect(index.updated).toBe(0);
     expect(lookupOf(index).get(tagId("language", "english"))).toBeDefined();
 
     pending.reject(new Error("offline"));
@@ -124,7 +122,6 @@ describe("core tag vocabulary", () => {
     }) as typeof fetch;
 
     const downloaded = await loadTagIndex(true);
-    expect(downloaded.updated).toBe(Date.parse(builtAt));
     expect(lookupOf(downloaded).get(tagId("female", "downloaded tag"))).toBeDefined();
 
     const current = getTagIndex();

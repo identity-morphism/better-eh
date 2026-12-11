@@ -5,10 +5,9 @@ import { mergeQuickTags, quickTags, replaceQuickTags } from "../../src/data/quic
 import { mergeRecentQueries, recentQueries, rememberQuery } from "../../src/data/search-history";
 import { DEFAULT_SETTINGS } from "../../src/settings";
 import { applyBackupSections, parseBackup, serializeBackup } from "../../src/ui/backup";
-import type { BackupSections } from "../../src/ui/backup";
 import { serializeSettings } from "../../src/ui/settings-io";
 
-const EMPTY_SECTIONS: BackupSections = {
+const EMPTY_SECTIONS: Record<string, unknown> = {
   library: [],
   quickTags: [],
   searchHistory: [],
@@ -30,8 +29,8 @@ describe("parseBackup", () => {
       throw new Error(result.error);
     }
     expect(result.backup.settings.gap).toBe(21);
-    expect(result.backup.library).toHaveLength(1);
-    expect(result.backup.quickTags).toEqual([]);
+    expect(result.backup.sections.library).toHaveLength(1);
+    expect(result.backup.sections.quickTags).toEqual([]);
   });
 
   test("accepts a settings-only export from an older version", () => {
@@ -40,8 +39,8 @@ describe("parseBackup", () => {
       throw new Error(result.error);
     }
     expect(result.backup.settings.gap).toBe(9);
-    expect(result.backup.library).toBeUndefined();
-    expect(result.backup.quickTags).toBeUndefined();
+    expect(result.backup.sections.library).toBeUndefined();
+    expect(result.backup.sections.quickTags).toBeUndefined();
   });
 
   test("rejects a data section of the wrong shape before anything applies", () => {

@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
-import { buildTagIndex } from "../../src/tags/db";
 import { tagIdentity } from "../../src/tags/model";
 import { buildSuggestions } from "../../src/tags/suggest";
+import { buildTagIndex } from "../../src/tags/tag-data";
 import {
   COMPLETION_TTL_MS,
   completionId,
   recordTagCompletion,
+  resetCompletionsCache,
   TAG_COMPLETIONS_KEY,
   tagCompletions,
 } from "../../src/tags/usage";
@@ -14,6 +15,7 @@ import type { TagCompletionInput } from "../../src/tags/usage";
 
 beforeEach(() => {
   GM_setValue(TAG_COMPLETIONS_KEY, {});
+  resetCompletionsCache();
 });
 
 function input(overrides: Partial<TagCompletionInput> = {}): TagCompletionInput {
@@ -70,7 +72,6 @@ describe("tag completion memory", () => {
   test("a recorded pick outranks the popularity prior next time", () => {
     const index = buildTagIndex(
       { data: [{ namespace: "female", data: { entry: {}, english: {} } }] },
-      1,
       {
         counts: new Map([
           [tagIdentity("female", "entry"), 100],

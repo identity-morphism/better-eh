@@ -7,7 +7,7 @@
 
 import { DAY_MS, isFiniteNumber, isRecord } from "../guards";
 import { STORAGE_KEYS } from "../storage-keys";
-import { createListStore } from "../store";
+import { createStore } from "../store";
 import { collapseWhitespace } from "../strings";
 
 const VERSION = 1;
@@ -20,23 +20,34 @@ export interface RecentQuery {
   usedAt: number;
 }
 
-function isRecent(value: unknown): value is RecentQuery {
-  return isRecord(value) && typeof value.text === "string" && isFiniteNumber(value.usedAt);
-}
-
-/** The stored list reduced to valid recent queries; anything else is an empty list. */
+/**
+ * The stored list reduced to valid recent queries: collapsed text, blanks dropped; anything else is
+ * an empty list. Expiry, dedupe and the cap stay read policy in {@link recentQueries}, where they
+ * depend on `now`.
+ */
 function decodeRecentQueries(raw: unknown): RecentQuery[] {
   if (!Array.isArray(raw)) {
     return [];
   }
-  return raw.filter(isRecent);
+  const queries: RecentQuery[] = [];
+  for (const value of raw) {
+    if (!isRecord(value) || typeof value.text !== "string" || !isFiniteNumber(value.usedAt)) {
+      continue;
+    }
+    const text = collapseWhitespace(value.text);
+    if (text !== "") {
+      queries.push({ text, usedAt: value.usedAt });
+    }
+  }
+  return queries;
 }
 
-const historyStore = createListStore<RecentQuery>(
-  STORAGE_KEYS.searchHistory,
-  VERSION,
-  decodeRecentQueries,
-);
+const historyStore = createStore<RecentQuery[]>({
+  key: STORAGE_KEYS.searchHistory,
+  version: VERSION,
+  empty: () => [],
+  decode: decodeRecentQueries,
+});
 
 /** Recent queries, newest first, without duplicates or expired entries. */
 export function recentQueries(now = Date.now()): RecentQuery[] {
@@ -46,13 +57,12 @@ export function recentQueries(now = Date.now()): RecentQuery[] {
     if (now - value.usedAt >= RECENT_TTL_MS) {
       continue;
     }
-    const text = collapseWhitespace(value.text);
-    const key = text.toLowerCase();
-    if (text === "" || seen.has(key)) {
+    const key = value.text.toLowerCase();
+    if (seen.has(key)) {
       continue;
     }
     seen.add(key);
-    recent.push({ text, usedAt: value.usedAt });
+    recent.push(value);
   }
   return recent.slice(0, RECENT_LIMIT);
 }
@@ -90,18 +100,14 @@ export function mergeRecentQueries(raw: readonly unknown[], now = Date.now()): n
     if (now - entry.usedAt >= RECENT_TTL_MS) {
       continue;
     }
-    const text = collapseWhitespace(entry.text);
-    if (text === "") {
-      continue;
-    }
-    const key = text.toLowerCase();
+    const key = entry.text.toLowerCase();
     const existing = byKey.get(key);
     if (existing === undefined) {
-      byKey.set(key, { text, usedAt: entry.usedAt });
+      byKey.set(key, entry);
       added += 1;
       changed = true;
     } else if (entry.usedAt > existing.usedAt) {
-      byKey.set(key, { text, usedAt: entry.usedAt });
+      byKey.set(key, entry);
       changed = true;
     }
   }

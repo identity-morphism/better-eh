@@ -2,11 +2,16 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
 
-import { loadTagCounts, resetTagCounts } from "../../src/tags/counts";
-import { getTagIndex, onTagIndexChange, resetTagIndex } from "../../src/tags/db";
-import type { TagEntry, TagIndex } from "../../src/tags/db";
 import type { NamespaceId } from "../../src/tags/model";
 import { tagId, tagIdentity } from "../../src/tags/model";
+import {
+  getTagIndex,
+  loadTagCounts,
+  onTagIndexChange,
+  resetTagCounts,
+  resetTagIndex,
+} from "../../src/tags/tag-data";
+import type { TagEntry, TagIndex } from "../../src/tags/tag-data";
 import { encodeTagCountsText } from "../../src/tags/text-codec";
 
 const sha12 = (body: string): string =>

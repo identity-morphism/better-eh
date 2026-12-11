@@ -1,6 +1,6 @@
 import { zeroBasedPageUrl } from "../parse/url";
+import { parsePageInput } from "../strings";
 import { buttonEl, el, icon, textInput } from "./dom";
-import { parsePageInput } from "./page-jump";
 
 /** Numeric page strip data; omitted for single-page or unknown-length listings. */
 interface PagerPages {

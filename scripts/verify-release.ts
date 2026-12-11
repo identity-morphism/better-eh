@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 
 import { PROJECT_URL } from "../src/project";
-import { assetUrls } from "../src/tags/mirror";
+import { assetUrls } from "../src/tags/tag-data";
 import { tagAssetHeader } from "../src/tags/text-codec";
 import { parseHeader, USERSCRIPT_FILE } from "./bundle-header";
 import { readPackageJson, ROOT } from "./root";
