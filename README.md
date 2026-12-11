@@ -1,127 +1,120 @@
+<div align="center">
+
 # Better EH
 
-A full reskin of `e-hentai.org` and `exhentai.org`. Owned pages — listings, galleries, the reader,
-favorites, My Home, toplists, torrents, gallery torrents, My Tags and settings — share one
-image-first interface; every other route stays native.
+Better EH is a userscript for `e-hentai.org` and `exhentai.org`. It replaces the listing, gallery,
+reader, favorites, My Home, toplist, torrent, My Tags and settings pages with one interface that
+does not reload the document when you move between those pages. Pages outside that list stay
+native, and `?eh_native=1` returns any replaced page to the site's own version.
+
+[![CI](https://github.com/identity-morphism/better-eh/actions/workflows/ci.yml/badge.svg)](https://github.com/identity-morphism/better-eh/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/identity-morphism/better-eh)](https://github.com/identity-morphism/better-eh/releases/latest)
+[![License: MIT](https://img.shields.io/github/license/identity-morphism/better-eh)](LICENSE)
+[![Sleazy Fork](https://img.shields.io/badge/Sleazy%20Fork-606064-blue)](https://sleazyfork.org/en/scripts/606064-better-eh)
+
+[Install from the latest GitHub Release](https://github.com/identity-morphism/better-eh/releases/latest/download/better-eh.user.js)
+· [Install from Sleazy Fork](https://sleazyfork.org/en/scripts/606064-better-eh)
+· [Screenshots](#screenshots) · [Controls](#controls) · [Development](#development)
 
 ![Search results with demo data](docs/screenshots/browse.webp)
+
+<sub>Screenshots use Pepper&amp;Carrot demo data by David Revoy (CC BY 4.0).</sub>
+
+</div>
+
+## Install
+
+1. Install a userscript manager, such as [Violentmonkey](https://violentmonkey.github.io/).
+2. Install Better EH from the [latest GitHub Release](https://github.com/identity-morphism/better-eh/releases/latest/download/better-eh.user.js)
+   or from [Sleazy Fork](https://sleazyfork.org/en/scripts/606064-better-eh).
+3. Open `e-hentai.org` or `exhentai.org` and sign in.
+
+Your userscript manager checks the latest release for updates. The bundle is a release artifact.
+Do not commit `dist/`.
+
+> To load the site's own page, add `?eh_native=1` to the address of any replaced page.
+
+## Features
+
+| Page              | What changes                                                                                                                                                                                                                                                                                                                                                                       |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Browse            | The grid uses each gallery's own thumbnail size. Cards show the category, rating, date, page count and favorite mark. Filters and category chips are remembered between visits, and infinite scroll is available per view. Galleries first seen since your last visit get a `New` badge on the Watched listing.                                                                    |
+| Search and tags   | The search field completes tag names within a namespace. Ranking uses tag popularity and tags you have picked before. It handles quoted terms, exact matches with `$`, signed terms with `-` and `~`, and the `f:` and `a:` aliases. Typing word initials works too. `bb` completes `big breasts`. Click a tag on a gallery page to add it to the search. `Alt`+click excludes it. |
+| Gallery           | The title hierarchy is redrawn and tags are grouped by namespace. You can rate a gallery, edit your comments in place, and add notes to favorite folders. The archive chooser lists sizes and GP prices and downloads in the app when the price is known. Torrents are listed on the same page.                                                                                    |
+| Reader            | The reader has single page, two page spread and continuous scroll modes. Fit-height supports zoom and pan. Natural width scrolls. Reading direction can run right to left. Nearby pages are prefetched, two pages deep in each direction by default. A slideshow option advances on a timer and holds a wake lock while it runs. The reader resumes at your last page.             |
+| Continue reading  | A read later toggle on cards and on gallery pages adds a gallery to the Continue panel. A gallery read to its last page shows as finished in the panel and on its card.                                                                                                                                                                                                            |
+| Account pages     | My Home, favorites, toplists, the torrent index, gallery torrents, My Tags, `/uconfig.php`, the archive chooser and `/news.php` render in the app. Favorite folders support search, notes, ordering, and bulk move or delete. My Tags edits your tag sets.                                                                                                                         |
+| Input and display | Every action has a keyboard path. Dialogs manage focus and return it when they close. Forced colors and reduced motion are honored. Coarse pointers get larger touch targets. The browser smoke test runs axe with the WCAG A and AA rules. A control that fails a name, contrast or landmark check fails CI.                                                                      |
+| Loading and sync  | Loads run at set priorities and results are cached. Settings, reading positions and tag learning sync between tabs without a reload. When the site rate limits a page load, a banner says so and queued background work is dropped. On Save-Data and 2G connections the background tag download and prefetch are skipped unless you turn that gate off.                            |
+
+<details>
+<summary>More detail on the items above</summary>
+
+Every owned page uses one sticky header, one pager and one empty/error panel. The browser back and forward buttons restore the scroll position of each history entry. The site's seek and jump control stays on listings, and the listing shows a result count. The `eh_since` and `eh_until` date range belongs to this app. It narrows results in the browser, so counts from a date range are approximate.
+
+Resting the pointer or focus on a browse card warms that gallery in the background. Opening the card then uses the warmed copy. Infinite scroll is per view and stays off until you enable it in settings.
+
+Quick tags and filter chips cycle through include, exclude and optional states. Tag suggestions come from the embedded core vocabulary first. Gallery counts appear once the popularity data has downloaded. `Ctrl`/`Cmd` + `K` focuses the search field.
+
+Leaving the reader returns you to the gallery thumbnails around the page you left. With gallery infinite scroll on, pages are appended until that thumbnail is in view. With it off, the gallery address is replaced with the thumbnail page that holds the page.
+
+Gallery tags carry actions and My Tags marks. Thumbnails use the site's sprite grid and pager.
+
+The torrent index filters by status and by your own torrents, and it sorts. `/archiver.php`, `/gallerytorrents.php` and `/news.php` also render in the app.
+
+Prefetch pauses while the tab is hidden. A strip beside the reader shows the image state of nearby pages and is on by default. A loading panel covers the wait when the visible image has not arrived yet. Failed images retry once with `nl`. At a deep zoom level the reader falls back to the original file. The slideshow skips pages whose images fail. Switching layout keeps the current page on screen.
+
+A rate limit notice on a page purges queued speculative work. Prefetch stays paused until a foreground request succeeds again. A signed out visit to a page that needs an account shows a login prompt.
+
+The settings panel has a keybinding editor. It also exports a JSON backup holding your settings, library, quick tags, search history and tag learning. Settings are stored in your browser.
+
+</details>
+
+## Screenshots
 
 | Gallery                                                             | Reader                                              |
 | ------------------------------------------------------------------- | --------------------------------------------------- |
 | ![Gallery header and thumbnail grid](docs/screenshots/gallery.webp) | ![Full-screen reader](docs/screenshots/reader.webp) |
 
-Tag completion in the search bar — namespace-aware, popularity-ranked, and reachable from `f:`/`a:` aliases:
+Tag suggestions completing an artist namespace query:
 
 ![Tag suggestions completing an artist namespace query](docs/screenshots/tags.webp)
 
-<sub>Screenshots use Pepper&amp;Carrot demo data by David Revoy (CC BY 4.0).</sub>
-
-## Features
-
-- **Shell**: one sticky header, pager, and empty/error panel for every owned page. Navigation
-  does not reload the document. Back and forward restore the scroll position of each history
-  entry. Adding `?eh_native=1` loads the site's own page instead.
-- **Browse**: a cover grid sized to each gallery's thumbnail. Cards show the category, rating,
-  date, page count, and favorite mark. Resting the pointer or focus on a card warms its gallery
-  in the background, so opening it lands instantly. The listing shows a result count. Category chips filter
-  the listing.
-  Infinite scroll is per view and off until you enable it in settings. The site's seek/jump
-  control stays. Filters and panel state persist between visits. The `eh_since`/`eh_until`
-  range is app-owned and narrows results in the browser, so counts are approximate. On the
-  Watched listing, galleries first seen since your last visit wear a New badge.
-- **Tags**: the search field completes tag names by namespace. It handles quoted, exact (`$`),
-  and signed terms, plus the `f:` and `a:` aliases. Ranking uses popularity and your own past
-  selections. Word initials match too: `bb` completes `big breasts`. Suggestions come from an
-  embedded core vocabulary first, and show their gallery count once the popularity data is in.
-  Quick tags and filter chips cycle through include, exclude,
-  and optional without retyping. Clicking a gallery tag adds it to the search. `Alt`+click
-  excludes it.
-- **Gallery**: the title hierarchy, tags grouped by namespace with actions and My Tags marks, a
-  rating control, and comments you can edit in place. Favorite folders take notes. The archive
-  chooser shows sizes and GP prices and downloads in-app. Torrents list on the same page. The
-  reader resumes at your last page, and leaving the reader lands on the thumbnails around the
-  page you left — appending pages first when gallery infinite scroll is on, and replacing to
-  that page's thumbnail page when it is off. A Read later toggle on cards and the gallery page queues
-  galleries in the Continue panel, and a gallery read to its last page shows as finished there
-  and on its card. Thumbnails use the site's sprite grid and pager.
-- **Reader**: single page, two-page spread, or continuous scroll. Fit-height supports zoom and
-  pan. Natural-width scrolls. Direction can read right to left. Prefetch warms nearby page
-  images, two pages deep each way by default. Set the depth to 0 to turn it off. A strip beside
-  the reader shows each nearby page's image state and is on by default. A loading panel covers
-  the wait when the visible image has not arrived. Failed images retry with `nl`, and deep zoom
-  falls back to the original file. Keys, click zones, and swipes turn pages. Chevron buttons
-  at the screen edges turn pages too. An optional slideshow advances on a timer, holds a screen
-  wake lock while it runs, and skips pages whose
-  images fail. Switching layout keeps the current page on screen. Prefetch pauses while the
-  tab is hidden.
-- **Account**: My Home shows an overview. Favorites folders support search, notes, ordering,
-  and bulk move or delete. Toplists rank galleries. The torrent index filters by status and
-  your own torrents, and sorts. `/uconfig.php` edits site settings. My Tags edits your tag
-  sets. The settings panel holds a keybinding editor and a JSON backup of settings, the library,
-  quick tags, search history and tag learning. `/archiver.php`,
-  `/gallerytorrents.php`, and `/news.php` also render in-app.
-- **Requests**: loads run at set priorities and cache their results. Settings, reading positions
-  and tag learning sync live between tabs, with no reload. A rate-limit notice purges
-  queued speculative work. When the page load itself is rate-limited, a banner says so.
-  Prefetch stays paused until a foreground request succeeds again. Save-Data and 2G
-  connections skip the background vocabulary download and prefetch, unless you turn the gate
-  off. A signed-out visit to a page that needs an account shows a login prompt.
-- **Input and display**: every action has a keyboard path. Dialogs manage focus. Forced colors
-  and reduced motion are honored. Coarse pointers get larger touch targets. The browser smoke
-  gate runs axe with the WCAG A and AA rules. A control that fails a name, contrast, or
-  landmark check fails CI.
-
 ## Controls
 
-| Key                    | Action                             |
-| ---------------------- | ---------------------------------- |
-| `→` / `D`              | Next page                          |
-| `←` / `A`              | Previous page                      |
-| `↓` / `S`              | Scroll or pan down (see below)     |
-| `↑` / `W`              | Scroll or pan up (see below)       |
-| `F`                    | Toggle fit-height / natural-width  |
-| `Space`                | Scroll three quarters of a screen  |
-| `Shift` + `Space`      | Scroll back three quarters         |
-| `R`                    | Reload the current image           |
-| `Home` / `End`         | Jump to the first / last page      |
-| `G`                    | Go to page (numeric jump)          |
-| `Q` / `Esc`            | Return to the gallery              |
-| `?`                    | List the reader shortcuts          |
-| `Ctrl`/`Cmd` + `+`/`-` | Zoom in fit-height mode            |
-| `Ctrl` + scroll wheel  | Zoom in fit-height mode            |
-| `Ctrl`/`Cmd` + `0`     | Reset zoom                         |
-| Click left 30%         | Previous page (right in RTL)       |
-| Click right 30%        | Next page (left in RTL)            |
-| Click middle 40%       | Pin/unpin the HUD and page buttons |
+Press `?` in the reader to list the shortcuts there.
 
-`↓`/`↑` (and `W`/`S`) scroll in natural-width and continuous modes and pan the image when zoomed
-in fit-height; in fit-height single/spread at 1× they do nothing. `Esc` closes the help panel
-first when it is open. Zoom needs fit-height mode. Press `F` first if needed. The letter, arrow,
-`?`, `Home`, and `End` keys are rebindable in settings. `Space`, `Shift`+`Space`, and the
-`Ctrl`/`Cmd` zoom keys are fixed.
+| Key                                                          | Action                                     |
+| ------------------------------------------------------------ | ------------------------------------------ |
+| `→` / `D` · `←` / `A`                                        | Next / previous page                       |
+| `F`                                                          | Toggle fit-height / natural-width          |
+| `Ctrl`/`Cmd` + `+`/`-`, `Ctrl` + scroll · `Ctrl`/`Cmd` + `0` | Zoom in/out · Reset zoom (fit-height only) |
+| `G` · `Home` / `End`                                         | Go to page · First / last page             |
+| `Q` / `Esc`                                                  | Return to gallery                          |
+| `Ctrl`/`Cmd` + `K`                                           | Focus search                               |
 
-`Ctrl/Cmd + K` focuses search. In the field, arrows and `PageUp`/`PageDown` move through
-suggestions, `Enter` applies or submits, `Tab`/`Esc` close, and holding `Ctrl`/`Cmd` while choosing
-inserts an exclusion.
+<details>
+<summary>All reader keys, clicks and search keys</summary>
 
-## Installation
+| Key                         | Action                                 |
+| --------------------------- | -------------------------------------- |
+| `↓` / `S` · `↑` / `W`       | Scroll or pan down/up (see note below) |
+| `Space` · `Shift` + `Space` | Scroll ¾ screen forward/back           |
+| `R`                         | Reload current image                   |
+| `?`                         | List reader shortcuts                  |
+| Click left 30% / right 30%  | Previous / next page (swapped in RTL)  |
+| Click middle 40%            | Pin/unpin HUD and page buttons         |
+| Swipes, chevron buttons     | Turn pages                             |
 
-1. Install a userscript manager ([Violentmonkey](https://violentmonkey.github.io/) recommended).
-2. Install from one of these sources:
-   - **Sleazy Fork:**  
-     `https://sleazyfork.org/en/scripts/606064-better-eh`
-   - **Latest release:**  
-     `https://github.com/identity-morphism/better-eh/releases/latest/download/better-eh.user.js`
+`↓`/`↑` (and `W`/`S`) scroll in natural-width and continuous modes. They pan the image when zoomed in fit-height. In fit-height single or spread mode at 1× they do nothing. `Esc` closes the help panel first when it is open. Zoom needs fit-height mode, so press `F` first if needed. The letter, arrow, `?`, `Home` and `End` keys can be rebound in settings. `Space`, `Shift`+`Space` and the `Ctrl`/`Cmd` zoom keys are fixed.
 
-The bundle is published as a release artifact: install from the release asset or Sleazy Fork, and
-updates are checked against the latest release.
+In the search field, arrow keys and `PageUp`/`PageDown` move through suggestions. `Enter` applies a suggestion or submits the search. `Tab` and `Esc` close the suggestions. Holding `Ctrl`/`Cmd` while choosing a suggestion inserts an exclusion.
 
-Tag suggestions start from an embedded core; the full index downloads in the background. Search
-works without either download.
+</details>
 
 ## Development
 
-Requires [Bun](https://bun.sh/); `bun install` fetches the pinned toolchain.
+Requires [Bun](https://bun.sh/). `bun install` fetches the pinned toolchain.
 
 ```bash
 bun run dev         # watch, rebuild and serve on :8080
@@ -133,53 +126,46 @@ bun run release patch --push
 [Development](docs/DEVELOPMENT.md) covers the browser smoke gate, releases and debugging.
 [Architecture](docs/ARCHITECTURE.md) maps the modules.
 
-## Known Limits
+Tag suggestions start from an embedded core. The full index downloads in the background after the first owned page renders. Search works before either download finishes.
 
-- `/lofi/` and `/mpv/` stay native: neither URL space has an owned route.
-- My Home is read-only. Quota unlock and resetting the personalized-torrent key open the native
-  page. An archive option with a known GP price downloads in-app; unknown prices stay reachable
-  on the native page.
-- Toplists are an e-hentai.org feature; ExHentai answers `/toplist.php` with a 404, so the tab is
-  hidden there.
+## Known limits
+
+- `/lofi/` and `/mpv/` stay native. Neither address space has an owned route.
+- My Home is read only. Quota unlock and resetting the personalized torrent key open the native page. An archive option with a known GP price downloads in the app. Options with unknown prices stay on the native page.
+- Toplists are an e-hentai.org feature. ExHentai answers `/toplist.php` with a 404, so the tab is hidden there.
 - Gallery report and petition actions link to the site's own pages.
-- Tag data: the embedded core holds 1,571 popular tags (~52 KiB of plain-text source). The full
-  gzipped text index (~226 KiB) downloads at idle after the first owned page renders, replaces
-  the core and is cached a week; popularity (~21 KiB gzipped) is fetched separately, also cached
-  a week. A failed download leaves the core, so less-common tags stay missing until a retry
-  succeeds.
-- The reader has a numeric page jump (`G` or clicking the counter) but no thumbnail rail: a viewer
-  document carries only the current page's links, so the first jump in a gallery fetches the
-  gallery's first thumbnail page, then the target range's page if needed, at background priority,
-  and caches them for the tab session. Gallery thumbnails remain the visual jump surface.
-- Dark theme only: every token compiles from one palette, so a light/system theme needs a second
-  token set plus its own forced-colors and contrast audits.
-- Site HTML changes can break parsers; the native escape path stays available.
+- Tag data. The embedded core holds 1,571 popular tags, about 52 KiB of plain text source. The full gzipped text index is about 226 KiB. It downloads at idle after the first owned page renders, replaces the core, and is cached for a week. Popularity data is about 21 KiB gzipped, fetched separately and cached for a week. A failed download leaves the core in place, so less common tags stay missing until a retry succeeds.
+- The reader has a numeric page jump with `G` or by clicking the counter. There is no thumbnail rail. A viewer document carries links for the current page only, so the first jump in a gallery fetches the gallery's first thumbnail page at background priority. It fetches the page holding the target range next, if needed, and caches both for the tab session. Gallery thumbnails are the visual jump surface.
+- Dark theme only. Every token compiles from one palette. A light or system theme would need a second token set, with its own forced colors and contrast audits.
+- Site HTML changes can break the parsers. The native page is available through `?eh_native=1`.
 
 ## Contributing
 
 Bug reports and feature requests go through the
-[issue templates](https://github.com/identity-morphism/better-eh/issues/new/choose);
+[issue templates](https://github.com/identity-morphism/better-eh/issues/new/choose).
 [Development](docs/DEVELOPMENT.md) has the local checks, fixture rules, reporting guidance and
 the release detail. Report security problems through
-[advisories](https://github.com/identity-morphism/better-eh/security/advisories/new), not an issue.
+[advisories](https://github.com/identity-morphism/better-eh/security/advisories/new), not as an issue.
 Strip session values from logs and screenshots before posting.
 
 ## Data attribution
 
-- **EhTagTranslation** — namespace and tag names come from
-  [EhTagTranslation/Database](https://github.com/EhTagTranslation/Database) via its
-  [DatabaseReleases](https://github.com/EhTagTranslation/DatabaseReleases) artifact. This project
-  redistributes only the compact gzipped key list (`assets/tag-index.txt.gz`).
-- **e-hentai-tag-count** — gallery popularity counts come from
-  [mokurin000/e-hentai-tag-count](https://github.com/mokurin000/e-hentai-tag-count), reduced to the
-  compact `assets/tag-counts.txt.gz` snapshot.
-- **Pepper&Carrot** — the README screenshots use cover art and pages from
-  [Pepper&Carrot](https://www.peppercarrot.com/) by David Revoy, licensed
-  [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+Namespace and tag names come from EhTagTranslation. The source is the
+[EhTagTranslation/Database](https://github.com/EhTagTranslation/Database) repository, through its
+[DatabaseReleases](https://github.com/EhTagTranslation/DatabaseReleases) artifact. This project
+redistributes only the compact gzipped key list (`assets/tag-index.txt.gz`).
+
+Gallery popularity counts come from
+[mokurin000/e-hentai-tag-count](https://github.com/mokurin000/e-hentai-tag-count), reduced to the
+compact `assets/tag-counts.txt.gz` snapshot.
+
+The README screenshots use cover art and pages from
+[Pepper&Carrot](https://www.peppercarrot.com/) by David Revoy, licensed
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 The derived assets remain governed by their upstream licenses and redistribution terms. The
 Pepper&Carrot art remains © David Revoy under CC BY 4.0.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).
