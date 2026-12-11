@@ -63,7 +63,9 @@ for (const measurement of measurements) {
  */
 const PARTS = [
   { label: "compiled app css", path: join(ROOT, ".cache", "app.css"), limitKib: 140 },
-  { label: "viewer css", path: join(ROOT, "src", "style.css"), limitKib: 25 },
+  // Raised 25 → 27 KiB for the thumbnail rail (25,164 → 25,531 bytes left 69 B of
+  // headroom); the decision and rationale live in docs/ARCHITECTURE.md.
+  { label: "viewer css", path: join(ROOT, "src", "style.css"), limitKib: 27 },
   {
     label: "embedded vocabulary",
     path: join(ROOT, "src", "tags", "core-vocabulary.ts"),

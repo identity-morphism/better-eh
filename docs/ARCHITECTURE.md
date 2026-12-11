@@ -160,8 +160,12 @@ debugging, and the [README](../README.md) is the user manual.
   on demand); page-cursor (sequential fetching,
   seen-key dedupe, visited-URL loop detection) under infinite scroll and continuous reading;
   empty/error panel; sticky chrome measurer; jump row; the reader's prefetch strip and
-  thumbnail rail (the thumb page the page-jump cache has loaded only, beside the strip —
-  it fetches nothing itself and stays hidden until a jump warms the cache); scroll restoration; append-stable card grid; view scaling;
+  thumbnail rail (the thumb page the page-jump cache has loaded only, beside the strip — it
+  fetches nothing itself; the reader mount warms the first thumb page at background priority
+  through the same page-jump fetch, so the rail appears without a jump and stays hidden if
+  that warm fails. Gallery and rail tile builders stay separate for now: deferred-load and
+  immediate-paint semantics differ, and unification waits until mount-warming settles);
+  scroll restoration; append-stable card grid; view scaling;
   the Continue-reading popover.
 - **`src/tailwind.css` / `src/app.css`**: Tailwind v4 theme and utilities, shared components, and
   one stylesheet per feature (the import list in `src/tailwind.css` is the inventory). Shared
@@ -181,6 +185,12 @@ debugging, and the [README](../README.md) is the user manual.
   global app selectors because it must outrank every rule it overrides. Elements the reader hides
   with `hidden` are re-asserted by an explicit `display: none !important` list, so no sheet rule
   can silently un-hide one.
+
+Size budgets are enforced by `scripts/check-bundle-size.ts` after the build: the bundle stays
+within 1024 KiB raw and 256 KiB gzipped, unchanged. The viewer sheet (`src/style.css`) ceiling is
+27 KiB (27,648 bytes), raised from 25 KiB when the thumbnail rail took the sheet from 25,164 to
+25,531 bytes and left only 69 bytes of headroom, which forced comment-squeezing to stay under the
+old ceiling; 27 KiB still binds discipline.
 
 ## Domain vocabulary
 

@@ -45,6 +45,8 @@ const FIXTURES: Record<string, string> = {
   "/g/111/aaaa/": "gallery.html",
   "/g/222/bbbb/": "gallery-api.html",
   "/g/123456/abcdef1234/": "gallery.html",
+  // The viewer fixture links back to this gallery; the reader's mount warm fetches it.
+  "/g/987654/abcdef1234/": "gallery.html",
   "/gallerytorrents.php": "gallerytorrents.html",
   "/archiver.php": "archive.html",
   "/mytags": "mytags.html",
@@ -345,6 +347,10 @@ async function runFull(browser: Browser): Promise<void> {
     undefined,
     { timeout: 15_000 },
   );
+  // The rail warms on mount: tiles are present (attached, since the desktop rail rides the
+  // HUD fade) without any page jump having been submitted. Checked before the page turn:
+  // the last-page fixture carries no gallery link, so its remount correctly empties the rail.
+  await reader.page.waitForSelector("#thumb-rail a.thumb", { state: "attached", timeout: 15_000 });
   await reader.page.keyboard.press("ArrowRight");
   await reader.page.waitForURL(/-3\/?$/u, { timeout: 15_000 });
   await reader.page.waitForFunction(
@@ -532,6 +538,35 @@ async function runMobile(browser: Browser): Promise<void> {
     fail(
       `mobile reader chevron target shrank to ${Math.round(hud.firstWidth)}x${Math.round(hud.firstHeight)}`,
     );
+  }
+  // The warmed rail keeps its fixed tile width on a phone and scrolls instead of shrinking
+  // tiles (tiles are an inline 56px; the strip caps at the viewport with overflow-x auto).
+  await reader.page.waitForSelector("#thumb-rail a.thumb", { state: "attached", timeout: 15_000 });
+  const rail = await reader.page.evaluate(() => {
+    const root = document.querySelector<HTMLElement>("#thumb-rail");
+    const tile = document.querySelector<HTMLElement>("#thumb-rail a.thumb");
+    if (root === null || tile === null) {
+      return null;
+    }
+    return {
+      tileWidth: tile.getBoundingClientRect().width,
+      tiles: root.querySelectorAll("a.thumb").length,
+      scrollable: root.scrollWidth > root.clientWidth,
+      overflowX: getComputedStyle(root).overflowX,
+      visible: getComputedStyle(root).visibility === "visible",
+    };
+  });
+  if (rail === null) {
+    fail("mobile reader thumb rail did not warm on mount");
+  }
+  if (rail.tileWidth < 50) {
+    fail(`mobile rail tile shrank to ${Math.round(rail.tileWidth)}px, expected the fixed 56px`);
+  }
+  if (rail.scrollable && rail.overflowX !== "auto" && rail.overflowX !== "scroll") {
+    fail(`mobile rail overflows without scrolling (overflow-x ${rail.overflowX})`);
+  }
+  if (!rail.visible) {
+    fail("mobile rail warmed but stays hidden on a hover:none pointer");
   }
   await expectAccessible(reader.page, "mobile reader");
   await reader.context.close();

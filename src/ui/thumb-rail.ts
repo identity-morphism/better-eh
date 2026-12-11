@@ -3,11 +3,11 @@
  * has already loaded.
  *
  * The rail fetches nothing. Thumbnails arrive from `loadedThumbs` in `page-jump`, so the rail stays
- * hidden until the first jump in a gallery warms that cache, and it never browses thumb pages the
- * cache has not loaded. Tiles reuse the gallery grid's sprite protocol (`.thumb`, `.thumb-cell`,
- * `.thumb-page`, the `--sprite-*` variables, and an immediate `is-loaded` paint in place of the
- * gallery's viewport observer) at a fixed rail width, with `--scale` carrying each tile's own width
- * ratio so taller and shorter sprite cells keep their aspect.
+ * hidden until the reader mount (or the first jump) warms that cache, and it never browses thumb
+ * pages the cache has not loaded. Tiles reuse the gallery grid's sprite protocol (`.thumb`,
+ * `.thumb-cell`, `.thumb-page`, the `--sprite-*` variables, and an immediate `is-loaded` paint in
+ * place of the gallery's viewport observer) at a fixed rail width, with `--scale` carrying each
+ * tile's own width ratio so taller and shorter sprite cells keep their aspect.
  */
 
 import type { GalleryThumb } from "../types";

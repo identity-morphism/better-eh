@@ -15,7 +15,7 @@ import { takeGalleryAnchor } from "../../src/gallery-anchor";
 import { parsePageFileInfo } from "../../src/parse/viewer";
 import { DEFAULT_SETTINGS, getSettings, updateSetting, updateSettings } from "../../src/settings";
 import type { PageData } from "../../src/types";
-import { resetPageJumpCache } from "../../src/ui/page-jump";
+import { loadedThumbs, resetPageJumpCache } from "../../src/ui/page-jump";
 import type { ViewContext } from "../../src/views/context";
 import { loadFixture } from "../parse-dom";
 import { dispatchClick, dispatchKey, flushMicrotasks } from "../ui/async";
@@ -152,6 +152,17 @@ function harness(): Harness {
 /** The parsed gallery fixture the page-jump fetch resolves against (pages 1–3 of 60). */
 async function galleryResponse(): Promise<{ doc: Document; url: string }> {
   return { doc: await loadFixture("gallery.html"), url: GALLERY };
+}
+
+/** Let the mount-time thumb warm land: poll until the jump cache holds the first thumb page. */
+async function settleWarm(): Promise<void> {
+  for (let turn = 0; turn < 25; turn++) {
+    await flushMicrotasks(4);
+    await Bun.sleep(0);
+    if (loadedThumbs(GALLERY, 2).length > 0) {
+      return;
+    }
+  }
 }
 
 function jumpEdit(): HTMLFormElement {
@@ -1331,6 +1342,7 @@ describe("mountViewer", () => {
     const data = page();
     active = harness();
     mountViewer(host, data, active.ctx);
+    await settleWarm();
 
     const counter = requireNode<HTMLButtonElement>(host, "#hud-counter");
     expect(counter.getAttribute("aria-label")).toBe("Go to page. Page 2 / 5");
@@ -1354,6 +1366,7 @@ describe("mountViewer", () => {
     const data = page();
     active = harness();
     mountViewer(host, data, active.ctx);
+    await settleWarm();
 
     dispatchClick(requireNode(host, "#hud-counter"));
     expect(jumpInput().value).toBe("2");
@@ -1371,7 +1384,7 @@ describe("mountViewer", () => {
     expect(state.documentCalls).toEqual([GALLERY]);
   });
 
-  test("the thumbnail rail paints the loaded thumb page after a jump and navigates through it", async () => {
+  test("the thumbnail rail warms on mount, paints without a jump, and navigates through it", async () => {
     state.documentResponse = galleryResponse;
     const data = page();
     active = harness();
@@ -1380,12 +1393,10 @@ describe("mountViewer", () => {
     const rail = requireNode<HTMLElement>(host, "#thumb-rail");
     expect(rail.hidden).toBe(true);
 
-    dispatchKey(document, "keydown", "G");
-    await submitJump("3");
-    expect(active.navigations.map((entry) => entry.url)).toEqual([
-      "https://e-hentai.org/s/spr0/123456-3",
-    ]);
+    await settleWarm();
     expect(rail.hidden).toBe(false);
+    expect(active.navigations).toEqual([]);
+    expect(state.documentCalls).toEqual([GALLERY]);
 
     const tiles = [...rail.querySelectorAll<HTMLAnchorElement>("a.thumb")];
     expect(tiles.length).toBeGreaterThan(0);
@@ -1395,10 +1406,69 @@ describe("mountViewer", () => {
 
     dispatchClick(requireNode<HTMLAnchorElement>(rail, 'a.thumb[aria-label="Page 1"]'));
     expect(active.navigations.map((entry) => entry.url)).toEqual([
-      "https://e-hentai.org/s/spr0/123456-3",
       "https://e-hentai.org/s/spr0/123456-1",
     ]);
     expect(state.documentCalls).toEqual([GALLERY]);
+  });
+
+  test("a failed mount warm leaves the rail hidden and throws nothing", async () => {
+    state.documentResponse = () => Promise.reject(new Error("offline"));
+    const data = page();
+    active = harness();
+    mountViewer(host, data, active.ctx);
+
+    await flushMicrotasks(12);
+    await Bun.sleep(0);
+    await flushMicrotasks(8);
+    const rail = requireNode<HTMLElement>(host, "#thumb-rail");
+    expect(rail.hidden).toBe(true);
+    expect(rail.children).toHaveLength(0);
+    expect(active.navigations).toEqual([]);
+    expect(state.documentCalls).toEqual([GALLERY]);
+  });
+
+  test("tearing down before the warm resolves never paints the rail", async () => {
+    let resolveGallery: (value: { doc: Document; url: string }) => void = () => undefined;
+    state.documentResponse = () =>
+      new Promise<{ doc: Document; url: string }>((resolve) => {
+        resolveGallery = resolve;
+      });
+    const data = page();
+    active = harness();
+    mountViewer(host, data, active.ctx);
+    const rail = requireNode<HTMLElement>(host, "#thumb-rail");
+
+    active.controller.abort();
+    resolveGallery({ doc: await loadFixture("gallery.html"), url: GALLERY });
+    await flushMicrotasks(12);
+    await Bun.sleep(0);
+    await flushMicrotasks(8);
+
+    expect(rail.hidden).toBe(true);
+    expect(rail.children).toHaveLength(0);
+    expect(state.documentCalls).toEqual([GALLERY]);
+  });
+
+  test("a remount paints the rail from the warm cache without a second fetch", async () => {
+    state.documentResponse = galleryResponse;
+    const data = page();
+    active = harness();
+    mountViewer(host, data, active.ctx);
+    await settleWarm();
+    expect(state.documentCalls).toEqual([GALLERY]);
+
+    active.controller.abort();
+    active = harness();
+    mountViewer(host, data, active.ctx);
+    const rail = requireNode<HTMLElement>(host, "#thumb-rail");
+    // The warm cache paints on mount itself, before any new fetch could land.
+    expect(rail.hidden).toBe(false);
+
+    await flushMicrotasks(8);
+    await Bun.sleep(0);
+    await flushMicrotasks(8);
+    expect(state.documentCalls).toEqual([GALLERY]);
+    expect(rail.querySelectorAll("a.thumb").length).toBeGreaterThan(0);
   });
 
   test("out-of-range and non-numeric jumps keep the editor open and fetch nothing", async () => {
@@ -1406,6 +1476,7 @@ describe("mountViewer", () => {
     const data = page();
     active = harness();
     mountViewer(host, data, active.ctx);
+    await settleWarm();
 
     dispatchKey(document, "keydown", "G");
     await submitJump("99");
@@ -1414,7 +1485,8 @@ describe("mountViewer", () => {
     await submitJump("abc");
     expect(host.querySelector(".page-jump-error")?.textContent).toContain("between 1 and 5");
     expect(active.navigations).toEqual([]);
-    expect(state.documentCalls).toEqual([]);
+    // The one call is the mount warm; the rejected jumps fetch nothing.
+    expect(state.documentCalls).toEqual([GALLERY]);
   });
 
   test("a failed gallery fetch names the failure and a retry still jumps", async () => {
@@ -1433,7 +1505,8 @@ describe("mountViewer", () => {
     expect(active.navigations.map((entry) => entry.url)).toEqual([
       "https://e-hentai.org/s/spr0/123456-3",
     ]);
-    expect(state.documentCalls).toEqual([GALLERY, GALLERY]);
+    // Mount warm, failed jump, successful retry: the warm failure stays silent and cold.
+    expect(state.documentCalls).toEqual([GALLERY, GALLERY, GALLERY]);
   });
 
   test("a blur while a jump is in flight does not cancel the editor", async () => {

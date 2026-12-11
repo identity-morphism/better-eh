@@ -22,7 +22,7 @@ import { loader } from "../transport/loader";
 import { net } from "../transport/queue";
 import type { PageData } from "../types";
 import { copyText, whenAborted } from "../ui/dom";
-import { bindPageJump, loadedThumbs } from "../ui/page-jump";
+import { bindPageJump, loadedThumbs, resolvePageHref } from "../ui/page-jump";
 import { createThumbRail } from "../ui/thumb-rail";
 import { displayTitlePrimary, titleNodes } from "../ui/title";
 import { showToast } from "../ui/toast";
@@ -456,23 +456,26 @@ export function mountViewer(
     { signal: ctx.signal },
   );
 
-  // Page jump: the counter button and the jump key open the same Go-to-page panel. The first
-  // jump in a gallery fetches its document at background priority; the session cache in
-  // page-jump keeps later jumps to already-fetched thumbnail pages free.
+  // The one gallery fetch behind both the jump and the mount warm below: background priority
+  // through the loader, so a jump joins a warm already in flight instead of opening the page
+  // twice, and the session cache in page-jump keeps later jumps to fetched pages free.
+  const fetchGallery = async (url: string) => {
+    const response = await loadDocument(url, {
+      priority: "background",
+      signal: ctx.signal,
+    });
+    const gallery = parseGalleryPage(response.doc, response.url);
+    assertGalleryPage(gallery);
+    return gallery;
+  };
+
+  // Page jump: the counter button and the jump key open the same Go-to-page panel.
   const pageJump = bindPageJump(ui.elCounter, {
     signal: ctx.signal,
     galleryHref: () => hud.page()?.galleryHref ?? pageData.galleryHref,
     total: () => (hud.page() ?? pageData).totalPages,
     currentPage: () => hud.page()?.pageNum ?? pageData.pageNum,
-    fetchGallery: async (url) => {
-      const response = await loadDocument(url, {
-        priority: "background",
-        signal: ctx.signal,
-      });
-      const gallery = parseGalleryPage(response.doc, response.url);
-      assertGalleryPage(gallery);
-      return gallery;
-    },
+    fetchGallery,
     navigate: (href) => {
       // Syncs with the old page number, so a cross-page jump paints the previous thumb page; the remount/render sync corrects it.
       thumbRailRef.sync(hud.page()?.pageNum ?? pageData.pageNum);
@@ -483,8 +486,8 @@ export function mountViewer(
   ui.elCounter.addEventListener("click", () => pageJump.toggle(), { signal: ctx.signal });
 
   // Thumbnail rail beside the prefetch strip: tiles for the thumb page the jump cache has
-  // loaded, whatever the reader mode. It fetches nothing itself — the first jump in a gallery
-  // warms the cache, and this mount (or the jump's navigate sync above) paints the rail.
+  // loaded, whatever the reader mode. It fetches nothing itself — the mount warm below (or
+  // the first jump) fills the cache, and either sync paints the rail.
   const thumbRail = createThumbRail(ui.elThumbs, {
     signal: ctx.signal,
     navigate: (href) => ctx.navigate(href),
@@ -494,6 +497,27 @@ export function mountViewer(
     thumbRail.update(galleryHref === null ? [] : loadedThumbs(galleryHref, pageNum), pageNum);
   };
   thumbRailRef.sync(hud.page()?.pageNum ?? pageData.pageNum);
+
+  // Warm the first thumb page so the rail appears without a jump: `resolvePageHref` for
+  // page 1 fetches only `?p=0` on a cold cache and nothing once any page is fetched, which
+  // is exactly the page `loadedThumbs` paints. Fire-and-forget at background priority —
+  // never blocks first paint or navigation; a failed warm leaves the rail hidden, exactly
+  // the pre-jump state, and a torn-down view never paints.
+  void (async () => {
+    const galleryHref = hud.page()?.galleryHref ?? pageData.galleryHref;
+    if (galleryHref === null) {
+      return;
+    }
+    try {
+      await resolvePageHref(galleryHref, 1, fetchGallery);
+    } catch {
+      // Silent by design: no new error surface for a warm the reader never asked for.
+      return;
+    }
+    if (!ctx.signal.aborted) {
+      thumbRailRef.sync(hud.page()?.pageNum ?? pageData.pageNum);
+    }
+  })();
 
   ui.elErrorRetry.addEventListener("click", retryPage, { signal: ctx.signal });
 
