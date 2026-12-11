@@ -148,6 +148,74 @@ describe("view lifecycle", () => {
     expect(h.lifecycle.currentRoute()).toEqual(ROUTE);
   });
 
+  test("a cancel during render suppresses this mount's restore and top scroll", () => {
+    const restored: number[] = [];
+    const h = harness(() => host, {
+      restoreScroll: (y) => {
+        restored.push(y);
+        return () => undefined;
+      },
+    });
+
+    h.lifecycle.mount({
+      route: ROUTE,
+      title: "Anchored",
+      scrollY: 4000,
+      render: () => {
+        h.lifecycle.cancelScrollRestore();
+      },
+    });
+    expect(restored).toEqual([]);
+
+    h.lifecycle.mount({
+      route: ROUTE,
+      title: "Anchored top",
+      scrollY: 0,
+      render: () => {
+        h.lifecycle.cancelScrollRestore();
+      },
+    });
+    expect(h.scheduled).toHaveLength(0);
+
+    // The cancel was scoped to those mounts: the next one restores again.
+    h.lifecycle.mount({ route: ROUTE, title: "Next", scrollY: 4000, render: () => undefined });
+    expect(restored).toEqual([4000]);
+  });
+
+  test("a cancel after mount stops the active restore", () => {
+    const stopped: number[] = [];
+    const h = harness(() => host, {
+      restoreScroll: (y) => {
+        return () => {
+          stopped.push(y);
+        };
+      },
+    });
+
+    h.lifecycle.mount({ route: ROUTE, title: "Restored", scrollY: 4000, render: () => undefined });
+    h.lifecycle.cancelScrollRestore();
+
+    expect(stopped).toEqual([4000]);
+    // A second cancel has no active restore to stop.
+    h.lifecycle.cancelScrollRestore();
+    expect(stopped).toEqual([4000]);
+  });
+
+  test("a cancel before any mount does not suppress the first restore", () => {
+    const restored: number[] = [];
+    const h = harness(() => host, {
+      restoreScroll: (y) => {
+        restored.push(y);
+        return () => undefined;
+      },
+    });
+
+    h.lifecycle.cancelScrollRestore();
+    h.lifecycle.mount({ route: ROUTE, title: "First", scrollY: 4000, render: () => undefined });
+
+    expect(restored).toEqual([4000]);
+  });
+
   test("schedules the top, scrolls immediately for null and leaves the position alone when omitted", () => {
     const restored: number[] = [];
     const h = harness(() => host, {

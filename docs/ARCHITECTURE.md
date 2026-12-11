@@ -13,13 +13,16 @@ debugging, and the [README](../README.md) is the user manual.
   (`createAppShell(routeView)`), so tests install their DOM, history and location fakes on the
   globals and serve fixture pages through fake route views. The shell owns the page-advance slot:
   views register their endless-scroll fetch through the view context, so a history restore can
-  pull pages one at a time. It hides the document until the shell is ready, strips the site's ad
+  pull pages one at a time, and a view that positions the page itself cancels that restore
+  through the same context (the lifecycle owns the suppression, beside the restore it stops).
+  It hides the document until the shell is ready, strips the site's ad
   loader (`src/site-ads.ts`), warms the tag vocabulary at idle, and reports refused storage
   writes once.
 - **`src/view-lifecycle.ts`**: the one mount/teardown sequence — close panels, abort the previous
   view, reset view mode, dispose sticky tracking, clear the host, render, title, start sticky
   tracking, focus and scroll restore. Dependencies default from the host globals; scroll
-  restoration is the one step the shell supplies.
+  restoration is the one step the shell supplies. A mount that positions the page itself cancels
+  its own restore through `cancelScrollRestore`, scoped to that mount.
 - **`src/router.ts`**: route parsing, owned-route detection and link interception.
 - **`src/routes/`**: `identity` (path regexes, scope/category tables, the native marker) and
   `types` (the `Route` sum type and the `RouteView` contract). `index.ts` holds the exhaustive
@@ -132,7 +135,9 @@ debugging, and the [README](../README.md) is the user manual.
   smaller owners (`context` for the shell contract, `favorites-selection`, the `viewer-*` parts,
   the `my-tags-*` parts). `viewer-shell.ts` owns the viewer shell's element contract (ids,
   lookup, icon seeding). The gallery composes `src/ui/gallery-tag-row.ts` for tags and keeps the
-  header, grid and paging. My Home renders each titled stats box as prose, fact rows and links;
+  header, grid and paging; leaving the reader anchors its next mount on that page's thumbnail
+  block (`gallery-anchor-landing.ts` over the `src/gallery-anchor.ts` pending anchor), appending
+  pages in infinite mode or replacing to the paged address otherwise. My Home renders each titled stats box as prose, fact rows and links;
   account-mutating forms stay on the native page.
 - **`src/view-mode.ts`**: the one owner of body view-mode classes. Per-view CSS variables are set
   by the views that need them.
@@ -151,7 +156,8 @@ debugging, and the [README](../README.md) is the user manual.
   and tooltip consumes; the settings draft, the settings file's validation (`settings-io.ts`), and
   the full-profile backup's file shape, parse and collect/merge (`backup.ts`, over each data
   module's own export/merge); shared pager and paged region in `infinite-scroll` (append registry,
-  pager/sentinel swap, per-view infinite-scroll settings); page-cursor (sequential fetching,
+  pager/sentinel swap, per-view infinite-scroll settings, and the handle a view drives to append
+  on demand); page-cursor (sequential fetching,
   seen-key dedupe, visited-URL loop detection) under infinite scroll and continuous reading;
   empty/error panel; sticky chrome measurer; jump row; the reader's prefetch strip; scroll
   restoration; append-stable card grid; view scaling; the Continue-reading popover.

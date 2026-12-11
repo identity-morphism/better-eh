@@ -173,6 +173,12 @@ export interface GalleryData {
   coverSize: { width: number; height: number } | null;
   /** The site's "Showing A - B of C" line parsed once; format it at render when present. */
   pageRange: PageRange | null;
+  /**
+   * Thumbnails per site page, inferred once at parse time from the range line and the `?p=` address
+   * (a short last page still reports the full size). Null when the range line did not parse, so no
+   * caller re-infers it from the address.
+   */
+  thumbPageSize: number | null;
   /** The summary line verbatim when it does not parse as a range; otherwise null. */
   pageSummary: string | null;
   prevHref: string | null;

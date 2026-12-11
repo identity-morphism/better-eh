@@ -217,13 +217,15 @@ interface PagingInfo {
   nextHref: string | null;
   summary: string;
   pageRange: PageRange | null;
+  /** Thumbnails per site page, or null when the range line did not parse. */
+  thumbPageSize: number | null;
 }
 
 function parsePaging(doc: Document, url: string): PagingInfo {
   const summary = textOf(doc.querySelector(".gpc"));
   const pageRange = parsePageRange(summary);
   if (pageRange === null) {
-    return { prevHref: null, nextHref: null, summary, pageRange: null };
+    return { prevHref: null, nextHref: null, summary, pageRange: null, thumbPageSize: null };
   }
 
   const { start, end, total } = pageRange;
@@ -245,6 +247,7 @@ function parsePaging(doc: Document, url: string): PagingInfo {
     nextHref: page + 1 < pageCount ? pageUrl(page + 1) : null,
     summary,
     pageRange,
+    thumbPageSize: pageSize,
   };
 }
 
@@ -355,6 +358,7 @@ export function parseGalleryPage(doc: Document, url: string): GalleryData {
     coverSrc: backgroundUrl(coverNode),
     coverSize: sizeFromStyle(coverNode),
     pageRange: paging.pageRange,
+    thumbPageSize: paging.thumbPageSize,
     pageSummary: paging.pageRange === null && paging.summary !== "" ? paging.summary : null,
     prevHref: paging.prevHref,
     nextHref: paging.nextHref,

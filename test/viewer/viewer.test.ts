@@ -11,6 +11,7 @@ import {
 import { getLibraryEntry, liveLastPage } from "../../src/data/library";
 import { isImageCached, preloadImage, resetImages } from "../../src/fetch/images";
 import type { PrefetchSlot } from "../../src/fetch/prefetch";
+import { takeGalleryAnchor } from "../../src/gallery-anchor";
 import { parsePageFileInfo } from "../../src/parse/viewer";
 import { DEFAULT_SETTINGS, getSettings, updateSetting, updateSettings } from "../../src/settings";
 import type { PageData } from "../../src/types";
@@ -1104,6 +1105,52 @@ describe("mountViewer", () => {
 
     expect(historyBacks).toBe(1);
     expect(active.navigations).toEqual([]);
+  });
+
+  test("leaving at a deep page anchors the gallery on that page", () => {
+    const data = page({
+      pageNum: 200,
+      counterText: "200 / 300",
+      totalPages: 300,
+      viewerUrl: "https://e-hentai.org/s/hash/123456-200",
+    });
+    active = harness();
+    mountViewer(host, data, { ...active.ctx, fromGallery: true });
+
+    dispatchClick(requireNode(host, "#hud-gallery"));
+
+    expect(historyBacks).toBe(1);
+    expect(active.navigations).toEqual([]);
+    expect(takeGalleryAnchor(GALLERY)).toEqual({ kind: "reader-exit", pageNum: 200 });
+  });
+
+  test("leaving without a gallery behind it anchors the gallery it opens", () => {
+    const data = page({
+      pageNum: 200,
+      counterText: "200 / 300",
+      totalPages: 300,
+      viewerUrl: "https://e-hentai.org/s/hash/123456-200",
+    });
+    active = harness();
+    mountViewer(host, data, active.ctx);
+
+    dispatchClick(requireNode(host, "#hud-gallery"));
+
+    expect(historyBacks).toBe(0);
+    expect(active.navigations).toEqual([{ url: GALLERY, options: undefined }]);
+    expect(takeGalleryAnchor(GALLERY)).toEqual({ kind: "reader-exit", pageNum: 200 });
+  });
+
+  test("leaving with no gallery link sets no anchor", () => {
+    const data = page({ galleryHref: null });
+    active = harness();
+    mountViewer(host, data, active.ctx);
+
+    dispatchClick(requireNode(host, "#hud-gallery"));
+
+    expect(historyBacks).toBe(0);
+    expect(active.navigations).toEqual([]);
+    expect(takeGalleryAnchor(GALLERY)).toBeNull();
   });
 
   test("settings changes repaint the reader layout", () => {

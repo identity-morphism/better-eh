@@ -227,6 +227,8 @@
 .thumb-cell {
   @apply flex flex-col;
   gap: 4px;
+  /* A landing scroll stops below the pinned chrome, like the jump-row sections. */
+  scroll-margin-top: var(--sticky-reading-line, 96px);
 }
 
 .thumb {

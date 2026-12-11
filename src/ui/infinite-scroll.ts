@@ -237,6 +237,15 @@ export function infiniteScroll<T>({
   };
 }
 
+export interface PagedRegionHandle {
+  /**
+   * Fetch the next page now, resolving to whether at least one item was appended. Null while the
+   * region is in paged mode: there is no sentinel to fetch through, and the caller pages by
+   * navigation instead. Read live on every call, so a mode switch mid-flight is honoured.
+   */
+  loadNext: () => Promise<boolean> | null;
+}
+
 interface PagedRegionOptions<T> {
   signal: AbortSignal;
   next: string | null;
@@ -267,7 +276,9 @@ interface PagedRegionOptions<T> {
  * a switch tears the other down before building its replacement. Appended items are owned through
  * the undo callback each append returns, so leaving infinite mode removes exactly what it added.
  * The initial mode is drawn immediately, so the view never paints a pager the controller then
- * replaces.
+ * replaces. The returned handle fetches the next page on demand (null in paged mode), so a view
+ * that must reach a later page — the gallery anchor landing — drives the same sentinel the history
+ * restore registers, rather than mirroring its registration to capture it.
  */
 export function createPagedRegion<T>({
   signal,
@@ -283,7 +294,7 @@ export function createPagedRegion<T>({
   placeSentinel,
   onSync,
   registerAdvance,
-}: PagedRegionOptions<T>): void {
+}: PagedRegionOptions<T>): PagedRegionHandle {
   const fillSlot = (node: HTMLElement | null): void => {
     slot.replaceChildren(...(node === null ? [] : [node]));
   };
@@ -349,4 +360,8 @@ export function createPagedRegion<T>({
   if (!signal.aborted) {
     setMode(enabled(getSettings()));
   }
+
+  return {
+    loadNext: () => (stopped || scroll === null ? null : scroll.loadNext()),
+  };
 }

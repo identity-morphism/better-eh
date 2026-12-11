@@ -39,7 +39,9 @@ Tag completion in the search bar — namespace-aware, popularity-ranked, and rea
 - **Gallery**: the title hierarchy, tags grouped by namespace with actions and My Tags marks, a
   rating control, and comments you can edit in place. Favorite folders take notes. The archive
   chooser shows sizes and GP prices and downloads in-app. Torrents list on the same page. The
-  reader resumes at your last page. A Read later toggle on cards and the gallery page queues
+  reader resumes at your last page, and leaving the reader lands on the thumbnails around the
+  page you left — appending pages first when gallery infinite scroll is on, and replacing to
+  that page's thumbnail page when it is off. A Read later toggle on cards and the gallery page queues
   galleries in the Continue panel, and a gallery read to its last page shows as finished there
   and on its card. Thumbnails use the site's sprite grid and pager.
 - **Reader**: single page, two-page spread, or continuous scroll. Fit-height supports zoom and

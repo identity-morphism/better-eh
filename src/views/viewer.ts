@@ -7,6 +7,7 @@ import {
 } from "../fetch/images";
 import { createPrefetcher } from "../fetch/prefetch";
 import type { PrefetchPlan } from "../fetch/prefetch";
+import { setGalleryAnchor } from "../gallery-anchor";
 import { normalizeLimit } from "../guards";
 import { log } from "../log";
 import { parseGalleryPage } from "../parse/gallery";
@@ -416,13 +417,20 @@ export function mountViewer(
   );
 
   const returnToGallery = (): void => {
+    const current = hud.page() ?? pageData;
+    const galleryHref = current.galleryHref;
+    // Anchor the gallery on the page being left, so leaving deep in a gallery lands on the
+    // thumbnails around that page instead of where the reader happened to be opened from.
+    if (galleryHref !== null) {
+      setGalleryAnchor(galleryHref, { kind: "reader-exit", pageNum: current.pageNum });
+    }
     if (ctx.fromGallery) {
       // The gallery entry carries the scroll position from before the reader opened, including
-      // the infinite-scroll session. Pop it instead of opening the site's paged thumbnail URL.
+      // the infinite-scroll session. Pop it instead of opening the site's paged thumbnail URL;
+      // the anchor above still lands the mount on the left page's block when that is elsewhere.
       history.back();
       return;
     }
-    const galleryHref = hud.page()?.galleryHref ?? pageData.galleryHref;
     if (galleryHref !== null) {
       ctx.navigate(galleryHref);
     }

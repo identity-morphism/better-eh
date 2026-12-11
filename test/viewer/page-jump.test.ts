@@ -21,7 +21,7 @@ function slice(start: number, end: number, total: number, paginated = true): Gal
       };
     }),
     pageCount: total,
-    pageRange: { start, end, total, suffix: "" },
+    thumbPageSize: end - start + 1,
     nextHref: paginated && end < total ? `${GALLERY}?p=1` : null,
   };
 }
