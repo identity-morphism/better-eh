@@ -163,8 +163,9 @@ debugging, and the [README](../README.md) is the user manual.
   thumbnail rail (the thumb page the page-jump cache has loaded only, beside the strip — it
   fetches nothing itself; the reader mount warms the first thumb page at background priority
   through the same page-jump fetch, so the rail appears without a jump and stays hidden if
-  that warm fails. Gallery and rail tile builders stay separate for now: deferred-load and
-  immediate-paint semantics differ, and unification waits until mount-warming settles);
+  that warm fails; gallery and rail tiles share the one `thumb-tile` builder, the gallery
+  deferring sprite paint to its viewport observer and the rail painting immediately at its
+  fixed width);
   scroll restoration; append-stable card grid; view scaling;
   the Continue-reading popover.
 - **`src/tailwind.css` / `src/app.css`**: Tailwind v4 theme and utilities, shared components, and

@@ -49,6 +49,7 @@ import { pager } from "../ui/pager";
 import { paintReadLaterButton } from "../ui/result-card";
 import { starRow } from "../ui/stars";
 import { nativeEmptyPanel, nativePageAction } from "../ui/state-panel";
+import { thumbTile } from "../ui/thumb-tile";
 import { displayTitlePrimary, titleNodes } from "../ui/title";
 import { showToast } from "../ui/toast";
 import { renderTopbar } from "../ui/topbar";
@@ -171,28 +172,6 @@ function siteActionRail(items: readonly ActionMenuItem[]): HTMLElement {
     );
   }
   return rail;
-}
-
-function thumbTile(thumb: GalleryThumb): HTMLElement {
-  const tile = el("a", {
-    class: "thumb",
-    href: thumb.href,
-    "aria-label": `Page ${thumb.label}`,
-  });
-  // A tile whose sprite declares no size keeps the grid's assumed 100px cell.
-  const width = thumb.size?.width ?? 100;
-  const height = thumb.size?.height ?? 100;
-  tile.style.aspectRatio = `${width} / ${height}`;
-  tile.style.setProperty("--sprite-x", `${thumb.x}px`);
-  tile.style.setProperty("--sprite-w", `${width}px`);
-  tile.style.setProperty("--sprite-count", String(thumb.spriteCount));
-  tile.dataset.sprite = thumb.sprite;
-  return el(
-    "div",
-    { class: "thumb-cell", "data-page": String(thumb.label) },
-    tile,
-    el("span", { class: "thumb-page", text: `Page ${thumb.label}`, "aria-hidden": "true" }),
-  );
 }
 
 function readAction(data: GalleryData): { href: string; label: string } | null {
@@ -453,7 +432,7 @@ export function renderGallery(
 
   const grid = el("div", { class: "thumb-grid" });
   for (const thumb of data.thumbs) {
-    grid.append(thumbTile(thumb));
+    grid.append(thumbTile(thumb, false).cell);
   }
 
   const emptyThumbs =
@@ -753,7 +732,7 @@ export function renderGallery(
         return deps.pageSource(url, signal);
       },
       append: (thumbs) => {
-        const cells = thumbs.map((thumb) => thumbTile(thumb));
+        const cells = thumbs.map((thumb) => thumbTile(thumb, false).cell);
         grid.append(...cells);
         enhanceTiles(cells);
         appendedThumbs += thumbs.length;
