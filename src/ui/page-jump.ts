@@ -9,7 +9,7 @@
  */
 
 import { zeroBasedPageUrl } from "../parse/url";
-import type { GalleryData } from "../types";
+import type { GalleryData, GalleryThumb } from "../types";
 import { buttonEl, el, textInput } from "./dom";
 
 /** The slice of a parsed gallery document the jump resolution needs. */
@@ -21,6 +21,8 @@ export type FetchGallery = (url: string) => Promise<GallerySlice>;
 interface ThumbCache {
   /** Page number to viewer URL, from every thumbnail fetched this session. */
   hrefs: Map<number, string>;
+  /** Thumbnails of every fetched thumb page, by its `?p=` index, for the reader rail. */
+  pages: Map<number, GalleryThumb[]>;
   /** Thumbnails per gallery page, learned from the first fetched document. */
   perPage: number | null;
   /** True when the first document already held every thumbnail (no next page). */
@@ -60,6 +62,7 @@ function ingest(cache: ThumbCache, slice: GallerySlice, fetchedIndex: number): v
       cache.hrefs.set(thumb.label, thumb.href);
     }
   }
+  cache.pages.set(fetchedIndex, [...slice.thumbs]);
   cache.fetchedPages.add(fetchedIndex);
   if (fetchedIndex === 0) {
     // Only the first thumbnail page is guaranteed full, unless it is also the last; the parser
@@ -73,7 +76,13 @@ function cacheFor(galleryUrl: string): ThumbCache {
   const key = cacheKey(galleryUrl);
   let cache = caches.get(key);
   if (cache === undefined) {
-    cache = { hrefs: new Map(), perPage: null, complete: false, fetchedPages: new Set() };
+    cache = {
+      hrefs: new Map(),
+      pages: new Map(),
+      perPage: null,
+      complete: false,
+      fetchedPages: new Set(),
+    };
     caches.set(key, cache);
   }
   return cache;
@@ -111,6 +120,32 @@ export async function resolvePageHref(
   }
   ingest(cache, await fetchGallery(thumbPageUrl(galleryUrl, index)), index);
   return cache.hrefs.get(pageNum) ?? null;
+}
+
+/**
+ * The cached thumbnails of the fetched thumb page holding `currentPage`, for the reader rail.
+ *
+ * A gallery whose loaded pages do not hold the current page still has a loaded page to show, so the
+ * earliest fetched page stands in. Nothing fetched yet — or a gallery never seen — reads as no
+ * thumbnails, and the rail stays hidden. Fetching stays `resolvePageHref`'s job alone.
+ */
+export function loadedThumbs(galleryUrl: string, currentPage: number): readonly GalleryThumb[] {
+  const cache = caches.get(cacheKey(galleryUrl));
+  if (cache === undefined || cache.pages.size === 0) {
+    return [];
+  }
+  let firstIndex: number | null = null;
+  let first: readonly GalleryThumb[] = [];
+  for (const [index, thumbs] of cache.pages) {
+    if (firstIndex === null || index < firstIndex) {
+      firstIndex = index;
+      first = thumbs;
+    }
+    if (thumbs.some((thumb) => thumb.label === currentPage)) {
+      return thumbs;
+    }
+  }
+  return first;
 }
 
 /** Parse a page-jump field: a whole page number, or null for anything else. */

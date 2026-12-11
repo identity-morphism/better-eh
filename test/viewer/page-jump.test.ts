@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
-import { parsePageInput, resetPageJumpCache, resolvePageHref } from "../../src/ui/page-jump";
+import {
+  loadedThumbs,
+  parsePageInput,
+  resetPageJumpCache,
+  resolvePageHref,
+} from "../../src/ui/page-jump";
 import type { FetchGallery, GallerySlice } from "../../src/ui/page-jump";
 
 const GALLERY = "https://e-hentai.org/g/987654/abcdef1234/";
@@ -142,6 +147,30 @@ describe("resolvePageHref", () => {
       "https://e-hentai.org/s/hash/987654-3",
     );
     expect(calls).toHaveLength(3);
+  });
+
+  test("loadedThumbs returns the fetched page holding the current page", async () => {
+    const calls: string[] = [];
+    const fetchGallery = paginatedFetch(60, calls);
+
+    expect(loadedThumbs(GALLERY, 3)).toEqual([]);
+
+    await resolvePageHref(GALLERY, 40, fetchGallery);
+    expect(calls).toEqual([GALLERY, `${GALLERY}?p=1`]);
+    expect(loadedThumbs(GALLERY, 40).map((thumb) => thumb.label)).toEqual(
+      Array.from({ length: 25 }, (_, index) => 26 + index),
+    );
+    expect(loadedThumbs(GALLERY, 40)[14]).toMatchObject({
+      label: 40,
+      href: "https://e-hentai.org/s/hash/987654-40",
+      sprite: "https://img.example/sprite.jpg",
+    });
+    expect(loadedThumbs(GALLERY, 3).map((thumb) => thumb.label)).toEqual(
+      Array.from({ length: 25 }, (_, index) => 1 + index),
+    );
+    // A page no loaded thumb page holds falls back to the earliest fetched page.
+    expect(loadedThumbs(GALLERY, 55)[0]?.label).toBe(1);
+    expect(loadedThumbs(OTHER, 3)).toEqual([]);
   });
 
   test("a gallery address already on a thumbnail page still starts from page one", async () => {

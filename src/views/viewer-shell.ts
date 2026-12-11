@@ -39,6 +39,7 @@ export const SHELL_IDS = [
   "hud-toast",
   "hud-status",
   "prefetch-strip",
+  "thumb-rail",
   "img-loading",
   "img-loading-text",
   "img-error",
@@ -76,6 +77,7 @@ interface ShellElements {
   "hud-toast": HTMLElement;
   "hud-status": HTMLElement;
   "prefetch-strip": HTMLElement;
+  "thumb-rail": HTMLElement;
   "img-loading": HTMLElement;
   "img-loading-text": HTMLElement;
   "img-error": HTMLElement;
@@ -124,6 +126,7 @@ export interface ViewerShell {
   elErrorRetry: HTMLButtonElement;
   elErrorNative: HTMLAnchorElement;
   elPrefetch: HTMLElement;
+  elThumbs: HTMLElement;
   elLoading: HTMLElement;
   elLoadingText: HTMLElement;
 }
@@ -156,6 +159,7 @@ export function lookupViewerShell(host: ParentNode): ViewerShell {
     elErrorRetry: requireShell(host, "img-error-retry"),
     elErrorNative: requireShell(host, "img-error-native"),
     elPrefetch: requireShell(host, "prefetch-strip"),
+    elThumbs: requireShell(host, "thumb-rail"),
     elLoading: requireShell(host, "img-loading"),
     elLoadingText: requireShell(host, "img-loading-text"),
   };

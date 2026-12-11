@@ -201,8 +201,7 @@ body.eh-viewer .meta-item {
     visibility 0.2s;
   z-index: var(--z-reader-chrome);
 }
-/* The scrim carries the contrast: a translucent pill over bright artwork would swallow the
-   arrow, so the arrow is the only thing inside it. */
+/* The scrim carries contrast over bright artwork. */
 .page-nav-group {
   display: flex;
   gap: 8px;
@@ -238,10 +237,12 @@ body:not(.no-cursor) #hud,
 body:not(.no-cursor) #page-info,
 body:not(.no-cursor) #page-nav,
 body:not(.no-cursor) #hud-counter,
+body:not(.no-cursor) #thumb-rail,
 body.hud-pinned #hud,
 body.hud-pinned #page-info,
 body.hud-pinned #page-nav,
-body.hud-pinned #hud-counter {
+body.hud-pinned #hud-counter,
+body.hud-pinned #thumb-rail {
   opacity: 1;
   /* Visibility also decides whether a hidden control can take keyboard focus. */
   visibility: visible;
@@ -323,7 +324,8 @@ body.hud-pinned #page-nav button {
   #hud,
   #page-info,
   #page-nav,
-  #hud-counter {
+  #hud-counter,
+  #thumb-rail {
     opacity: 1;
     visibility: visible;
   }
@@ -404,7 +406,7 @@ body.hud-pinned #page-nav button {
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  /* Centered like a find bar, outside the HUD stack so the idle-cursor fade cannot hide it. */
+  /* Centered like a find bar, outside the HUD fade. */
   position: fixed;
   left: 50%;
   bottom: 12px;
@@ -596,6 +598,25 @@ body.hud-pinned #prefetch-strip {
     visibility: visible;
   }
 }
+
+/* The thumb rail rides above the counter and fades with the HUD. */
+#thumb-rail {
+  position: fixed;
+  left: 50%;
+  bottom: 52px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+  max-width: calc(100vw - 28px);
+  overflow-x: auto;
+  padding: 6px;
+  border: 1px solid var(--scrim-line);
+  border-radius: var(--radius-chip);
+  background: var(--scrim-control);
+  opacity: 0;
+  visibility: hidden;
+  z-index: var(--z-reader-chrome);
+}
 /* ------------------------------------------------------- image loading */
 
 #img-loading {
@@ -749,13 +770,13 @@ body.hud-pinned #prefetch-strip {
 
 /* ----------------------------------------------------------- reader modes */
 
-/* Every element the reader hides with `hidden`, spelled out so no `display` rule below can
-   silently un-hide one if the preflight `[hidden]` rule ever changes. */
+/* Hidden reader elements, spelled out so no display rule can un-hide one. */
 #img-wrap[hidden],
 #continuous[hidden],
 #spread-img[hidden],
 #hud-gallery[hidden],
 #hud-help[hidden],
+#thumb-rail[hidden],
 #img-error[hidden],
 .img-error-retry[hidden],
 .reader-page-retry[hidden] {
@@ -959,7 +980,8 @@ body.fit-h.reader-continuous #reader {
   /* Colour-only current/active cues need a graphic too: an outline survives the palette. */
   .torrent-sort.is-active,
   .settings-jump-link[aria-current],
-  .toplist-jump-link[aria-current] {
+  .toplist-jump-link[aria-current],
+  #thumb-rail .thumb[aria-current="page"] {
     outline: 1px solid CanvasText;
     outline-offset: -1px;
   }

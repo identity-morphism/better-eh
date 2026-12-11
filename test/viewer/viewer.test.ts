@@ -1371,6 +1371,36 @@ describe("mountViewer", () => {
     expect(state.documentCalls).toEqual([GALLERY]);
   });
 
+  test("the thumbnail rail paints the loaded thumb page after a jump and navigates through it", async () => {
+    state.documentResponse = galleryResponse;
+    const data = page();
+    active = harness();
+    mountViewer(host, data, active.ctx);
+
+    const rail = requireNode<HTMLElement>(host, "#thumb-rail");
+    expect(rail.hidden).toBe(true);
+
+    dispatchKey(document, "keydown", "G");
+    await submitJump("3");
+    expect(active.navigations.map((entry) => entry.url)).toEqual([
+      "https://e-hentai.org/s/spr0/123456-3",
+    ]);
+    expect(rail.hidden).toBe(false);
+
+    const tiles = [...rail.querySelectorAll<HTMLAnchorElement>("a.thumb")];
+    expect(tiles.length).toBeGreaterThan(0);
+    // The mock navigate does not remount, so the rail still marks the mounted page.
+    const current = tiles.filter((tile) => tile.getAttribute("aria-current") === "page");
+    expect(current.map((tile) => tile.getAttribute("aria-label"))).toEqual(["Page 2"]);
+
+    dispatchClick(requireNode<HTMLAnchorElement>(rail, 'a.thumb[aria-label="Page 1"]'));
+    expect(active.navigations.map((entry) => entry.url)).toEqual([
+      "https://e-hentai.org/s/spr0/123456-3",
+      "https://e-hentai.org/s/spr0/123456-1",
+    ]);
+    expect(state.documentCalls).toEqual([GALLERY]);
+  });
+
   test("out-of-range and non-numeric jumps keep the editor open and fetch nothing", async () => {
     state.documentResponse = galleryResponse;
     const data = page();

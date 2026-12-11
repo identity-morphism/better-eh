@@ -22,7 +22,8 @@ import { loader } from "../transport/loader";
 import { net } from "../transport/queue";
 import type { PageData } from "../types";
 import { copyText, whenAborted } from "../ui/dom";
-import { bindPageJump } from "../ui/page-jump";
+import { bindPageJump, loadedThumbs } from "../ui/page-jump";
+import { createThumbRail } from "../ui/thumb-rail";
 import { displayTitlePrimary, titleNodes } from "../ui/title";
 import { showToast } from "../ui/toast";
 import { applyViewMode } from "../view-mode";
@@ -196,6 +197,9 @@ export function mountViewer(
   // Filled in below, once the slideshow exists; `showError` only runs on a mounted page.
   const slideshowRef: { current: Slideshow | null } = { current: null };
 
+  // Filled in below, once the thumb rail exists; page turns sync it through the HUD callback.
+  const thumbRailRef: { sync: (pageNum: number) => void } = { sync: () => undefined };
+
   const showError = (page: PageData): void => {
     // A running slideshow moves past a broken page at once instead of parking on this panel
     // until the next tick; the last page keeps the panel (see `skipFailed`).
@@ -222,7 +226,10 @@ export function mountViewer(
     spreadImage: ui.elSpread,
     spreadWrap: ui.elWrap,
     continuousContainer: ui.elContinuous,
-    onHud: (state) => hud.apply(state),
+    onHud: (state) => {
+      hud.apply(state);
+      thumbRailRef.sync(state.page.pageNum);
+    },
     onSurfaceChange: () => {
       zoom.syncSurface();
     },
@@ -309,6 +316,7 @@ export function mountViewer(
   function render(data: PageData): void {
     ui.elTitle.replaceChildren(titleNodes(data.galleryTitle));
     hud.syncCounter(data);
+    thumbRailRef.sync(data.pageNum);
     ui.elFileInfo.textContent = data.fileInfo.label;
     ui.elGallery.hidden = data.galleryHref === null;
     ui.elGallery.href = data.galleryHref ?? "";
@@ -465,10 +473,27 @@ export function mountViewer(
       assertGalleryPage(gallery);
       return gallery;
     },
-    navigate: (href) => ctx.navigate(href),
+    navigate: (href) => {
+      // Syncs with the old page number, so a cross-page jump paints the previous thumb page; the remount/render sync corrects it.
+      thumbRailRef.sync(hud.page()?.pageNum ?? pageData.pageNum);
+      ctx.navigate(href);
+    },
     mount: () => ui.elReader,
   });
   ui.elCounter.addEventListener("click", () => pageJump.toggle(), { signal: ctx.signal });
+
+  // Thumbnail rail beside the prefetch strip: tiles for the thumb page the jump cache has
+  // loaded, whatever the reader mode. It fetches nothing itself — the first jump in a gallery
+  // warms the cache, and this mount (or the jump's navigate sync above) paints the rail.
+  const thumbRail = createThumbRail(ui.elThumbs, {
+    signal: ctx.signal,
+    navigate: (href) => ctx.navigate(href),
+  });
+  thumbRailRef.sync = (pageNum: number): void => {
+    const galleryHref = hud.page()?.galleryHref ?? pageData.galleryHref;
+    thumbRail.update(galleryHref === null ? [] : loadedThumbs(galleryHref, pageNum), pageNum);
+  };
+  thumbRailRef.sync(hud.page()?.pageNum ?? pageData.pageNum);
 
   ui.elErrorRetry.addEventListener("click", retryPage, { signal: ctx.signal });
 
@@ -499,6 +524,7 @@ export function mountViewer(
     hud.flushPending();
     prefetcher.cancel();
     stopStrip();
+    thumbRail.stop();
     hideLoading();
     resizeObserver.disconnect();
     releaseVisibleImages(ui.elReader, navigation.currentPage().pageNum);

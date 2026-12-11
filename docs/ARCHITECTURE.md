@@ -159,8 +159,10 @@ debugging, and the [README](../README.md) is the user manual.
   pager/sentinel swap, per-view infinite-scroll settings, and the handle a view drives to append
   on demand); page-cursor (sequential fetching,
   seen-key dedupe, visited-URL loop detection) under infinite scroll and continuous reading;
-  empty/error panel; sticky chrome measurer; jump row; the reader's prefetch strip; scroll
-  restoration; append-stable card grid; view scaling; the Continue-reading popover.
+  empty/error panel; sticky chrome measurer; jump row; the reader's prefetch strip and
+  thumbnail rail (the thumb page the page-jump cache has loaded only, beside the strip —
+  it fetches nothing itself and stays hidden until a jump warms the cache); scroll restoration; append-stable card grid; view scaling;
+  the Continue-reading popover.
 - **`src/tailwind.css` / `src/app.css`**: Tailwind v4 theme and utilities, shared components, and
   one stylesheet per feature (the import list in `src/tailwind.css` is the inventory). Shared
   recipes (interactive boxes, ghost icon buttons, tab/filter active treatment, section

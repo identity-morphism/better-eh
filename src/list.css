@@ -258,6 +258,11 @@
   box-shadow: inset 0 0 0 2px var(--color-accent-text);
 }
 
+/* The reader rail marks the page on screen with the same ring. */
+#thumb-rail .thumb[aria-current="page"] {
+  box-shadow: inset 0 0 0 2px var(--color-accent-text);
+}
+
 .thumb-page {
   @apply text-center text-micro leading-[1.3] text-muted;
 }
