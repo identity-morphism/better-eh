@@ -22,9 +22,7 @@ import { cleanTagKeys, normaliseTagKey, TAG_NAMESPACES, tagNamespace } from "./m
 import type { TagCounts } from "./text-codec";
 import { decodeTagCountsText, decodeTagVocabularyText } from "./text-codec";
 
-// ---------------------------------------------------------------------------
-// Remote assets: mirror hosts, fetch policy, refresh cadence
-// ---------------------------------------------------------------------------
+// ----- Remote assets: mirror hosts, fetch policy, refresh cadence -----
 
 /** How long a downloaded asset is trusted before a refresh is attempted. */
 const ASSET_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -166,9 +164,7 @@ export async function fetchAsset<T>(
   throw new Error(`Could not download ${label.toLowerCase()}`);
 }
 
-// ---------------------------------------------------------------------------
-// Cached remote values: freshness, retry window, single flight, cross-tab sync
-// ---------------------------------------------------------------------------
+// ----- Cached remote values: freshness, retry window, single flight, cross-tab sync -----
 
 /**
  * One reusable policy for a remote value kept in userscript storage.
@@ -381,9 +377,7 @@ export function createSnapshot<Stored, T>(options: SnapshotOptions<Stored, T>): 
   };
 }
 
-// ---------------------------------------------------------------------------
-// Upstream vocabulary payloads
-// ---------------------------------------------------------------------------
+// ----- Upstream vocabulary payloads -----
 
 /** Reject malformed payloads instead of building a partial index. */
 export function vocabularyGroups(raw: unknown): Map<string, readonly string[]> {
@@ -428,9 +422,7 @@ export function vocabularyGroups(raw: unknown): Map<string, readonly string[]> {
   return sorted;
 }
 
-// ---------------------------------------------------------------------------
-// Popularity counts: cached remote asset
-// ---------------------------------------------------------------------------
+// ----- Popularity counts: cached remote asset -----
 
 interface StoredCounts {
   readonly updated: number;
@@ -513,9 +505,7 @@ export function loadTagCounts(force = false): Promise<TagCounts | null> {
   return countsSnapshot.load(force);
 }
 
-// ---------------------------------------------------------------------------
-// The vocabulary index: build, cache, core fallback
-// ---------------------------------------------------------------------------
+// ----- The vocabulary index: build, cache, core fallback -----
 
 export interface TagEntry {
   readonly ns: TagNamespace;

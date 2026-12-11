@@ -4,6 +4,8 @@
 
 ## Checks
 
+See [Development](../docs/DEVELOPMENT.md#static-checks).
+
 - [ ] `bun run check`
 - [ ] `bun run test`
 - [ ] `bun run test:browser` (after `bun run build`)

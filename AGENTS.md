@@ -19,5 +19,5 @@ Hard invariants:
   status notes or superseded plans in the tree; git history keeps the past.
 - Verify flags, paths, keys and versions against live code and manifests
   (`package.json`, `bunfig.toml`, `.github/workflows/`) before writing them down.
-- Run `bun run check`, `bun run test` and, after `bun run build`,
-  `bun run test:browser` before finishing a change.
+- Run the checks in [Development](docs/DEVELOPMENT.md#static-checks) before finishing a
+  change; the browser gate needs `bun run build` first.

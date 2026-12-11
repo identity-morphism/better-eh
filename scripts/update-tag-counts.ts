@@ -5,8 +5,8 @@
  * least {@link MIN_POPULARITY} galleries, plus every language and location tag), encodes them with
  * `text-codec`, and writes the gzipped text asset `assets/tag-counts.txt.gz` fetched at runtime.
  *
- * The weekly workflow commits just the asset, so data refreshes do not require a userscript
- * release.
+ * The weekly workflow commits the refreshed asset and the regenerated core, so data refreshes do
+ * not require a userscript release.
  *
  * `bun run update:tag-counts` refreshes the asset. `--check` re-encodes the upstream release and
  * fails without writing when the checked-in asset differs.

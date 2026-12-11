@@ -3,7 +3,8 @@
 # Better EH
 
 Better EH is a userscript for `e-hentai.org` and `exhentai.org`. It replaces the listing, gallery,
-reader, favorites, My Home, toplist, torrent, My Tags and settings pages with one interface that
+reader, favorites, My Home, toplist, torrent index, gallery torrents, My Tags, archive chooser, news and
+settings pages with one interface that
 does not reload the document when you move between those pages. Pages outside that list stay
 native, and `?eh_native=1` returns any replaced page to the site's own version.
 
@@ -36,25 +37,25 @@ Do not commit `dist/`.
 
 ## Features
 
-| Page              | What changes                                                                                                                                                                                                                                                                                                                                                                       |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Browse            | The grid uses each gallery's own thumbnail size. Cards show the category, rating, date, page count and favorite mark. Filters and category chips are remembered between visits, and infinite scroll is available per view. Galleries first seen since your last visit get a `New` badge on the Watched listing.                                                                    |
-| Search and tags   | The search field completes tag names within a namespace. Ranking uses tag popularity and tags you have picked before. It handles quoted terms, exact matches with `$`, signed terms with `-` and `~`, and the `f:` and `a:` aliases. Typing word initials works too. `bb` completes `big breasts`. Click a tag on a gallery page to add it to the search. `Alt`+click excludes it. |
-| Gallery           | The title hierarchy is redrawn and tags are grouped by namespace. You can rate a gallery, edit your comments in place, and add notes to favorite folders. The archive chooser lists sizes and GP prices and downloads in the app when the price is known. Torrents are listed on the same page.                                                                                    |
-| Reader            | The reader has single page, two page spread and continuous scroll modes. Fit-height supports zoom and pan. Natural width scrolls. Reading direction can run right to left. Nearby pages are prefetched, two pages deep in each direction by default. A slideshow option advances on a timer and holds a wake lock while it runs. The reader resumes at your last page.             |
-| Continue reading  | A read later toggle on cards and on gallery pages adds a gallery to the Continue panel. A gallery read to its last page shows as finished in the panel and on its card.                                                                                                                                                                                                            |
-| Account pages     | My Home, favorites, toplists, the torrent index, gallery torrents, My Tags, `/uconfig.php`, the archive chooser and `/news.php` render in the app. Favorite folders support search, notes, ordering, and bulk move or delete. My Tags edits your tag sets.                                                                                                                         |
-| Input and display | Every action has a keyboard path. Dialogs manage focus and return it when they close. Forced colors and reduced motion are honored. Coarse pointers get larger touch targets. The browser smoke test runs axe with the WCAG A and AA rules. A control that fails a name, contrast or landmark check fails CI.                                                                      |
-| Loading and sync  | Loads run at set priorities and results are cached. Settings, reading positions and tag learning sync between tabs without a reload. When the site rate limits a page load, a banner says so and queued background work is dropped. On Save-Data and 2G connections the background tag download and prefetch are skipped unless you turn that gate off.                            |
+| Page              | What changes                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Browse            | The grid uses each gallery's own thumbnail size. Cards show the category, rating, date, page count and favorite mark. Filters and category chips are remembered between visits, and infinite scroll is available per view. Galleries first seen since your last visit get a `New` badge on the Watched listing.                                                                                                                                |
+| Search and tags   | The search field completes tag names within a namespace. Ranking uses tag popularity and tags you have picked before. It handles quoted terms, exact matches with `$`, signed terms with `-` and `~`, and the `f:` and `a:` aliases. Typing word initials works too. `bb` completes `big breasts`. Click a tag on a gallery page to add it to the search. `Alt`+click excludes it.                                                             |
+| Gallery           | The title hierarchy is redrawn and tags are grouped by namespace. You can rate a gallery, edit your comments in place, and add notes to favorite folders. The archive chooser lists sizes and GP prices, and an enabled free or known-price option downloads in the app. The gallery links to its torrent list on a separate page.                                                                                                             |
+| Reader            | The reader has single page, two page spread and continuous scroll modes. Fit-height supports zoom and pan. Natural width scrolls. Reading direction can run right to left. Nearby pages are prefetched. The default depth is two pages each way until a turn settles, then two pages in the turn direction only. A slideshow option advances on a timer and holds a wake lock while it runs. The reader resumes at your last page for 30 days. |
+| Continue reading  | A read later toggle on cards and on gallery pages adds a gallery to the Continue panel. A gallery read to its last page shows as finished on its card and leaves the Continue panel.                                                                                                                                                                                                                                                           |
+| Account pages     | My Home, favorites, toplists, the torrent index, gallery torrents, My Tags, `/uconfig.php`, the archive chooser and `/news.php` render in the app. Favorite folders support search, notes, ordering, and bulk move or delete. My Tags edits your tag sets.                                                                                                                                                                                     |
+| Input and display | Actions are reachable by keyboard. Dialogs manage focus and return it when they close. Forced colors and reduced motion are honored. Coarse pointers get larger touch targets. The browser smoke test runs axe with the WCAG A and AA rules. A control that fails a name, contrast or landmark check fails CI.                                                                                                                                 |
+| Loading and sync  | Loads run at set priorities and results are cached. Settings, reading positions and tag learning sync between tabs without a reload. When the site rate limits a page load, a banner says so and queued background work is dropped. On Save-Data and 2G connections the tag download at boot and prefetch are skipped unless you turn that gate off.                                                                                           |
 
 <details>
 <summary>More detail on the items above</summary>
 
-Every owned page uses one sticky header, one pager and one empty/error panel. The browser back and forward buttons restore the scroll position of each history entry. The site's seek and jump control stays on listings, and the listing shows a result count. The `eh_since` and `eh_until` date range belongs to this app. It narrows results in the browser, so counts from a date range are approximate.
+Paged listings use one sticky header, one pager and one empty/error panel. The reader and the archive chooser have no pager. The browser back and forward buttons restore the scroll position of each history entry. The site's seek and jump control stays on listings, and the listing shows a result count. The `eh_since` and `eh_until` date range belongs to this app. It narrows results in the browser, so counts from a date range are approximate.
 
 Resting the pointer or focus on a browse card warms that gallery in the background. Opening the card then uses the warmed copy. Infinite scroll is per view and stays off until you enable it in settings.
 
-Quick tags and filter chips cycle through include, exclude and optional states. Tag suggestions come from the embedded core vocabulary first. Gallery counts appear once the popularity data has downloaded. `Ctrl`/`Cmd` + `K` focuses the search field.
+A quick tag click toggles its whole expression in the search. A search chip click removes the term, and right-clicking a chip picks its sign. Category chips toggle categories on and off. Tag suggestions come from the embedded core vocabulary first. Gallery counts appear once the popularity data has downloaded. `Ctrl`/`Cmd` + `K` focuses the search field.
 
 Leaving the reader returns you to the gallery thumbnails around the page you left. With gallery infinite scroll on, pages are appended until that thumbnail is in view. With it off, the gallery address is replaced with the thumbnail page that holds the page.
 
@@ -62,7 +63,7 @@ Gallery tags carry actions and My Tags marks. Thumbnails use the site's sprite g
 
 The torrent index filters by status and by your own torrents, and it sorts. `/archiver.php`, `/gallerytorrents.php` and `/news.php` also render in the app.
 
-Prefetch pauses while the tab is hidden. A strip beside the reader shows the image state of nearby pages and is on by default. A loading panel covers the wait when the visible image has not arrived yet. Failed images retry once with `nl`. At a deep zoom level the reader falls back to the original file. The slideshow skips pages whose images fail. Switching layout keeps the current page on screen.
+Prefetch pauses while the tab is hidden. A strip beside the reader shows the image state of nearby pages and is on by default. A loading panel covers the wait if the visible image has not arrived after 150 ms. A failed image retries with `nl` up to the retry setting (four by default). At a deep zoom level the reader falls back to the original file. The slideshow skips pages whose images fail, except at the last page, where the error panel stays. Switching layout keeps the current page on screen.
 
 A rate limit notice on a page purges queued speculative work. Prefetch stays paused until a foreground request succeeds again. A signed out visit to a page that needs an account shows a login prompt.
 
@@ -84,31 +85,31 @@ Tag suggestions completing an artist namespace query:
 
 Press `?` in the reader to list the shortcuts there.
 
-| Key                                                          | Action                                     |
-| ------------------------------------------------------------ | ------------------------------------------ |
-| `→` / `D` · `←` / `A`                                        | Next / previous page                       |
-| `F`                                                          | Toggle fit-height / natural-width          |
-| `Ctrl`/`Cmd` + `+`/`-`, `Ctrl` + scroll · `Ctrl`/`Cmd` + `0` | Zoom in/out · Reset zoom (fit-height only) |
-| `G` · `Home` / `End`                                         | Go to page · First / last page             |
-| `Q` / `Esc`                                                  | Return to gallery                          |
-| `Ctrl`/`Cmd` + `K`                                           | Focus search                               |
+| Key                                                          | Action                            |
+| ------------------------------------------------------------ | --------------------------------- |
+| `→` / `D` · `←` / `A`                                        | Next / previous page              |
+| `F`                                                          | Toggle fit-height / natural-width |
+| `Ctrl`/`Cmd` + `+`/`-`, `Ctrl` + scroll · `Ctrl`/`Cmd` + `0` | Zoom in/out · Reset zoom          |
+| `G` · `Home` / `End`                                         | Go to page · First / last page    |
+| `Q` / `Esc`                                                  | Return to gallery                 |
+| `Ctrl`/`Cmd` + `K`                                           | Focus search                      |
 
 <details>
 <summary>All reader keys, clicks and search keys</summary>
 
-| Key                         | Action                                 |
-| --------------------------- | -------------------------------------- |
-| `↓` / `S` · `↑` / `W`       | Scroll or pan down/up (see note below) |
-| `Space` · `Shift` + `Space` | Scroll ¾ screen forward/back           |
-| `R`                         | Reload current image                   |
-| `?`                         | List reader shortcuts                  |
-| Click left 30% / right 30%  | Previous / next page (swapped in RTL)  |
-| Click middle 40%            | Pin/unpin HUD and page buttons         |
-| Swipes, chevron buttons     | Turn pages                             |
+| Key                         | Action                                                                                                 |
+| --------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `↓` / `S` · `↑` / `W`       | Scroll or pan down/up (see note below)                                                                 |
+| `Space` · `Shift` + `Space` | Scroll ¾ screen forward/back (pan when zoomed)                                                         |
+| `R`                         | Reload current image                                                                                   |
+| `?`                         | List reader shortcuts                                                                                  |
+| Click left 30% / right 30%  | Previous / next page in single and spread modes (swapped in RTL; continuous mode splits at the middle) |
+| Click middle 40%            | Pin/unpin HUD and page buttons                                                                         |
+| Swipes, chevron buttons     | Turn pages                                                                                             |
 
-`↓`/`↑` (and `W`/`S`) scroll in natural-width and continuous modes. They pan the image when zoomed in fit-height. In fit-height single or spread mode at 1× they do nothing. `Esc` closes the help panel first when it is open. Zoom needs fit-height mode, so press `F` first if needed. The letter, arrow, `?`, `Home` and `End` keys can be rebound in settings. `Space`, `Shift`+`Space` and the `Ctrl`/`Cmd` zoom keys are fixed.
+`↓`/`↑` (and `W`/`S`) scroll in natural-width and continuous modes. They pan the image when zoomed in fit-height. In fit-height single or spread mode at 1× they do nothing. `Esc` closes the help panel first when it is open. Zoom in and out need fit-height mode, so press `F` first if needed. Reset zoom works in any mode. The letter, arrow, `?`, `Home`, `End`, `Q` and `Esc` keys can be rebound in settings. `Space`, `Shift`+`Space` and the `Ctrl`/`Cmd` zoom keys are fixed.
 
-In the search field, arrow keys and `PageUp`/`PageDown` move through suggestions. `Enter` applies a suggestion or submits the search. `Tab` and `Esc` close the suggestions. Holding `Ctrl`/`Cmd` while choosing a suggestion inserts an exclusion.
+In the search field, `ArrowDown`/`ArrowUp`, `Home`/`End` and `PageUp`/`PageDown` move through suggestions. `ArrowLeft`/`ArrowRight` do not move. `Enter` applies a suggestion or submits the search. `Tab` and `Esc` close the suggestions. Holding `Ctrl`/`Cmd` while choosing a suggestion inserts an exclusion.
 
 </details>
 
@@ -118,7 +119,7 @@ Requires [Bun](https://bun.sh/). `bun install` fetches the pinned toolchain.
 
 ```bash
 bun run dev         # watch, rebuild and serve on :8080
-bun run check       # format, lint and type check
+bun run check       # format, lint, type check and audit
 bun run test        # fixture tests, one isolated global per file
 bun run release patch --push
 ```
@@ -131,11 +132,11 @@ Tag suggestions start from an embedded core. The full index downloads in the bac
 ## Known limits
 
 - `/lofi/` and `/mpv/` stay native. Neither address space has an owned route.
-- My Home is read only. Quota unlock and resetting the personalized torrent key open the native page. An archive option with a known GP price downloads in the app. Options with unknown prices stay on the native page.
+- My Home is read only. Quota unlock and resetting the personalized torrent key open the native page. An archive option with a free or known GP price downloads in the app when the site enables it. Options with unknown prices or insufficient GP stay disabled in the app.
 - Toplists are an e-hentai.org feature. ExHentai answers `/toplist.php` with a 404, so the tab is hidden there.
 - Gallery report and petition actions link to the site's own pages.
 - Tag data. The embedded core holds 1,571 popular tags, about 52 KiB of plain text source. The full gzipped text index is about 226 KiB. It downloads at idle after the first owned page renders, replaces the core, and is cached for a week. Popularity data is about 21 KiB gzipped, fetched separately and cached for a week. A failed download leaves the core in place, so less common tags stay missing until a retry succeeds.
-- The reader has a numeric page jump with `G` or by clicking the counter, and a thumbnail rail beside the prefetch strip. Opening the reader warms the rail's cache in the background — the gallery's first thumbnail page at background priority — so the rail appears without any jump; if that fetch fails it stays hidden until a jump retries it. The rail shows only the thumbnail pages the cache has loaded: the warmed first page, plus the page holding a jump target when a jump fetches it. A viewer document carries links for the current page only, so resolving a page number or filling the rail always goes through the gallery's thumbnail pages, cached for the tab session. The rail does not browse thumb pages the cache has not loaded. Gallery thumbnails are the full visual jump surface.
+- The reader has a numeric page jump with `G` or by clicking the counter, and a thumbnail rail beside the prefetch strip. Opening the reader warms the rail's cache in the background with the gallery's first thumbnail page. The rail then appears without a jump. If that fetch fails, the rail stays hidden until a jump retries it. The rail shows only the thumbnail pages the cache has loaded: the warmed first page, plus the page holding a jump target when a jump fetches it. A viewer document carries links for the current page only, so resolving a page number or filling the rail always goes through the gallery's thumbnail pages, cached for the tab session. The rail does not browse thumb pages the cache has not loaded. Gallery thumbnails are the full visual jump surface.
 - Dark theme only. Every token compiles from one palette. A light or system theme would need a second token set, with its own forced colors and contrast audits.
 - Site HTML changes can break the parsers. The native page is available through `?eh_native=1`.
 

@@ -31,8 +31,9 @@ debugging, and the [README](../README.md) is the user manual.
   address (remembered filters, the date-cursor rewrite, history markers) and supplies its append
   feed, so the shell never names a kind. Document-backed kinds are rows behind the shared
   `documentView` builder, whose spec also carries the required `sanity` check, an optional
-  `request` rewrite, paging and freshness. An eight-entry parsed-data cache layered over the
-  loader serves history moves back without a refetch.
+  `request` rewrite, paging and freshness. Each document-backed kind layers its own eight-entry
+  parsed-data cache over the loader, so history moves serve from cache without a refetch. Fresh
+  kinds (viewer, archive, settings) bypass that cache.
 - **`src/transport/`**: the request plumbing every load goes through. `queue` is the priority
   scheduler: tasks carry a `PriorityClass` literal, `purgeBelow` selects by class, the response
   body is materialised inside the queued run so the concurrency slot covers the transfer, and the
@@ -163,7 +164,8 @@ debugging, and the [README](../README.md) is the user manual.
   pager/sentinel swap, per-view infinite-scroll settings, and the handle a view drives to append
   on demand); page-cursor (sequential fetching,
   seen-key dedupe, visited-URL loop detection) under infinite scroll and continuous reading;
-  empty/error panel; sticky chrome measurer; jump row; the reader's prefetch strip and
+  empty/error panel; sticky chrome measurer; jump row; the rAF coalescing seam (`frame`); the
+  listing header and page scaffold (`page-scaffold`); the reader's prefetch strip and
   thumbnail rail (the thumb page the page-jump cache has loaded only, beside the strip — it
   fetches nothing itself; the reader mount warms the first thumb page at background priority
   through the same page-jump fetch, so the rail appears without a jump and stays hidden if
@@ -191,11 +193,13 @@ debugging, and the [README](../README.md) is the user manual.
   with `hidden` are re-asserted by an explicit `display: none !important` list, so no sheet rule
   can silently un-hide one.
 
-Size budgets are enforced by `scripts/check-bundle-size.ts` after the build: the bundle stays
-within 1024 KiB raw and 256 KiB gzipped, unchanged. The viewer sheet (`src/style.css`) ceiling is
-27 KiB (27,648 bytes), raised from 25 KiB when the thumbnail rail took the sheet from 25,164 to
-25,531 bytes and left only 69 bytes of headroom, which forced comment-squeezing to stay under the
-old ceiling; 27 KiB still binds discipline.
+- **`src/assets.d.ts` / `src/shell.html`**: text-module declarations for `*.css` and
+  `*/shell.html`. `shell.html` is the reader markup that `src/views/viewer-shell.ts` contracts.
+
+Size budgets are enforced by `scripts/check-bundle-size.ts` after the build. The bundle stays
+within 1024 KiB raw and 256 KiB gzipped. Part ceilings: compiled app CSS 140 KiB, the viewer
+sheet (`src/style.css`) 27 KiB (27,648 bytes), and the embedded vocabulary
+(`src/tags/core-vocabulary.ts`) 56 KiB.
 
 ## Domain vocabulary
 

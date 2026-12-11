@@ -13,7 +13,8 @@ everything in your manager's value store and this origin's session storage.
 
 Outbound requests go to the site you are already on (`e-hentai.org`, `exhentai.org`, and the image
 and forum hosts its pages link) plus the two tag asset mirrors, `raw.githubusercontent.com` and
-`cdn.jsdelivr.net`, once a week.
+`cdn.jsdelivr.net`. Each downloaded asset is cached for seven days. A failed refresh suppresses
+the next attempt for an hour, and the userscript menu can refresh on demand.
 
 ## Credentials
 

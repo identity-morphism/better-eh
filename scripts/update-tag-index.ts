@@ -4,8 +4,8 @@
  * Downloads the EhTagTranslation `db.html.json` release (about 7 MB), keeps only namespace ids and
  * sorted tag keys, and writes the gzipped text asset `assets/tag-index.txt.gz` fetched at runtime.
  *
- * The weekly workflow commits just the asset, so vocabulary refreshes do not require a userscript
- * release.
+ * The weekly workflow commits the refreshed asset and the regenerated core, so vocabulary refreshes
+ * do not require a userscript release.
  *
  * `bun run update:tag-index` refreshes the asset. `--check` re-encodes the upstream release and
  * fails without writing when the checked-in asset differs.
