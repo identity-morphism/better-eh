@@ -30,16 +30,14 @@ under `src/parse/` consume.
 
 ## Toolchain — the pinned Bun is load-bearing
 
-Bun bundles, type-checks, lints, formats and serves. `package.json` pins the canary
-`1.4.5-canary.20261125.1` twice (`packageManager` and the `bun` devDependency); Dependabot
-ignores `bun`, so bump both places together by hand, then run `bun run check && bun run test`.
-CI bootstraps with stable `1.4.5` (`oven-sh/setup-bun@v2` in `.github/workflows/ci.yml`) only to
-install dependencies and that pinned binary. Every package script runs
-`./node_modules/.bin/bun …`, so prefer `bun run <script>`:
+Bun bundles, type-checks, lints, formats and serves. `package.json` pins `1.5.0` twice
+(`packageManager` and the `bun` devDependency); Dependabot ignores `bun`, so bump both places
+together by hand, then run `bun run check && bun run test`. CI bootstraps with `1.5.0`
+(`oven-sh/setup-bun@v2` in `.github/workflows/ci.yml`) to install dependencies and that pinned
+binary. Every package script runs `./node_modules/.bin/bun …`, so prefer `bun run <script>`:
 
-- Never run bare `bun lint`, `bun fmt` or `bun check` on stable Bun: stable lacks those
-  subcommands, so they resolve back to the package script, recurse, and exit 0 having linted
-  nothing (see `prek.toml` and `.github/dependabot.yml`). Use `bun run lint`, `bun run lint:fix`,
+- `bun lint`, `bun fmt` and `bun check` are built into Bun 1.5.0. The package scripts still pass
+  `--no-script` so they never recurse back into themselves; use `bun run lint`, `bun run lint:fix`,
   `bun run format` and `bun run typecheck`.
 - Fresh clone: `bun install`. Once per clone: `prek install` (hooks run pinned `bun lint --fix`
   and `bun fmt --no-script`; there is no package script for it).

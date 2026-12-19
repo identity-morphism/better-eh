@@ -54,7 +54,7 @@ export function spawnSync(
     ...(options.env === undefined ? {} : { env: { ...process.env, ...options.env } }),
   });
   return {
-    exitCode: result.exitCode,
+    exitCode: result.exitCode ?? 1,
     stdout: inherit ? "" : (result.stdout?.toString() ?? ""),
     stderr: inherit ? "" : (result.stderr?.toString() ?? ""),
   };

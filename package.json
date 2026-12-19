@@ -34,14 +34,14 @@
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
     "@tailwindcss/cli": "^4.3.5",
-    "@types/bun": "^1.4.5",
+    "@types/bun": "^1.5.0",
     "@types/tampermonkey": "^5.5.0",
-    "bun": "1.4.5-canary.20261125.1",
+    "bun": "1.5.0",
     "linkedom": "^0.18.15",
     "playwright": "^1.66.0",
     "tailwindcss": "^4.3.5"
   },
-  "packageManager": "bun@1.4.5-canary.20261125.1",
+  "packageManager": "bun@1.5.0",
   "localizedDescriptions": {
     "zh-CN": "E-Hentai / ExHentai 界面重制：画廊、列表、收藏、排行榜、种子站与全屏阅读器，支持标签自动补全和图片预取（界面目前为英文）。"
   },

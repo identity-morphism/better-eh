@@ -2,18 +2,16 @@
 
 ## Requirements
 
-- [Bun](https://bun.sh/) bundles, type-checks, lints, formats and serves. The exact canary is pinned
-  twice in `package.json` (`packageManager` and the `bun` devDependency); the `package.json`
-  scripts go through `./node_modules/.bin/bun`, and CI bootstraps with released 1.4.5 to install
+- [Bun](https://bun.sh/) bundles, type-checks, lints, formats and serves. Exact version 1.5.0 is
+  pinned twice in `package.json` (`packageManager` and the `bun` devDependency); the `package.json`
+  scripts go through `./node_modules/.bin/bun`, and CI bootstraps with 1.5.0 to install
   dependencies and that binary. Two exceptions run outside the pinned binary: `build.ts` spawns
   the Tailwind CLI, and CI installs Playwright with `bunx`. Dependabot ignores the `bun` pin, so
-  bump it by hand in both places together, then run `bun run check && bun run test`, roughly
-  quarterly or when stable Bun ships `lint` and the canary pin can go away entirely. A bump only
+  bump it by hand in both places together, then run `bun run check && bun run test`. A bump only
   lands when the gates pass on the new binary.
   `prek` runs the pinned `bun lint --fix` and `bun fmt --no-script` (install the hooks once per
-  clone with `prek install`; there is no package script for it). The `package.json` scripts invoke
-  the pinned binary directly (`./node_modules/.bin/bun lint --no-script`), so the stable bootstrap
-  Bun never interprets a subcommand it lacks; the canary provides `lint`, `fmt` and `check` itself.
+  clone with `prek install`; there is no package script for it). Bun 1.5.0 provides `lint`, `fmt`
+  and `check`; the package scripts pass `--no-script` so they never recurse into themselves.
 - Tailwind CSS v4 is compiled by `build.ts`; no separate step is required.
 
 ## Setup
