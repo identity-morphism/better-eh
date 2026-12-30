@@ -1,7 +1,14 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
 import { parsePageInput } from "../../src/strings";
-import { loadedThumbs, resetPageJumpCache, resolvePageHref } from "../../src/ui/page-jump";
+import {
+  forgetThumbPages,
+  loadedThumbs,
+  resetPageJumpCache,
+  resolvePageHref,
+  seedThumbPage,
+  thumbPageAt,
+} from "../../src/ui/page-jump";
 import type { FetchGallery, GallerySlice } from "../../src/ui/page-jump";
 
 const GALLERY = "https://e-hentai.org/g/987654/abcdef1234/";
@@ -167,6 +174,38 @@ describe("resolvePageHref", () => {
     // A page no loaded thumb page holds falls back to the earliest fetched page.
     expect(loadedThumbs(GALLERY, 55)[0]?.label).toBe(1);
     expect(loadedThumbs(OTHER, 3)).toEqual([]);
+  });
+
+  test("a seeded thumb page answers jumps and appends without fetching", async () => {
+    const seeded = slice(26, 50, 60);
+    seedThumbPage(GALLERY, 1, { thumbs: seeded.thumbs, next: `${GALLERY}?p=2` });
+
+    expect(thumbPageAt(GALLERY, 1)).toEqual({
+      thumbs: seeded.thumbs,
+      next: `${GALLERY}?p=2`,
+    });
+    expect(thumbPageAt(GALLERY, 0)).toBeUndefined();
+    expect(loadedThumbs(GALLERY, 40).map((thumb) => thumb.label)).toContain(40);
+
+    const calls: string[] = [];
+    // The seeded href answers the jump outright: page zero is never fetched to learn perPage.
+    expect(await resolvePageHref(GALLERY, 40, paginatedFetch(60, calls))).toBe(
+      "https://e-hentai.org/s/hash/987654-40",
+    );
+    expect(calls).toEqual([]);
+
+    forgetThumbPages(GALLERY);
+    expect(thumbPageAt(GALLERY, 1)).toBeUndefined();
+  });
+
+  test("only the eight most recent galleries keep thumb pages resident", () => {
+    for (let index = 0; index < 9; index += 1) {
+      const url = `https://e-hentai.org/g/${200000 + index}/abcdef1234/`;
+      seedThumbPage(url, 0, { thumbs: slice(1, 25, 60).thumbs, next: `${url}?p=1` });
+    }
+
+    expect(thumbPageAt("https://e-hentai.org/g/200000/abcdef1234/", 0)).toBeUndefined();
+    expect(thumbPageAt("https://e-hentai.org/g/200008/abcdef1234/", 0)).toBeDefined();
   });
 
   test("a gallery address already on a thumbnail page still starts from page one", async () => {

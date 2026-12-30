@@ -24,6 +24,62 @@ describe("pager", () => {
     expect(nav.querySelector(".pager-info")?.textContent).toBe("Page 2");
   });
 
+  test("renders first and last buttons beside previous and next", () => {
+    const nav = pager({
+      first: "/?p=0",
+      prev: "/?p=1",
+      next: "/?p=3",
+      last: "/?p=9",
+      info: "Page 2 of 10",
+      label: "Gallery pages",
+    });
+
+    const links = [...nav.querySelectorAll<HTMLAnchorElement>("a.pager-btn")];
+    expect(links.map((link) => link.textContent)).toEqual(["First", "Previous", "Next", "Last"]);
+    expect(links.map((link) => link.getAttribute("href"))).toEqual([
+      "/?p=0",
+      "/?p=1",
+      "/?p=3",
+      "/?p=9",
+    ]);
+    expect(nav.querySelector(".pager-first")?.querySelector("svg")).not.toBeNull();
+    expect(nav.querySelector(".pager-last")?.querySelector("svg")).not.toBeNull();
+  });
+
+  test("shows the page jump when only an edge link remains, and hides edges in a numbered strip", () => {
+    // An infinite-scroll gallery on its first page has no Previous/Next to show, but Last alone
+    // still paginates, so the jump field stays.
+    const pages: number[] = [];
+    const edgeOnly = pager({
+      prev: null,
+      next: null,
+      last: "/?p=2",
+      label: "Gallery pages",
+      goToPage: { current: 1, go: (page) => pages.push(page) },
+    });
+    const input = edgeOnly.querySelector<HTMLInputElement>(".pager-jump-input");
+    expect(input?.value).toBe("1");
+    if (input) {
+      input.value = "3";
+    }
+    edgeOnly
+      .querySelector<HTMLFormElement>(".pager-jump")
+      ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    expect(pages).toEqual([3]);
+
+    const numbered = pager({
+      first: "/?p=0",
+      last: "/?p=9",
+      prev: null,
+      next: null,
+      label: "Pagination",
+      pages: { current: 2, total: 10, href: (page) => `/?p=${page - 1}` },
+    });
+    expect(numbered.querySelector(".pager-first")).toBeNull();
+    expect(numbered.querySelector(".pager-last")).toBeNull();
+    expect(numbered.hidden).toBe(false);
+  });
+
   test("keeps info without a disabled placeholder for a missing direction", () => {
     const infoOnly = pager({ prev: null, next: null, info: "1-20 of 20", label: "Gallery pages" });
     expect(infoOnly.querySelectorAll(".pager-btn")).toHaveLength(0);

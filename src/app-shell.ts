@@ -23,6 +23,7 @@ import { loader } from "./transport/loader";
 import { showBanner } from "./ui/banner";
 import { el, watchUserInput } from "./ui/dom";
 import { loginGate } from "./ui/login-gate";
+import type { ScrollAnchor } from "./ui/scroll-restore";
 import { restoreScrollWhenReady } from "./ui/scroll-restore";
 import { siteNav } from "./ui/site-nav";
 import { nativePageAction, statePanel } from "./ui/state-panel";
@@ -91,6 +92,18 @@ export function createAppShell(routeView: (route: Route) => RouteView<unknown>):
     };
   };
 
+  /** The mounted view's semantic-anchor capture, read when a history position is saved. */
+  let scrollAnchorCapture: (() => ScrollAnchor | null) | null = null;
+
+  const registerScrollAnchor = (capture: () => ScrollAnchor | null): (() => void) => {
+    scrollAnchorCapture = capture;
+    return () => {
+      if (scrollAnchorCapture === capture) {
+        scrollAnchorCapture = null;
+      }
+    };
+  };
+
   function historyState(): ShellHistoryState {
     const state: unknown = history.state;
     if (typeof state !== "object" || state === null) {
@@ -104,6 +117,19 @@ export function createAppShell(routeView: (route: Route) => RouteView<unknown>):
     if (typeof record.scrollY === "number") {
       typed.scrollY = record.scrollY;
     }
+    const anchor = record.anchor;
+    if (
+      typeof anchor === "object" &&
+      anchor !== null &&
+      "id" in anchor &&
+      "top" in anchor &&
+      typeof anchor.id === "string" &&
+      /^[A-Za-z0-9_-]+$/.test(anchor.id) &&
+      typeof anchor.top === "number" &&
+      Number.isFinite(anchor.top)
+    ) {
+      typed.anchor = { id: anchor.id, top: anchor.top };
+    }
     if (typeof record.fromGallery === "boolean") {
       typed.fromGallery = record.fromGallery;
     }
@@ -116,7 +142,7 @@ export function createAppShell(routeView: (route: Route) => RouteView<unknown>):
    * The first render is only page one, so the saved target clamps until later pages arrive. User
    * input cancels the retries immediately; the next navigation also stops them.
    */
-  function restoreScroll(y: number): () => void {
+  function restoreScroll(y: number, anchor: ScrollAnchor | null): () => void {
     stopScrollRestore?.();
     let stopped = false;
     let stopRestore = (): void => undefined;
@@ -136,6 +162,22 @@ export function createAppShell(routeView: (route: Route) => RouteView<unknown>):
 
     stopRestore = restoreScrollWhenReady(y, {
       advance: () => pageAdvance?.() ?? Promise.resolve(false),
+      // The anchor names its item by id; resolving reads its current box, so the restore follows
+      // the item wherever reflow put it. Unresolved (not yet appended) falls back to the pixel.
+      ...(anchor === null
+        ? {}
+        : {
+            resolveAnchor: () => {
+              const item = doc.querySelector<HTMLElement>(`[data-scroll-anchor="${anchor.id}"]`);
+              if (item === null) {
+                return null;
+              }
+              return Math.max(
+                0,
+                item.getBoundingClientRect().top + viewWindow.scrollY - anchor.top,
+              );
+            },
+          }),
       scrollTo: (target) => viewWindow.scrollTo(0, target),
       scrollY: () => viewWindow.scrollY,
       scrollHeight: () => doc.documentElement.scrollHeight,
@@ -399,6 +441,7 @@ export function createAppShell(routeView: (route: Route) => RouteView<unknown>):
         lifecycle.setLeaveGuard(guard);
       },
       registerPageAdvance,
+      registerScrollAnchor,
       cancelScrollRestore: () => {
         lifecycle.cancelScrollRestore();
       },
@@ -411,11 +454,13 @@ export function createAppShell(routeView: (route: Route) => RouteView<unknown>):
     data: unknown,
     scrollY: number | null,
     focus = false,
+    anchor: ScrollAnchor | null = null,
   ): void {
     lifecycle.mount({
       route,
       title: view.title(data),
       scrollY,
+      scrollAnchor: anchor,
       focus,
       render: (host, signal) => {
         view.render(host, data, viewContext(route, signal), route);
@@ -504,8 +549,10 @@ export function createAppShell(routeView: (route: Route) => RouteView<unknown>):
   }
 
   function saveScroll(): void {
+    const anchor = scrollAnchorCapture?.() ?? null;
     history.replaceState(
-      { ...historyState(), eh: true, scrollY: viewWindow.scrollY },
+      // An explicit null overwrites any anchor an earlier save captured for this entry.
+      { ...historyState(), eh: true, scrollY: viewWindow.scrollY, anchor },
       "",
       location.href,
     );
@@ -514,7 +561,7 @@ export function createAppShell(routeView: (route: Route) => RouteView<unknown>):
   async function transition(
     route: Route,
     scrollY: number | null,
-    options: { fresh?: boolean } = {},
+    options: { fresh?: boolean; anchor?: ScrollAnchor | null } = {},
   ): Promise<void> {
     const id = ++navId;
     navController?.abort();
@@ -527,7 +574,7 @@ export function createAppShell(routeView: (route: Route) => RouteView<unknown>):
       if (id !== navId) {
         return;
       }
-      present(route, view, data, scrollY, true);
+      present(route, view, data, scrollY, true, options.anchor ?? null);
     } catch (error) {
       if (id !== navId || isAbortError(error)) {
         return;
@@ -610,7 +657,9 @@ export function createAppShell(routeView: (route: Route) => RouteView<unknown>):
     if (prepared.route.url !== location.href) {
       history.replaceState(event.state, "", prepared.route.url);
     }
-    void transition(prepared.route, historyState().scrollY ?? 0);
+    void transition(prepared.route, historyState().scrollY ?? 0, {
+      anchor: historyState().anchor ?? null,
+    });
   }
 
   /** Run a warm-up once the browser is idle; engines without the API get a task instead. */

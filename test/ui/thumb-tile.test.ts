@@ -35,6 +35,7 @@ describe("thumbTile", () => {
     expect(link.style.getPropertyValue("--sprite-w")).toBe("100px");
     expect(link.style.getPropertyValue("--sprite-count")).toBe("4");
     expect(link.dataset.sprite).toBe(thumb.sprite);
+    expect(cell.style.getPropertyValue("--thumb-ratio")).toBe("1.4");
     const caption = cell.querySelector(".thumb-page");
     expect(caption?.textContent).toBe("Page 2");
     expect(caption?.getAttribute("aria-hidden")).toBe("true");

@@ -219,13 +219,25 @@ interface PagingInfo {
   pageRange: PageRange | null;
   /** Thumbnails per site page, or null when the range line did not parse. */
   thumbPageSize: number | null;
+  /** One-based thumbnail page shown, or null when the range line did not parse. */
+  thumbPage: number | null;
+  /** Thumbnail pages the gallery has, or null when the range line did not parse. */
+  thumbPageCount: number | null;
 }
 
 function parsePaging(doc: Document, url: string): PagingInfo {
   const summary = textOf(doc.querySelector(".gpc"));
   const pageRange = parsePageRange(summary);
   if (pageRange === null) {
-    return { prevHref: null, nextHref: null, summary, pageRange: null, thumbPageSize: null };
+    return {
+      prevHref: null,
+      nextHref: null,
+      summary,
+      pageRange: null,
+      thumbPageSize: null,
+      thumbPage: null,
+      thumbPageCount: null,
+    };
   }
 
   const { start, end, total } = pageRange;
@@ -248,6 +260,8 @@ function parsePaging(doc: Document, url: string): PagingInfo {
     summary,
     pageRange,
     thumbPageSize: pageSize,
+    thumbPage: page + 1,
+    thumbPageCount: pageCount,
   };
 }
 
@@ -359,6 +373,8 @@ export function parseGalleryPage(doc: Document, url: string): GalleryData {
     coverSize: sizeFromStyle(coverNode),
     pageRange: paging.pageRange,
     thumbPageSize: paging.thumbPageSize,
+    thumbPage: paging.thumbPage,
+    thumbPageCount: paging.thumbPageCount,
     pageSummary: paging.pageRange === null && paging.summary !== "" ? paging.summary : null,
     prevHref: paging.prevHref,
     nextHref: paging.nextHref,

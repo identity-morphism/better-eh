@@ -7,6 +7,7 @@ import { describe, expect, test } from "bun:test";
  * is the one import assigned to it, after every component sheet.
  */
 const tailwindCss = await Bun.file(`${import.meta.dir}/../../src/tailwind.css`).text();
+const listCss = await Bun.file(`${import.meta.dir}/../../src/list.css`).text();
 
 describe("reader layer contract", () => {
   test("declares reader as the final layer", () => {
@@ -23,5 +24,15 @@ describe("reader layer contract", () => {
 
   test("imports the reader sheet exactly once", () => {
     expect(tailwindCss.split('@import "./style.css"').length - 1).toBe(1);
+  });
+});
+
+describe("gallery thumb cells", () => {
+  test("skip offscreen layout and paint inside the gallery grid only, sized from the sprite aspect", () => {
+    expect(listCss).toContain(".thumb-grid .thumb-cell {");
+    expect(listCss).toContain("content-visibility: auto;");
+    expect(listCss).toContain(
+      "contain-intrinsic-size: auto calc(var(--thumb-size, 200px) * var(--thumb-ratio, 1.4) + 20px);",
+    );
   });
 });

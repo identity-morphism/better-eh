@@ -25,6 +25,9 @@ interface PagerSeek {
 
 /** Links and context text for one pagination bar. */
 interface PagerOptions {
+  /** First-page link, rendered beside `prev`; omit (or null) on, or at, the first page. */
+  first?: string | null;
+  last?: string | null;
   prev: string | null;
   next: string | null;
   /** Context text, e.g. "Showing 1 - 20 of 76 images"; omit when the view header already says it. */
@@ -102,12 +105,15 @@ function goToPageForm(
 /**
  * Build the `nav.pager` shared by every listing view.
  *
- * `prev`/`next` become links when present; a missing direction renders nothing. With `pages` the
- * bar shows a numbered strip instead, so the gallery, favorites, torrent list and search results
- * all paginate through one component and one set of styles. The bar hides itself when it has no
- * link, no numbers and no info, so single-page views do not pay for dead buttons.
+ * `first`/`prev`/`next`/`last` become links when present; a missing direction renders nothing. With
+ * `pages` the bar shows a numbered strip instead of the bare links (its end numbers are the first
+ * and last pages), so the gallery, favorites, torrent list and search results all paginate through
+ * one component and one set of styles. The bar hides itself when it has no link, no numbers and no
+ * info, so single-page views do not pay for dead buttons.
  */
 export function pager({
+  first = null,
+  last = null,
   prev,
   next,
   info = "",
@@ -118,6 +124,17 @@ export function pager({
 }: PagerOptions): HTMLElement {
   const wrap = el("nav", { class: "pager", "aria-label": label });
   const numbered = pages !== undefined && pages.total > 1;
+
+  if (first && !numbered) {
+    wrap.append(
+      el(
+        "a",
+        { class: "pager-btn pager-first", href: first },
+        icon("first"),
+        el("span", { text: "First" }),
+      ),
+    );
+  }
 
   if (prev && !numbered) {
     wrap.append(
@@ -145,7 +162,18 @@ export function pager({
     );
   }
 
-  const paginated = numbered || prev !== null || next !== null;
+  if (last && !numbered) {
+    wrap.append(
+      el(
+        "a",
+        { class: "pager-btn pager-last", href: last },
+        el("span", { text: "Last" }),
+        icon("last"),
+      ),
+    );
+  }
+
+  const paginated = numbered || first !== null || last !== null || prev !== null || next !== null;
   if (goToPage && paginated) {
     const input = textInput({
       class: "field-input pager-jump-input",
@@ -184,7 +212,8 @@ export function pager({
     wrap.append(form);
   }
 
-  wrap.hidden = prev === null && next === null && !numbered && info === "";
+  wrap.hidden =
+    first === null && last === null && prev === null && next === null && !numbered && info === "";
   return wrap;
 }
 

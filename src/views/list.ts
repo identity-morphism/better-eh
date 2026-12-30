@@ -30,7 +30,16 @@ import {
 import { FRONT_PATH } from "../site";
 import type { ListItem, ListPageData } from "../types";
 import { createCardGrid } from "../ui/card-grid";
-import { buttonEl, countText, el, icon, plural, whenAborted } from "../ui/dom";
+import {
+  buttonEl,
+  countText,
+  el,
+  icon,
+  plural,
+  scrollAnchorOf,
+  stickyReadingLine,
+  whenAborted,
+} from "../ui/dom";
 import { createSelect } from "../ui/form-controls";
 import { createPagedRegion } from "../ui/infinite-scroll";
 import type { PageSource } from "../ui/page-cursor";
@@ -39,6 +48,7 @@ import { pager } from "../ui/pager";
 import { renderQuickTags } from "../ui/quick-tags";
 import type { QuickTagsHandle } from "../ui/quick-tags";
 import { resultCard } from "../ui/result-card";
+import { createScrollNav } from "../ui/scroll-nav";
 import { nativePageAction, statePanel } from "../ui/state-panel";
 import { displayTitlePrimary } from "../ui/title";
 import { renderTopbar } from "../ui/topbar";
@@ -622,6 +632,15 @@ export function renderList(
   }
   host.append(empty ?? footer);
 
+  if (shownItems.length > 0) {
+    // Back-navigation restores by the first card at the reading line, not a pixel count that
+    // heights above it (viewport, card sizes) may have changed since the position was saved.
+    const unregisterAnchor = ctx.registerScrollAnchor(() =>
+      scrollAnchorOf(grid.element, stickyReadingLine()),
+    );
+    whenAborted(ctx.signal, unregisterAnchor);
+  }
+
   const pageSource = deps.pageSource;
 
   if (empty === null) {
@@ -670,5 +689,12 @@ export function renderList(
       placeSentinel: (node) => footer.append(node),
       onSync: syncCount,
     });
+    host.append(
+      createScrollNav({
+        signal: ctx.signal,
+        enabled: (settings) => settings.listInfiniteScroll,
+        label: "Results scroll",
+      }),
+    );
   }
 }

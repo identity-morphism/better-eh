@@ -1,5 +1,7 @@
+import { fail } from "./log";
 import type { Route } from "./routes/types";
 import { closeFavoriteMenu } from "./ui/favmenu-panel";
+import type { ScrollAnchor } from "./ui/scroll-restore";
 import { trackStickyChrome } from "./ui/sticky";
 import { resetViewMode as resetBodyViewMode } from "./view-mode";
 
@@ -25,7 +27,7 @@ export interface ViewLifecycleDeps {
    * Restore a saved position while lazily appended content grows the document. Returns a disposer
    * that stops the retries when the next mount or a user scroll takes over.
    */
-  restoreScroll?: (y: number) => () => void;
+  restoreScroll?: (y: number, anchor: ScrollAnchor | null) => () => void;
 }
 
 interface MountRequest {
@@ -36,6 +38,8 @@ interface MountRequest {
    * leaves the scroll position alone (error and login mounts do not move the page).
    */
   scrollY?: number | null;
+  /** Semantic position saved with `scrollY`; the restore prefers it over the pixel when present. */
+  scrollAnchor?: ScrollAnchor | null;
   /** Move focus to the view host after a user-initiated navigation; the cold load stays unfocused. */
   focus?: boolean;
   render: (host: HTMLElement, signal: AbortSignal) => void;
@@ -43,8 +47,10 @@ interface MountRequest {
 
 export interface ViewLifecycle {
   /**
-   * Tear down the previous mount, render the new one and return its abort signal. Returns null when
-   * the host is gone; nothing is rendered or torn down in that case.
+   * Tear down the previous mount, render the new one and return its abort signal. A cross-faded
+   * navigation runs the render on a later task, so the signal is this mount's from the start rather
+   * than only once the render lands. Returns null when the host is gone; nothing is rendered or
+   * torn down in that case.
    */
   mount(request: MountRequest): AbortSignal | null;
   /** The route the mounted view renders, or null before the first mount. */
@@ -93,56 +99,103 @@ export function createViewLifecycle({
   let leaveGuard: (() => boolean) | null = null;
   let current: Route | null = null;
 
+  const performMount = (
+    request: MountRequest,
+    hostElement: HTMLElement,
+    mountController: AbortController,
+  ): void => {
+    restoreStop?.();
+    restoreStop = null;
+    // A cancel from an earlier mount must not suppress this mount's restore; a cancel during
+    // this mount's own render sets the flag again below.
+    restoreSuppressed = false;
+
+    closePanels();
+    controller?.abort();
+    controller = mountController;
+    current = request.route;
+    leaveGuard = null;
+
+    resetViewMode();
+    stickyDispose?.();
+    stickyDispose = null;
+    hostElement.replaceChildren();
+
+    request.render(hostElement, mountController.signal);
+    setTitle(request.title);
+    stickyDispose = trackSticky(hostElement);
+
+    if (request.focus === true) {
+      hostElement.focus({ preventScroll: true });
+    }
+
+    // Read through a call: the render above may have cancelled via the closure.
+    const isSuppressed = (): boolean => restoreSuppressed;
+    if (!isSuppressed()) {
+      if (typeof request.scrollY === "number") {
+        const y = request.scrollY;
+        if (y > 0 && restoreScroll) {
+          restoreStop = restoreScroll(y, request.scrollAnchor ?? null);
+        } else {
+          scheduleScroll(() => {
+            scrollTo(y);
+          });
+        }
+      } else if (request.scrollY === null) {
+        scrollTo(0);
+      }
+    }
+  };
+
   return {
     mount(request) {
       const hostElement = host();
       if (hostElement === null) {
         return null;
       }
+      // Built here rather than in the render step: a cross-fade defers the render to a later task,
+      // and the returned signal still has to describe this mount the moment the caller gets it.
+      const mountController = new AbortController();
 
-      restoreStop?.();
-      restoreStop = null;
-      // A cancel from an earlier mount must not suppress this mount's restore; a cancel during
-      // this mount's own render sets the flag again below.
-      restoreSuppressed = false;
-
-      closePanels();
-      controller?.abort();
-      controller = new AbortController();
-      current = request.route;
-      leaveGuard = null;
-
-      resetViewMode();
-      stickyDispose?.();
-      stickyDispose = null;
-      hostElement.replaceChildren();
-
-      request.render(hostElement, controller.signal);
-      setTitle(request.title);
-      stickyDispose = trackSticky(hostElement);
-
-      if (request.focus === true) {
-        hostElement.focus({ preventScroll: true });
+      // Fresh navigations (no saved position to restore) cross-fade through a view transition so
+      // a card's cover can morph into the gallery's. Restores, reduced motion, and engines
+      // without the API mount directly, exactly as before.
+      const start = Reflect.get(document, "startViewTransition") as
+        ((callback: () => void) => { finished: Promise<unknown> }) | undefined;
+      const reducedMotion =
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (request.scrollY !== null || start === undefined || reducedMotion) {
+        performMount(request, hostElement, mountController);
+        return mountController.signal;
       }
 
-      // Read through a call: the render above may have cancelled via the closure.
-      const isSuppressed = (): boolean => restoreSuppressed;
-      if (!isSuppressed()) {
-        if (typeof request.scrollY === "number") {
-          const y = request.scrollY;
-          if (y > 0 && restoreScroll) {
-            restoreStop = restoreScroll(y);
-          } else {
-            scheduleScroll(() => {
-              scrollTo(y);
-            });
-          }
-        } else if (request.scrollY === null) {
-          scrollTo(0);
+      // The browser captures the old view first and runs this callback afterwards, so `rendered`
+      // records whether the mount already happened: a refused transition renders directly, and a
+      // render that threw is reported instead of retried.
+      let rendered = false;
+      // Read through a call so the check is not narrowed to the value it had before the browser
+      // ran the callback.
+      const hasRendered = (): boolean => rendered;
+      const run = (): void => {
+        rendered = true;
+        performMount(request, hostElement, mountController);
+      };
+      try {
+        const transition = start.call(document, run);
+        void transition.finished.catch((error: unknown) => {
+          fail("cross-faded mount failed", error);
+        });
+      } catch (error) {
+        if (!hasRendered()) {
+          // A hidden document or a busy compositor can refuse the transition; the mount matters
+          // more than the animation, so render it directly. A throw here reaches the shell.
+          run();
+          return mountController.signal;
         }
+        fail("view transition refused", error);
       }
-
-      return controller.signal;
+      return mountController.signal;
     },
 
     currentRoute() {

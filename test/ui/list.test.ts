@@ -9,9 +9,10 @@ import { replaceQuickTags } from "../../src/data/quick-tags";
 import { emptySearchQuery, parseSearchQuery } from "../../src/parse/query";
 import { parseRoute } from "../../src/router";
 import { getSearchDraft } from "../../src/search-draft";
+import { updateSetting } from "../../src/settings";
 import type { ListPageData } from "../../src/types";
 import { renderList } from "../../src/views/list";
-import { installDom, mountHost, viewContext } from "./dom";
+import { installDom, installNoopObservers, mountHost, viewContext } from "./dom";
 import { listItem } from "./fixtures";
 
 const EMPTY: ListPageData = {
@@ -305,5 +306,51 @@ describe("renderList", () => {
 
     renderWatched();
     expect(host.querySelector(".card-new")).toBeNull();
+  });
+
+  test("feed infinite scroll mounts the shared side arrows gated by its own setting", () => {
+    installNoopObservers();
+    const stubScroll = (y: number): void => {
+      Object.defineProperty(window, "scrollY", { value: y, configurable: true });
+      Object.defineProperty(window, "innerHeight", { value: 800, configurable: true });
+      Object.defineProperty(document.documentElement, "scrollHeight", {
+        value: 5000,
+        configurable: true,
+      });
+    };
+    try {
+      updateSetting("listInfiniteScroll", true);
+      stubScroll(0);
+      const url = new URL("https://e-hentai.org/");
+      renderList(
+        host,
+        { ...ONE, nextHref: "https://e-hentai.org/?p=1" },
+        parseSearchQuery(url),
+        viewContext(),
+      );
+
+      const nav = host.querySelector<HTMLElement>(".scroll-nav");
+      const toTop = host.querySelector<HTMLButtonElement>(
+        '.scroll-nav-btn[aria-label="Back to top"]',
+      );
+      const toBottom = host.querySelector<HTMLButtonElement>(
+        '.scroll-nav-btn[aria-label="Go to bottom"]',
+      );
+      expect(nav?.getAttribute("aria-label")).toBe("Results scroll");
+      expect(host.querySelector(".card-cover img")?.getAttribute("style")).toContain(
+        "view-transition-name:gallery-cover-",
+      );
+      expect(toTop?.hidden).toBe(true);
+      expect(toBottom?.hidden).toBe(false);
+
+      stubScroll(1000);
+      window.dispatchEvent(new Event("scroll"));
+      expect(toTop?.hidden).toBe(false);
+
+      updateSetting("listInfiniteScroll", false);
+      expect(nav?.hidden).toBe(true);
+    } finally {
+      updateSetting("listInfiniteScroll", false);
+    }
   });
 });

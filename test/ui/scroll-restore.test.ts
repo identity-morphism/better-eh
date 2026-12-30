@@ -69,6 +69,11 @@ function fakeEnvironment(
   };
 }
 
+/** Let a drain pass run to its next frame: a macrotask turn flushes every pending microtask. */
+async function flushDrain(): Promise<void> {
+  await Bun.sleep(0);
+}
+
 describe("restoreScrollWhenReady", () => {
   test("drives the endless region itself instead of stalling at one page", async () => {
     // 2000px of document, a 900px viewport, and a saved position four pages down.
@@ -93,7 +98,7 @@ describe("restoreScrollWhenReady", () => {
     expect(env.scroll()).toBe(9000);
   });
 
-  test("restores a reachable target and retries as appended pages raise the document", () => {
+  test("restores a reachable target and retries as appended pages raise the document", async () => {
     const env = fakeEnvironment(5000);
     restoreScrollWhenReady(480, env.deps);
 
@@ -106,6 +111,9 @@ describe("restoreScrollWhenReady", () => {
     restoreScrollWhenReady(4000, growing.deps);
     expect(growing.runNext()).toBe(true);
     expect(growing.scroll()).toBe(2100);
+    // The first sample starts a drain; its refusal lands a microtask later and only then is the
+    // next sample frame queued.
+    await flushDrain();
     expect(growing.frames.filter((frame) => !frame.cancelled)).toHaveLength(1);
 
     growing.setHeight(6000);
@@ -131,52 +139,65 @@ describe("restoreScrollWhenReady", () => {
     expect(env.frames.filter((frame) => !frame.cancelled)).toHaveLength(0);
   });
 
-  test("samples on a clock and stops asking the region after a refusal", async () => {
+  test("drains the region in one pass and stops asking after a refusal", async () => {
     const env = fakeEnvironment(2000, 0, 0);
     let calls = 0;
     restoreScrollWhenReady(9000, {
       ...env.deps,
       advance: () => {
         calls += 1;
+        env.setHeight(2000 + calls * 1000);
         return Promise.resolve(calls < 3);
       },
     });
-    const settle = async (): Promise<void> => {
-      await Promise.resolve();
-      await Promise.resolve();
-    };
 
     expect(env.runNext()).toBe(true);
-    await settle();
-    expect(calls).toBe(1);
+    // One drain pass asks back to back instead of one page per sample window: pages that resolve
+    // at once (cache hits) land together, and the third ask refuses.
+    await flushDrain();
+    expect(calls).toBe(3);
 
-    // Frames inside the same sample window must not measure or chain another page.
-    expect(env.runNext()).toBe(true);
-    await settle();
-    expect(calls).toBe(1);
-
+    // The refusal is final: the region has nothing more to append, so later samples never ask.
     env.setNow(100);
     expect(env.runNext()).toBe(true);
-    await settle();
-    expect(calls).toBe(2);
+    await flushDrain();
+    expect(calls).toBe(3);
 
     env.setNow(200);
     expect(env.runNext()).toBe(true);
-    await settle();
-    expect(calls).toBe(3);
-
-    // The third page refused; the region has nothing more to append, so no further asks.
-    env.setNow(300);
-    expect(env.runNext()).toBe(true);
-    await settle();
+    await flushDrain();
     expect(calls).toBe(3);
   });
 
-  test("stops once the document stops growing or the deadline passes", () => {
+  test("a drain that appends without growing stops spinning and resumes on the sample clock", async () => {
+    const env = fakeEnvironment(2000, 0, 0);
+    let calls = 0;
+    restoreScrollWhenReady(9000, {
+      ...env.deps,
+      advance: () => {
+        calls += 1;
+        return Promise.resolve(true);
+      },
+    });
+
+    expect(env.runNext()).toBe(true);
+    await flushDrain();
+    // Two growth-free appends end the tight loop; the region is not exhausted, so the next
+    // sample may ask again instead of the drain busy-looping on instant resolutions.
+    expect(calls).toBe(2);
+
+    env.setNow(100);
+    expect(env.runNext()).toBe(true);
+    await flushDrain();
+    expect(calls).toBe(4);
+  });
+
+  test("stops once the document stops growing or the deadline passes", async () => {
     const stalled = fakeEnvironment(3000);
     restoreScrollWhenReady(4000, stalled.deps);
 
     expect(stalled.runNext()).toBe(true);
+    await flushDrain();
     stalled.setNow(3000);
     expect(stalled.runNext()).toBe(true);
     expect(stalled.frames.filter((frame) => !frame.cancelled)).toHaveLength(0);
@@ -184,10 +205,53 @@ describe("restoreScrollWhenReady", () => {
     const late = fakeEnvironment(3000);
     restoreScrollWhenReady(9000, late.deps);
 
+    expect(late.runNext()).toBe(true);
+    await flushDrain();
     late.setNow(9000);
     expect(late.runNext()).toBe(true);
     expect(late.scroll()).toBe(2100);
     expect(late.frames.filter((frame) => !frame.cancelled)).toHaveLength(0);
+  });
+
+  test("a resolved anchor replaces the pixel target outright", async () => {
+    const env = fakeEnvironment(5000);
+    let advances = 0;
+    restoreScrollWhenReady(9000, {
+      ...env.deps,
+      advance: () => {
+        advances += 1;
+        return Promise.resolve(true);
+      },
+      resolveAnchor: () => 480,
+    });
+
+    expect(env.runNext()).toBe(true);
+    await flushDrain();
+
+    expect(env.scroll()).toBe(480);
+    expect(advances).toBe(0);
+  });
+
+  test("the drain follows the anchor as soon as its item is appended", async () => {
+    const env = fakeEnvironment(2000, 0, 0);
+    let calls = 0;
+    restoreScrollWhenReady(9000, {
+      ...env.deps,
+      advance: () => {
+        calls += 1;
+        env.setHeight(2000 + calls * 1000);
+        return Promise.resolve(true);
+      },
+      // The anchored item arrives with the second appended page, at a position the saved pixel
+      // (9000, from before the reflow above it) no longer names.
+      resolveAnchor: () => (calls >= 2 ? 2500 : null),
+    });
+
+    expect(env.runNext()).toBe(true);
+    await flushDrain();
+
+    expect(calls).toBe(2);
+    expect(env.scroll()).toBe(2500);
   });
 
   test("cancelling and a zero target resolve without reaching the saved position", () => {

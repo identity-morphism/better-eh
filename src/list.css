@@ -225,11 +225,25 @@
   padding: 14px 0 8px;
 }
 
+/* Placeholder held in the thumb grid while a distant anchor block is fetched ahead of its
+   backfill: it spans the missing pages' estimated height and leaves once they are inserted. */
+.gallery-anchor-spacer {
+  grid-column: 1 / -1;
+}
+
 .thumb-cell {
   @apply flex flex-col;
   gap: 4px;
   /* A landing scroll stops below the pinned chrome, like the jump-row sections. */
   scroll-margin-top: var(--sticky-reading-line, 96px);
+}
+
+/* Offscreen gallery cells skip layout and paint, like cards do. The estimate is the sprite's own
+   aspect at the grid's thumb width plus the caption line; `auto` remembers each cell's real box
+   once measured. Scoped to the gallery grid: the reader rail lays its tiles out for real. */
+.thumb-grid .thumb-cell {
+  content-visibility: auto;
+  contain-intrinsic-size: auto calc(var(--thumb-size, 200px) * var(--thumb-ratio, 1.4) + 20px);
 }
 
 .thumb {

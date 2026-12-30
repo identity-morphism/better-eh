@@ -32,7 +32,9 @@ debugging, and the [README](../README.md) is the user manual.
   feed, so the shell never names a kind. Document-backed kinds are rows behind the shared
   `documentView` builder, whose spec also carries the required `sanity` check, an optional
   `request` rewrite, paging and freshness. Each document-backed kind layers its own eight-entry
-  parsed-data cache over the loader, so history moves serve from cache without a refetch. Fresh
+  parsed-data cache over the loader, so history moves serve from cache without a refetch, plus a
+  128-entry parsed appended-page cache that outlives the loader's document LRU (the gallery row
+  also recalls/seeds the reader's thumb cache, so appends and jumps share fetched pages). Fresh
   kinds (viewer, archive, settings) bypass that cache.
 - **`src/transport/`**: the request plumbing every load goes through. `queue` is the priority
   scheduler: tasks carry a `PriorityClass` literal, `purgeBelow` selects by class, the response
@@ -140,9 +142,12 @@ debugging, and the [README](../README.md) is the user manual.
   smaller owners (`context` for the shell contract, `favorites-selection`, the `viewer-*` parts,
   the `my-tags-*` parts). `viewer-shell.ts` owns the viewer shell's element contract (ids,
   lookup, icon seeding). The gallery composes `src/ui/gallery-tag-row.ts` for tags and keeps the
-  header, grid and paging; leaving the reader anchors its next mount on that page's thumbnail
-  block (`gallery-anchor-landing.ts` over the `src/gallery-anchor.ts` pending anchor), appending
-  pages in infinite mode or replacing to the paged address otherwise. My Home renders each titled stats box as prose, fact rows and links;
+  header, grid and paging; its pager adds first/last links and a go-to-page field to the shared
+  pager in both modes, and infinite mode adds fixed side arrows that scroll to the top and bottom
+  of the appended grid; leaving the reader anchors its next mount on that page's thumbnail
+  block (`gallery-anchor-landing.ts` over the `src/gallery-anchor.ts` pending anchor): an
+  adjacent block appends sequentially in infinite mode, a distant one is fetched target-first
+  behind a spacer and backfilled, and paged mode replaces to the block's address. My Home renders each titled stats box as prose, fact rows and links;
   account-mutating forms stay on the native page.
 - **`src/view-mode.ts`**: the one owner of body view-mode classes. Per-view CSS variables are set
   by the views that need them.
@@ -162,8 +167,9 @@ debugging, and the [README](../README.md) is the user manual.
   the full-profile backup's file shape, parse and collect/merge (`backup.ts`, over each data
   module's own export/merge); shared pager and paged region in `infinite-scroll` (append registry,
   pager/sentinel swap, per-view infinite-scroll settings, and the handle a view drives to append
-  on demand); page-cursor (sequential fetching,
-  seen-key dedupe, visited-URL loop detection) under infinite scroll and continuous reading;
+  on demand, including named-page fetches for seeks); page-cursor (sequential fetching with the
+  chain recomputed around out-of-order page fetches, seen-key dedupe, visited-URL loop
+  detection) under infinite scroll and continuous reading;
   empty/error panel; sticky chrome measurer; jump row; the rAF coalescing seam (`frame`); the
   listing header and page scaffold (`page-scaffold`); the reader's prefetch strip and
   thumbnail rail (the thumb page the page-jump cache has loaded only, beside the strip; it
@@ -171,8 +177,13 @@ debugging, and the [README](../README.md) is the user manual.
   through the same page-jump fetch, so the rail appears without a jump and stays hidden if
   that warm fails; gallery and rail tiles share the one `thumb-tile` builder, the gallery
   deferring sprite paint to its viewport observer and the rail painting immediately at its
-  fixed width);
-  scroll restoration; append-stable card grid; view scaling;
+  fixed width, and the gallery's own cells skip offscreen layout and paint
+  (`content-visibility: auto`, sized from each sprite's aspect so a skipped cell keeps close to
+  its real height, which trades find-in-page reveal and an exact `scrollHeight` for the paint
+  saving; scoped to `.thumb-grid`, since the rail lays its tiles out for real);
+  scroll restoration (semantic anchors captured by feed/gallery views, resolved against the
+  remount, with the pixel position as fallback, and cached appends drained in one pass); the
+  shared fixed side-arrow rail (`scroll-nav`) both infinite views mount; append-stable card grid; view scaling;
   the Continue-reading popover.
 - **`src/tailwind.css` / `src/app.css`**: Tailwind v4 theme and utilities, shared components, and
   one stylesheet per feature (the import list in `src/tailwind.css` is the inventory). Shared

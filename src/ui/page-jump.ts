@@ -24,6 +24,8 @@ interface ThumbCache {
   hrefs: Map<number, string>;
   /** Thumbnails of every fetched thumb page, by its `?p=` index, for the reader rail. */
   pages: Map<number, GalleryThumb[]>;
+  /** Next thumbnail-page address per fetched index, so seeded pages answer appends too. */
+  nexts: Map<number, string | null>;
   /** Thumbnails per gallery page, learned from the first fetched document. */
   perPage: number | null;
   /** True when the first document already held every thumbnail (no next page). */
@@ -35,9 +37,17 @@ interface ThumbCache {
 /** Session thumb caches, keyed by gallery address without its thumbnail-page parameter. */
 const caches = new Map<string, ThumbCache>();
 
+/** Galleries whose thumb pages stay resident; the least recently used one refetches on its return. */
+const CACHE_LIMIT = 8;
+
 /** Forget every cached thumbnail page, as when a reader session ends. */
 export function resetPageJumpCache(): void {
   caches.clear();
+}
+
+/** Forget one gallery's cached thumbnail pages (its route was invalidated after a mutation). */
+export function forgetThumbPages(galleryUrl: string): void {
+  caches.delete(cacheKey(galleryUrl));
 }
 
 /** The page-jump cache key for a gallery address: its identity URL, thumbnail page stripped. */
@@ -64,6 +74,7 @@ function ingest(cache: ThumbCache, slice: GallerySlice, fetchedIndex: number): v
     }
   }
   cache.pages.set(fetchedIndex, [...slice.thumbs]);
+  cache.nexts.set(fetchedIndex, slice.nextHref);
   cache.fetchedPages.add(fetchedIndex);
   if (fetchedIndex === 0) {
     // Only the first thumbnail page is guaranteed full, unless it is also the last; the parser
@@ -80,13 +91,64 @@ function cacheFor(galleryUrl: string): ThumbCache {
     cache = {
       hrefs: new Map(),
       pages: new Map(),
+      nexts: new Map(),
       perPage: null,
       complete: false,
       fetchedPages: new Set(),
     };
     caches.set(key, cache);
+    while (caches.size > CACHE_LIMIT) {
+      const oldest = caches.keys().next().value;
+      if (oldest === undefined || oldest === key) {
+        break;
+      }
+      caches.delete(oldest);
+    }
+  } else {
+    // Touching a gallery re-inserts it, so the map's insertion order stays least-recently-used and
+    // the eviction above drops the gallery the reader has gone longest without.
+    caches.delete(key);
+    caches.set(key, cache);
   }
   return cache;
+}
+
+/**
+ * Record one parsed thumbnail page fetched outside the reader (a gallery append), so the reader's
+ * jump resolution and rail see the same page without refetching it — and, through
+ * {@link thumbPageAt}, the gallery's own appends can later answer from what the reader fetched.
+ */
+export function seedThumbPage(
+  galleryUrl: string,
+  index: number,
+  page: { thumbs: readonly GalleryThumb[]; next: string | null },
+): void {
+  const cache = cacheFor(galleryUrl);
+  for (const thumb of page.thumbs) {
+    if (thumb.label >= 1 && thumb.href !== null) {
+      cache.hrefs.set(thumb.label, thumb.href);
+    }
+  }
+  cache.pages.set(index, [...page.thumbs]);
+  cache.nexts.set(index, page.next);
+  cache.fetchedPages.add(index);
+  if (index === 0) {
+    cache.perPage = page.thumbs.length || cache.perPage;
+    cache.complete = page.next === null;
+  }
+}
+
+/** The cached thumbnail page at one `?p=` index, or undefined when it was never fetched. */
+export function thumbPageAt(
+  galleryUrl: string,
+  index: number,
+): { thumbs: readonly GalleryThumb[]; next: string | null } | undefined {
+  const cache = caches.get(cacheKey(galleryUrl));
+  const thumbs = cache?.pages.get(index);
+  if (cache === undefined || thumbs === undefined || !cache.nexts.has(index)) {
+    return undefined;
+  }
+  return { thumbs, next: cache.nexts.get(index) ?? null };
 }
 
 /**

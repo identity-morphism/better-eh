@@ -8,6 +8,8 @@ export interface CoverImageOptions {
   className?: string;
   /** Fetch at high priority (the gallery's own cover). */
   priority?: boolean;
+  /** Shared-element view-transition name, matching the same gallery's cover on the other view. */
+  transitionName?: string | undefined;
   /** Paint this surface's missing-cover state when the image fails to load. */
   onMissing: () => void;
 }
@@ -24,6 +26,9 @@ export function coverImg(options: CoverImageOptions): HTMLImageElement {
     width: options.width ?? null,
     height: options.height ?? null,
   });
+  if (options.transitionName !== undefined) {
+    image.style.setProperty("view-transition-name", options.transitionName);
+  }
   image.addEventListener("error", options.onMissing, { once: true });
   return image;
 }

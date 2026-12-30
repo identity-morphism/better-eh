@@ -102,6 +102,8 @@ describe("parseGalleryPage", () => {
     );
     expect(data.pageRange).toEqual({ start: 1, end: 25, total: 60, suffix: "" });
     expect(data.thumbPageSize).toBe(25);
+    expect(data.thumbPage).toBe(1);
+    expect(data.thumbPageCount).toBe(3);
     expect(data.pageSummary).toBeNull();
     expect(data.prevHref).toBeNull();
     expect(data.nextHref).toBe("https://e-hentai.org/g/123456/abcdef1234/?p=1");
@@ -124,6 +126,8 @@ describe("parseGalleryPage", () => {
     expect(paged.prevHref).toBe(GALLERY_URL);
     expect(paged.nextHref).toBe("https://e-hentai.org/g/123456/abcdef1234/?p=2");
     expect(paged.thumbPageSize).toBe(25);
+    expect(paged.thumbPage).toBe(2);
+    expect(paged.thumbPageCount).toBe(3);
 
     // The last page has fewer thumbnails; infer the page size from `p`.
     const last = parseGalleryPage(
@@ -134,6 +138,19 @@ describe("parseGalleryPage", () => {
     expect(last.nextHref).toBeNull();
     // The short last page still reports the full size its predecessors imply.
     expect(last.thumbPageSize).toBe(25);
+    expect(last.thumbPage).toBe(3);
+    expect(last.thumbPageCount).toBe(3);
+  });
+
+  test("reports no thumbnail page when the range line does not parse", () => {
+    const unparsed = parseGalleryPage(
+      parseDocument('<h1 id="gn">A Gallery</h1>'),
+      "https://e-hentai.org/g/123456/abcdef1234/?p=1",
+    );
+    expect(unparsed.pageRange).toBeNull();
+    expect(unparsed.thumbPageSize).toBeNull();
+    expect(unparsed.thumbPage).toBeNull();
+    expect(unparsed.thumbPageCount).toBeNull();
   });
 
   test("rejects a URL that is not a gallery", () => {

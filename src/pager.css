@@ -58,6 +58,25 @@
   @apply flex flex-col items-center gap-2 pt-5 pb-10 text-control text-muted;
 }
 
+/* Fixed at the right edge while infinite scroll has grown a feed or gallery past its pager: the
+   up arrow returns to the top of the document, the down arrow to its bottom. Each hides at its
+   own end; the rail itself is hidden while the view's infinite setting is off. */
+.scroll-nav {
+  @apply fixed right-3 bottom-3 flex flex-col gap-2;
+  z-index: var(--z-sticky-bar);
+}
+
+.scroll-nav-btn {
+  box-shadow: var(--shadow-float);
+}
+
+@media (pointer: coarse), (hover: none) {
+  .scroll-nav-btn {
+    width: var(--touch-target);
+    height: var(--touch-target);
+  }
+}
+
 .infinite-status:empty {
   /* The sentinel needs height even between requests so it stays observable. */
   min-height: 1px;

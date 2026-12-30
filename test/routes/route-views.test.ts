@@ -11,6 +11,7 @@ import type { RouteViews } from "../../src/routes";
 import type { Route, RouteOf, RouteViewDeps } from "../../src/routes/types";
 import type { DocumentOptions, ViewerPageOptions } from "../../src/transport/loader";
 import type { PriorityClass } from "../../src/transport/queue";
+import { seedThumbPage, thumbPageAt } from "../../src/ui/page-jump";
 import { loadFixture } from "../parse-dom";
 
 // Titles carry the host's own name, so pin the host these adapters are tested against.
@@ -389,6 +390,52 @@ describe("gallery route", () => {
       signal,
       calls: docCalls,
     });
+  });
+
+  test("answers repeat appends from the parsed-page cache until the route is invalidated", async () => {
+    const { views, docCalls } = harness();
+    const signal = new AbortController().signal;
+    // A gallery no earlier test seeded into the shared thumb cache, so the first fetch is real.
+    const url = "https://e-hentai.org/g/666666/abcdef1234/";
+    const route = { kind: "gallery", url } satisfies RouteOf<"gallery">;
+    const source = views.routeView(route).feed?.(route);
+    if (source === undefined) {
+      throw new Error("expected a gallery feed");
+    }
+
+    const first = await source(url, signal);
+    expect(docCalls).toHaveLength(1);
+    expect(await source(url, signal)).toBe(first);
+    expect(docCalls).toHaveLength(1);
+
+    views.routeView(route).invalidate(route);
+    await source(url, signal);
+    expect(docCalls).toHaveLength(2);
+  });
+
+  test("gallery appends share the reader thumb cache in both directions", async () => {
+    const { views, docCalls } = harness();
+    const signal = new AbortController().signal;
+    const parsed = parseGalleryPage(galleryDoc, GALLERY_URL);
+    const seededUrl = "https://e-hentai.org/g/777777/abcdef1234/";
+    const fetchedUrl = "https://e-hentai.org/g/888888/abcdef1234/";
+
+    // Seeded by a reader jump: the append feed answers without a document load.
+    seedThumbPage(seededUrl, 0, { thumbs: parsed.thumbs, next: parsed.nextHref });
+    const source = views.routeView(galleryRoute).feed?.(galleryRoute);
+    if (source === undefined) {
+      throw new Error("expected a gallery feed");
+    }
+    expect(await source(seededUrl, signal)).toEqual({
+      items: parsed.thumbs,
+      next: parsed.nextHref,
+    });
+    expect(docCalls).toHaveLength(0);
+
+    // Fetched by the feed: the reader's thumb cache now holds the same page.
+    await source(fetchedUrl, signal);
+    expect(docCalls).toHaveLength(1);
+    expect(thumbPageAt(fetchedUrl, 0)?.thumbs).toEqual([...parsed.thumbs]);
   });
 });
 

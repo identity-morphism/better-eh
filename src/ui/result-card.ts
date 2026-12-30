@@ -76,6 +76,7 @@ function cardCover(item: ListItem): HTMLElement {
       src: item.coverSrc,
       width: item.coverSize?.width,
       height: item.coverSize?.height,
+      transitionName: `gallery-cover-${item.gid}`,
       onMissing: missing,
     });
     const width = item.coverSize?.width;
@@ -333,6 +334,7 @@ export function resultCard(
 
   const article = el("article", {
     class: options.className === undefined ? "card" : `card ${options.className}`,
+    "data-scroll-anchor": item.gid,
   });
 
   // One repaint paints every favorite surface: the posted-date bar, the card's folder-coloured

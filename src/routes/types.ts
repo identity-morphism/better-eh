@@ -11,6 +11,7 @@ import type { UconfigSection } from "../parse/uconfig";
 import type { DocumentOptions, PageLoader } from "../transport/loader";
 import type { GalleryData, GalleryThumb, ListItem, ListPageData, PageData } from "../types";
 import type { PageSource } from "../ui/page-cursor";
+import type { ScrollAnchor } from "../ui/scroll-restore";
 import type { ViewContext } from "../views/context";
 
 /** The listing tab a list route renders: the query's own table or one of the site's variants. */
@@ -39,6 +40,8 @@ export type LoadOptions = Pick<DocumentOptions, "fresh">;
 export interface ShellHistoryState {
   eh?: boolean;
   scrollY?: number;
+  /** Semantic position saved beside `scrollY`; preferred over the pixel when it resolves. */
+  anchor?: ScrollAnchor;
   fromGallery?: boolean;
 }
 

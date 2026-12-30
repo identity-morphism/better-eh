@@ -12,8 +12,12 @@ const DEFAULT_MAX_CHAINED_PAGES = 4;
 
 /** Options for the infinite-scroll sentinel: the feed contract plus its own presentation. */
 interface InfiniteScrollOptions<T> extends PageFeedOptions<T> {
-  /** Append one page's fresh items to the view. */
-  append: (items: readonly T[]) => void;
+  /**
+   * Append one page's fresh items to the view. `beforeKey` names the item the fresh items belong
+   * immediately ahead of (a backfill inserting before an already-appended later page); views that
+   * only ever append at the end ignore it.
+   */
+  append: (items: readonly T[], beforeKey?: string) => void;
   /** Plural subject for the failure line, e.g. "galleries". */
   noun: string;
   /** How far ahead of the viewport to fetch, in IntersectionObserver rootMargin syntax. */
@@ -33,6 +37,13 @@ export interface InfiniteScrollHandle {
   element: HTMLElement;
   /** Fetch the next page now; resolves to whether at least one item was appended. */
   loadNext: () => Promise<boolean>;
+  /**
+   * Fetch one named page now (a seek target), inserting it ahead of `beforeKey` when given;
+   * resolves like {@link loadNext}. Deliberate, like `loadNext`: it resets the chain budget. Refused
+   * once the view is stopped or a load failed, and, like `loadNext`, once the feed reports done: a
+   * seek reaches a page the sequential walk has not, not one past the feed's end.
+   */
+  loadPage: (url: string, beforeKey?: string) => Promise<boolean>;
   /** Clear a failed fetch and retry the same page; resolves like {@link loadNext}. */
   retry: () => Promise<boolean>;
   /** The page cursor's current loading/done/failed/looped state. */
@@ -88,7 +99,7 @@ export function infiniteScroll<T>({
     (entries) => {
       if (entries.some((entry) => entry.isIntersecting)) {
         if (armed) {
-          void fetchNext();
+          void fetchWith(() => cursor.loadNext());
         }
         return;
       }
@@ -120,14 +131,17 @@ export function infiniteScroll<T>({
     observer.disconnect();
   };
 
-  async function fetchNext(): Promise<boolean> {
+  async function fetchWith(
+    run: () => Promise<readonly T[] | null>,
+    beforeKey?: string,
+  ): Promise<boolean> {
     const before = cursor.state();
     if (!armed || stopped || before.loading || before.done || before.failed) {
       return false;
     }
     status.textContent = `Loading more ${noun}…`;
 
-    const fresh = await cursor.loadNext();
+    const fresh = await run();
     const after = cursor.state();
     if (isStopped()) {
       return false;
@@ -146,7 +160,7 @@ export function infiniteScroll<T>({
     }
     const appended = fresh.length > 0;
     if (appended) {
-      append(fresh);
+      append(fresh, beforeKey);
     }
     if (after.done) {
       finish(after.looped ? "No more pages." : "");
@@ -183,7 +197,17 @@ export function infiniteScroll<T>({
     armed = true;
     chained = 0;
     more.hidden = true;
-    return fetchNext();
+    return fetchWith(() => cursor.loadNext());
+  };
+
+  const loadPage = (url: string, beforeKey?: string): Promise<boolean> => {
+    if (stopped || cursor.state().failed) {
+      return Promise.resolve(false);
+    }
+    armed = true;
+    chained = 0;
+    more.hidden = true;
+    return fetchWith(() => cursor.loadPage(url), beforeKey);
   };
 
   const retry = (): Promise<boolean> => {
@@ -196,7 +220,7 @@ export function infiniteScroll<T>({
     retryButton.hidden = true;
     more.hidden = true;
     status.textContent = "";
-    return fetchNext();
+    return fetchWith(() => cursor.loadNext());
   };
 
   let unregisterAdvance: (() => void) | null = null;
@@ -231,6 +255,7 @@ export function infiniteScroll<T>({
   return {
     element,
     loadNext,
+    loadPage,
     retry,
     state: () => cursor.state(),
     stop,
@@ -244,6 +269,13 @@ export interface PagedRegionHandle {
    * navigation instead. Read live on every call, so a mode switch mid-flight is honoured.
    */
   loadNext: () => Promise<boolean> | null;
+  /**
+   * Fetch one named page (a seek target), inserting it ahead of `beforeKey` when given for
+   * backfills. Null in paged mode, like {@link loadNext}.
+   */
+  loadPage: (url: string, beforeKey?: string) => Promise<boolean> | null;
+  /** The sentinel cursor's state, or null in paged mode (there is no cursor to report). */
+  state: () => PageCursorState | null;
 }
 
 interface PagedRegionOptions<T> {
@@ -259,8 +291,11 @@ interface PagedRegionOptions<T> {
   /** Build the pager for the current mode; null leaves the slot empty. */
   pager: (withNext: boolean) => HTMLElement | null;
   load: (url: string, signal: AbortSignal) => Promise<CursorPage<T>>;
-  /** Render appended items in place; return how to undo that append. */
-  append: (items: readonly T[]) => () => void;
+  /**
+   * Render appended items in place; return how to undo that append. `beforeKey` is the key of the
+   * item a backfilled page belongs ahead of; end-only appends ignore it.
+   */
+  append: (items: readonly T[], beforeKey?: string) => () => void;
   /** Put the sentinel where this view wants it (list: slot; gallery: after the grid). */
   placeSentinel: (node: HTMLElement) => void;
   /** After a mode switch or appended page, e.g. re-sync a "N of M" label. */
@@ -327,8 +362,8 @@ export function createPagedRegion<T>({
       noun,
       signal,
       load,
-      append: (items) => {
-        undo.push(append(items));
+      append: (items, beforeKey) => {
+        undo.push(append(items, beforeKey));
       },
       // Forward fail/end syncs too: the sentinel's onChange covers append, failure and end,
       // where the append wrapper alone only ever saw successful pages.
@@ -363,5 +398,8 @@ export function createPagedRegion<T>({
 
   return {
     loadNext: () => (stopped || scroll === null ? null : scroll.loadNext()),
+    loadPage: (url, beforeKey) =>
+      stopped || scroll === null ? null : scroll.loadPage(url, beforeKey),
+    state: () => (stopped || scroll === null ? null : scroll.state()),
   };
 }

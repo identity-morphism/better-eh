@@ -333,6 +333,29 @@ describe("boot shell", () => {
     expect(harness.scrolls).not.toContain(5000);
   });
 
+  test("restores by the saved semantic anchor instead of the pixel position", async () => {
+    const harness = construct();
+    harness.go(GALLERY_URL, { eh: true, scrollY: 0 });
+    await until(() => harness.host.querySelector(".thumb-cell") !== null);
+    const bootedCell = harness.host.querySelector<HTMLElement>(".thumb-cell");
+    const anchorId = bootedCell?.dataset.scrollAnchor;
+    if (anchorId === undefined) {
+      throw new Error("expected the booted gallery to stamp scroll anchors");
+    }
+    harness.scrolls.length = 0;
+
+    harness.go(GALLERY_URL, {
+      eh: true,
+      scrollY: 5000,
+      anchor: { id: anchorId, top: 120 },
+    });
+    await until(() => harness.host.querySelector(".thumb-cell") !== bootedCell);
+
+    // The anchor resolves against the remounted grid (its box tops at 0 in this DOM, above the
+    // saved offset), so the restore settles at the clamped top instead of scrolling to 5000px.
+    expect(harness.scrolls).not.toContain(5000);
+  });
+
   test("renders the error panel with the native escape when the load fails", async () => {
     const harness = construct();
     const { document, host } = harness;

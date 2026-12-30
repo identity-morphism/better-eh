@@ -34,11 +34,14 @@ export interface PageFeedOptions<T> {
 type PageCursorOptions<T> = PageFeedOptions<T>;
 
 /**
- * Sequential next-page loader shared by the listing sentinel and the viewer's continuous mode.
+ * Page loader shared by the listing sentinel and the viewer's continuous mode.
  *
  * The cursor owns the parts a view should not reimplement: one request at a time, a seen-key set
  * that hides overlap between pages, visited-URL loop detection, and a failure state the view can
- * retry without rebuilding the cursor.
+ * retry without rebuilding the cursor. Pages are normally walked sequentially, but every fetched
+ * page's `next` link is remembered, so a caller that knows a later page's address (a gallery anchor
+ * landing on a known thumbnail block) can fetch that page directly: the sequential next pointer is
+ * always recomputed as the first unfetched link in the chain, wherever the detour fetched.
  */
 export interface PageCursorState {
   /** Whether a request is in flight. */
@@ -53,11 +56,18 @@ export interface PageCursorState {
 
 interface PageCursor<T> {
   /**
-   * Fetch the next page and resolve with its fresh items, or null when nothing was fetched (done,
-   * failed, stopped, or a concurrent call already owns the request). Concurrent calls join the
-   * in-flight request.
+   * Fetch the next sequential page and resolve with its fresh items, or null when nothing was
+   * fetched (done, failed, stopped, or a concurrent call already owns the request). Concurrent
+   * calls join the in-flight request.
    */
   loadNext(): Promise<readonly T[] | null>;
+  /**
+   * Fetch one named page out of order and resolve with its fresh items (deduplicated like
+   * {@link loadNext}); an already-fetched page resolves to no items. A request in flight for a
+   * different page finishes first, so fetches never overlap. A finished chain does not refuse it: a
+   * seek names a page the sequential walk has not reached, so only `stop` and a failure do.
+   */
+  loadPage(url: string): Promise<readonly T[] | null>;
   /**
    * The cursor's current state.
    *
@@ -88,26 +98,38 @@ export function createPageCursor<T>({
   const isAborted = (): boolean => controller.signal.aborted;
   const seen = new Set(initialKeys);
   const fetched = new Set<string>();
-  let cursor = next;
+  // Every fetched page's own next link, so the sequential pointer can be recomputed as the first
+  // unfetched link from the head even after an out-of-order fetch recorded a later link.
+  const links = new Map<string, string | null>();
   let loading = false;
   let done = next === null;
   let failed = false;
   let looped = false;
   let flight: Promise<readonly T[] | null> | null = null;
+  let flightUrl: string | null = null;
 
-  const loadNext = (): Promise<readonly T[] | null> => {
-    if (controller.signal.aborted || done || failed) {
-      return Promise.resolve(null);
+  const nextUrl = (): string | null => {
+    let url: string | null = next;
+    const visited = new Set<string>();
+    while (url !== null) {
+      if (visited.has(url)) {
+        looped = true;
+        return null;
+      }
+      visited.add(url);
+      if (!fetched.has(url)) {
+        return url;
+      }
+      url = links.get(url) ?? null;
     }
-    if (flight !== null) {
-      return flight;
-    }
-    const url = cursor;
-    if (url === null) {
-      done = true;
-      return Promise.resolve(null);
-    }
+    return null;
+  };
 
+  const refreshDone = (): void => {
+    done = nextUrl() === null;
+  };
+
+  const fetchPage = (url: string): Promise<readonly T[] | null> => {
     loading = true;
     let request: Promise<CursorPage<T>>;
     try {
@@ -138,14 +160,8 @@ export function createPageCursor<T>({
           }
         }
         fetched.add(url);
-        cursor = page.next;
-        if (cursor === null) {
-          done = true;
-        } else if (fetched.has(cursor)) {
-          // A page that points back at itself (or at one already fetched) would loop forever.
-          looped = true;
-          done = true;
-        }
+        links.set(url, page.next);
+        refreshDone();
         return fresh;
       })
       .catch((error: unknown) => {
@@ -158,9 +174,46 @@ export function createPageCursor<T>({
       .finally(() => {
         loading = false;
         flight = null;
+        flightUrl = null;
       });
     flight = chain;
+    flightUrl = url;
     return chain;
+  };
+
+  const loadNext = (): Promise<readonly T[] | null> => {
+    if (controller.signal.aborted || done || failed) {
+      return Promise.resolve(null);
+    }
+    if (flight !== null) {
+      return flight;
+    }
+    const url = nextUrl();
+    if (url === null) {
+      done = true;
+      return Promise.resolve(null);
+    }
+    return fetchPage(url);
+  };
+
+  const loadPage = (url: string): Promise<readonly T[] | null> => {
+    if (controller.signal.aborted || failed) {
+      return Promise.resolve(null);
+    }
+    if (fetched.has(url)) {
+      return Promise.resolve([]);
+    }
+    if (flight !== null) {
+      if (flightUrl === url) {
+        return flight;
+      }
+      // One request at a time, whoever asked first: let the flight land, then take this page.
+      return flight.then(
+        () => loadPage(url),
+        () => loadPage(url),
+      );
+    }
+    return fetchPage(url);
   };
 
   const retry = (): void => {
@@ -176,6 +229,7 @@ export function createPageCursor<T>({
 
   return {
     loadNext,
+    loadPage,
     state() {
       return { loading, done, failed, looped };
     },

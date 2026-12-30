@@ -303,8 +303,8 @@ describe("gallery infinite scroll", () => {
     const data = parseGalleryPage(fixture, GALLERY_URL);
     const nextDoc = parseDocument(`<!doctype html><html><body>
       <div id="gdt">
-        <a href="/s/spr1/123456-4"><div style="background-image:url('https://img.example/s2.jpg');width:100px;height:100px" title="Page 4"></div></a>
-        <a href="/s/spr1/123456-5"><div style="background-image:url('https://img.example/s2.jpg');width:100px;height:100px" title="Page 5"></div></a>
+        <a href="/s/spr1/123456-26"><div style="background-image:url('https://img.example/s2.jpg');width:100px;height:100px" title="Page 26"></div></a>
+        <a href="/s/spr1/123456-27"><div style="background-image:url('https://img.example/s2.jpg');width:100px;height:100px" title="Page 27"></div></a>
       </div>
     </body></html>`);
 
@@ -317,7 +317,12 @@ describe("gallery infinite scroll", () => {
     });
 
     const before = host.querySelectorAll(".thumb-cell").length;
-    expect(host.querySelectorAll(".gallery-paging .pager-btn")).toHaveLength(0);
+    // Infinite mode drops Previous/Next (scrolling appends instead), but Last and the page
+    // field stay so a deep thumbnail page is one jump away rather than many scrolls.
+    expect(
+      [...host.querySelectorAll(".gallery-paging .pager-btn")].map((link) => link.textContent),
+    ).toEqual(["Last"]);
+    expect(host.querySelector(".gallery-paging .pager-jump-input")).not.toBeNull();
     expect(host.querySelector(".gallery-paging .pager-info")?.textContent).toBe(
       data.pageRange === null ? "" : formatPageRange(data.pageRange),
     );
@@ -326,7 +331,7 @@ describe("gallery infinite scroll", () => {
     await settle();
 
     expect(host.querySelectorAll(".thumb-cell")).toHaveLength(before + 2);
-    expect(host.textContent).toContain("Page 5");
+    expect(host.textContent).toContain("Page 27");
     expect(host.querySelector(".gallery-paging .pager-info")?.textContent).toBe(
       "Showing 1 - 27 of 60",
     );
@@ -336,7 +341,9 @@ describe("gallery infinite scroll", () => {
     expect(host.querySelector(".gallery-paging .pager-info")?.textContent).toBe(
       data.pageRange === null ? "" : formatPageRange(data.pageRange),
     );
-    expect(host.querySelectorAll(".gallery-paging .pager-btn").length).toBeGreaterThan(0);
+    expect(
+      [...host.querySelectorAll(".gallery-paging .pager-btn")].map((link) => link.textContent),
+    ).toEqual(["Next", "Last"]);
   });
 
   test("registers loadNext for the shell and unregisters on stop", async () => {

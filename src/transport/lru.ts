@@ -8,6 +8,8 @@ export interface Lru<K, V> {
   set(key: K, value: V): void;
   /** Forget an entry; returns whether it was present. */
   delete(key: K): boolean;
+  /** Forget every entry. */
+  clear(): void;
 }
 
 /**
@@ -42,6 +44,9 @@ export function createLru<K, V>(limit: number): Lru<K, V> {
     },
     delete(key) {
       return map.delete(key);
+    },
+    clear() {
+      map.clear();
     },
   };
 }

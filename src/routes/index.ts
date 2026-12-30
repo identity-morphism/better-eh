@@ -32,7 +32,7 @@ import {
 import { parseToplist } from "../parse/toplist";
 import { parseTorrents } from "../parse/torrents";
 import { parseUconfig } from "../parse/uconfig";
-import { GALLERY_PATH } from "../parse/url";
+import { GALLERY_PATH, safeUrl } from "../parse/url";
 import { parseViewer } from "../parse/viewer";
 import { documentTitle, SITE_PATHS } from "../site";
 import type { HtmlResponse } from "../transport/loader";
@@ -41,6 +41,7 @@ import { createLru } from "../transport/lru";
 import type { PriorityClass } from "../transport/queue";
 import type { ListItem } from "../types";
 import type { CursorPage, PageSource } from "../ui/page-cursor";
+import { forgetThumbPages, seedThumbPage, thumbPageAt } from "../ui/page-jump";
 import { renderArchive } from "../views/archive";
 import type { ViewContext } from "../views/context";
 import { favoritesLabels, renderFavorites } from "../views/favorites";
@@ -93,6 +94,13 @@ export interface RouteViews {
 const ROUTE_DATA_CACHE_LIMIT = 8;
 
 /**
+ * How many parsed appended pages a kind keeps resident. Parsed items are far smaller than the HTML
+ * documents the loader caches, and they outlive that cache's evictions, so a seek back into
+ * appended pages answers from memory instead of refetching through the queue.
+ */
+const PARSED_PAGE_CACHE_LIMIT = 128;
+
+/**
  * Reject a page whose markup no longer matches the view.
  *
  * `doc` is null on the loader path (`loadPage`), where parsed data arrives without a document; the
@@ -113,6 +121,16 @@ interface DocumentSpec<K extends OwnedKind> {
   sanity: SanityFn<K>;
   /** Parse one appended page from the same document; omitted when the route does not paginate. */
   page?: (doc: Document, url: string) => CursorPage<RouteItemByKind[K]>;
+  /**
+   * Answer an appended page from a cache this kind does not own (the gallery's reader thumb cache),
+   * when it already holds that exact page. Checked before the loader, after this kind's own
+   * parsed-page cache.
+   */
+  recallPage?: (url: string) => CursorPage<RouteItemByKind[K]> | undefined;
+  /** Record a freshly parsed appended page in that same shared cache, when the kind has one. */
+  seedPage?: (url: string, page: CursorPage<RouteItemByKind[K]>) => void;
+  /** Forget this route's entries in that shared cache, on invalidation. */
+  forgetPages?: (routeUrl: string) => void;
   /** Apply this route's paging policy to the append feed. */
   feed?: (
     route: RouteOf<K>,
@@ -172,12 +190,31 @@ function documentView<K extends OwnedKind>(
     });
 
   const page = spec.page;
+  // Parsed appended pages outlive the loader's document LRU (and answer seeks without the queue);
+  // a route invalidation clears them with the route's own data, since a mutation may have shifted
+  // what later pages hold.
+  const parsedPages = createLru<string, CursorPage<RouteItemByKind[K]>>(PARSED_PAGE_CACHE_LIMIT);
   const pageSource: PageSource<RouteItemByKind[K]> | undefined =
     page === undefined
       ? undefined
       : async (url, signal) => {
+          const hit = parsedPages.get(url);
+          if (hit !== undefined) {
+            return hit;
+          }
+          const recalled = spec.recallPage?.(url);
+          if (recalled !== undefined) {
+            parsedPages.set(url, recalled);
+            return recalled;
+          }
           const { doc, url: finalUrl } = await fetchDocument(url, signal, "append");
-          return page(doc, finalUrl);
+          const result = page(doc, finalUrl);
+          parsedPages.set(url, result);
+          if (finalUrl !== url) {
+            parsedPages.set(finalUrl, result);
+          }
+          spec.seedPage?.(url, result);
+          return result;
         };
 
   const feed = (route: RouteOf<K>): PageSource<RouteItemByKind[K]> | undefined => {
@@ -223,6 +260,8 @@ function documentView<K extends OwnedKind>(
     invalidate: (route) => {
       deps.invalidate(route.url);
       cached.delete(route.url);
+      parsedPages.clear();
+      spec.forgetPages?.(route.url);
     },
     parse: (doc, route) => {
       const data = spec.parse(doc, route.url, route);
@@ -312,6 +351,15 @@ function prepareViewerRoute(
   return { route, bootUrl: null, state: { fromGallery } };
 }
 
+/** The zero-based thumbnail-page index a gallery address names (the bare address is page zero). */
+function thumbIndexOf(url: string): number | null {
+  const parsed = safeUrl(url);
+  if (parsed === null) {
+    return null;
+  }
+  return Math.max(0, Number.parseInt(parsed.searchParams.get("p") ?? "", 10) || 0);
+}
+
 /**
  * Build the route table. Each entry pairs the URL shape that produces its kind with the adapter
  * that renders it; the mapped type makes a missing or mismatched kind a compile error.
@@ -354,6 +402,26 @@ export function createRouteViews(deps: RouteViewDeps): RouteViews {
         parse: parseGalleryPage,
         sanity: assertGalleryPage,
         page: parseGalleryThumbPage,
+        // Thumbnail pages live in the reader's thumb cache as well as this kind's parsed-page
+        // cache, so a page the reader jumped through (or the gallery appended last visit) answers
+        // the next append or seek either way round.
+        recallPage: (url) => {
+          const index = thumbIndexOf(url);
+          if (index === null) {
+            return undefined;
+          }
+          const hit = thumbPageAt(url, index);
+          return hit === undefined ? undefined : { items: hit.thumbs, next: hit.next };
+        },
+        seedPage: (url, result) => {
+          const index = thumbIndexOf(url);
+          if (index !== null) {
+            seedThumbPage(url, index, { thumbs: result.items, next: result.next });
+          }
+        },
+        forgetPages: (routeUrl) => {
+          forgetThumbPages(routeUrl);
+        },
         render: (host, data, ctx, pageSource) =>
           renderGallery(host, data, ctx, { pageSource, document: deps.document }),
         title: (data) => documentTitle(data.title.primary),

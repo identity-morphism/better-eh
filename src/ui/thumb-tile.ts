@@ -49,9 +49,16 @@ export function thumbTile(thumb: GalleryThumb, painted: boolean, width?: number)
   link.dataset.sprite = thumb.sprite;
   const cell = el(
     "div",
-    { class: "thumb-cell", "data-page": String(thumb.label) },
+    {
+      class: "thumb-cell",
+      "data-page": String(thumb.label),
+      "data-scroll-anchor": String(thumb.label),
+    },
     link,
     el("span", { class: "thumb-page", text: `Page ${thumb.label}`, "aria-hidden": "true" }),
   );
+  // The gallery grid's offscreen estimate (list.css) sizes a skipped cell from the sprite's own
+  // aspect at the grid's thumb width; the rail ignores it and lays its tiles out for real.
+  cell.style.setProperty("--thumb-ratio", String(spriteHeight / spriteWidth));
   return { cell, link };
 }

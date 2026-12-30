@@ -179,6 +179,13 @@ export interface GalleryData {
    * caller re-infers it from the address.
    */
   thumbPageSize: number | null;
+  /**
+   * One-based thumbnail page this data shows, and how many thumbnail pages the gallery has, both
+   * inferred once at parse time from the range line and the `?p=` address. Null when the range line
+   * did not parse, so no caller re-derives pagination from the address.
+   */
+  thumbPage: number | null;
+  thumbPageCount: number | null;
   /** The summary line verbatim when it does not parse as a range; otherwise null. */
   pageSummary: string | null;
   prevHref: string | null;

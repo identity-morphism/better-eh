@@ -102,6 +102,55 @@ describe("createPageCursor", () => {
     expect(calls).toBe(1);
   });
 
+  test("fetches a later page by name and keeps the sequential pointer correct", async () => {
+    const source = pages({
+      "/p2": { items: ["b", "c"], next: "/p3" },
+      "/p3": { items: ["c", "d"], next: "/p4" },
+      "/p4": { items: ["e"], next: null },
+    });
+    const cursor = createPageCursor<string>({
+      next: "/p2",
+      key: (value) => value,
+      initialKeys: ["a"],
+      signal: new AbortController().signal,
+      load: source.load,
+    });
+
+    // The detour to /p4 does not move the sequential pointer: /p2 is still next.
+    expect(await cursor.loadPage("/p4")).toEqual(["e"]);
+    expect(cursor.state().done).toBe(false);
+    expect(await cursor.loadNext()).toEqual(["b", "c"]);
+    expect(await cursor.loadPage("/p3")).toEqual(["d"]);
+    expect(await cursor.loadPage("/p3")).toEqual([]);
+    // With every link fetched the chain traversal reaches the null end and closes.
+    expect(await cursor.loadNext()).toBeNull();
+    expect(cursor.state().done).toBe(true);
+    expect(source.calls).toEqual(["/p4", "/p2", "/p3"]);
+  });
+
+  test("a named fetch waits for a different page already in flight", async () => {
+    const pending = deferred<CursorPage<string>>();
+    const calls: string[] = [];
+    const cursor = createPageCursor<string>({
+      next: "/p2",
+      key: (value) => value,
+      signal: new AbortController().signal,
+      load: (url) => {
+        calls.push(url);
+        return url === "/p2" ? pending.promise : Promise.resolve({ items: ["z"], next: null });
+      },
+    });
+
+    const sequential = cursor.loadNext();
+    const named = cursor.loadPage("/p9");
+    expect(calls).toEqual(["/p2"]);
+
+    pending.resolve({ items: ["a"], next: "/p3" });
+    expect(await sequential).toEqual(["a"]);
+    expect(await named).toEqual(["z"]);
+    expect(calls).toEqual(["/p2", "/p9"]);
+  });
+
   test("does nothing once aborted or stopped", async () => {
     const controller = new AbortController();
     controller.abort();

@@ -157,6 +157,8 @@ const ICON_PATHS = {
   filter: "M3 5h18l-7 8v6l-4 2v-8L3 5z",
   arrowRight: "M5 12h14m-6-6 6 6-6 6",
   arrowLeft: "M19 12H5m6-6-6 6 6 6",
+  arrowUp: "M12 19V5m-6 6 6-6 6 6",
+  arrowDown: "M12 5v14m6-6-6 6-6-6",
   chevronLeft: "M15 6l-6 6 6 6",
   chevronRight: "M9 6l6 6-6 6",
   first: "M18 6l-6 6 6 6M11 6l-6 6 6 6",
@@ -226,6 +228,46 @@ export function watchUserInput(target: Window | HTMLElement, fn: () => void): ()
   return () => {
     controller.abort();
   };
+}
+
+/**
+ * The sticky chrome's reading line in pixels: where anchored content must sit to clear the pinned
+ * stack. The sticky measurer publishes it as a custom property; 96px is the stylesheet fallback.
+ */
+export function stickyReadingLine(): number {
+  try {
+    const parsed = Number.parseFloat(
+      getComputedStyle(document.documentElement).getPropertyValue("--sticky-reading-line"),
+    );
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 96;
+  } catch {
+    return 96;
+  }
+}
+
+/**
+ * The semantic scroll anchor at a container's reading line: the first child stamped with
+ * `data-scroll-anchor` whose box still crosses the line, named with its viewport-top offset.
+ * Captured when a position is saved; resolved against a later mount's layout on return.
+ */
+export function scrollAnchorOf(
+  container: HTMLElement,
+  line: number,
+): { id: string; top: number } | null {
+  for (const child of container.children) {
+    if (!(child instanceof HTMLElement)) {
+      continue;
+    }
+    const id = child.dataset.scrollAnchor;
+    if (id === undefined || id === "") {
+      continue;
+    }
+    const rect = child.getBoundingClientRect();
+    if (rect.bottom > line) {
+      return { id, top: rect.top };
+    }
+  }
+  return null;
 }
 
 export function isEditableTarget(target: EventTarget | null): boolean {

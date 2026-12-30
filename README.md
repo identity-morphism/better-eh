@@ -51,15 +51,20 @@ Do not commit `dist/`.
 <details>
 <summary>More detail on the items above</summary>
 
-Paged listings use one sticky header, one pager and one empty/error panel. The reader and the archive chooser have no pager. The browser back and forward buttons restore the scroll position of each history entry. The site's seek and jump control stays on listings, and the listing shows a result count. The `eh_since` and `eh_until` date range belongs to this app. It narrows results in the browser, so counts from a date range are approximate.
+Paged listings use one sticky header, one pager and one empty/error panel. The reader and the archive chooser have no pager. The browser back and forward buttons restore each history entry's position by its anchored item
+where the view provides one (feed cards, gallery thumbnails), falling back to the saved pixel
+position; appended pages the app already fetched this session restore from cache in one pass. The site's seek and jump control stays on listings, and the listing shows a result count. The `eh_since` and `eh_until` date range belongs to this app. It narrows results in the browser, so counts from a date range are approximate.
 
 Resting the pointer or focus on a browse card warms that gallery in the background. Opening the card then uses the warmed copy. Infinite scroll is per view and stays off until you enable it in settings.
 
 A quick tag click toggles its whole expression in the search. A search chip click removes the term, and right-clicking a chip picks its sign. Category chips toggle categories on and off. Tag suggestions come from the embedded core vocabulary first. Gallery counts appear once the popularity data has downloaded. `Ctrl`/`Cmd` + `K` focuses the search field.
 
-Leaving the reader returns you to the gallery thumbnails around the page you left. With gallery infinite scroll on, pages are appended until that thumbnail is in view. With it off, the gallery address is replaced with the thumbnail page that holds the page.
+Leaving the reader returns you to the gallery thumbnails around the page you left. With gallery infinite scroll on, an adjacent thumbnail page is appended to reach it; a distant one is fetched directly and the pages before it are backfilled in its place. With it off, the gallery address is replaced with the thumbnail page that holds the page.
 
-Gallery tags carry actions and My Tags marks. Thumbnails use the site's sprite grid and pager.
+Gallery tags carry actions and My Tags marks. Thumbnails use the site's sprite grid. The pager
+above them has First, Previous, Next and Last buttons and a page field that goes to any thumbnail
+page. With gallery infinite scroll on, up and down arrows fixed at the right edge jump to the top
+and bottom of the appended thumbnails.
 
 The torrent index filters by status and by your own torrents, and it sorts. `/archiver.php`, `/gallerytorrents.php` and `/news.php` also render in the app.
 

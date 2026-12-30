@@ -1,3 +1,5 @@
+import type { ScrollAnchor } from "../ui/scroll-restore";
+
 interface NavigateOptions {
   replace?: boolean;
 }
@@ -32,6 +34,12 @@ export interface ViewContext {
    * Returns the unregister for leaving the view; only the latest registration advances.
    */
   registerPageAdvance: (next: () => Promise<boolean>) => () => void;
+  /**
+   * Register this view's semantic scroll-anchor capture, read by the shell when it saves the
+   * current history entry's position. Returns the unregister for leaving the view; only the latest
+   * registration captures.
+   */
+  registerScrollAnchor: (capture: () => ScrollAnchor | null) => () => void;
   /**
    * Cancel the shell's saved-position restore for this mount because the view positions the page
    * itself. Called during render, it also suppresses the restore the mount is about to start, so

@@ -34,7 +34,17 @@ import type { GalleryApiConfig, GalleryData, GalleryThumb } from "../types";
 import type { ActionMenuItem } from "../ui/action-menu";
 import { bindContextMenu, openActionMenu } from "../ui/action-menu";
 import { coverImg } from "../ui/cover-image";
-import { appendChildren, buttonEl, countText, el, icon, openPopup, whenAborted } from "../ui/dom";
+import {
+  appendChildren,
+  buttonEl,
+  countText,
+  el,
+  icon,
+  openPopup,
+  scrollAnchorOf,
+  stickyReadingLine,
+  whenAborted,
+} from "../ui/dom";
 import { favoriteButton } from "../ui/favmenu";
 import { createFavoriteState } from "../ui/favorite-state";
 import { commentsSection } from "../ui/gallery-comments";
@@ -47,6 +57,7 @@ import type { PagedRegionHandle } from "../ui/infinite-scroll";
 import type { PageSource } from "../ui/page-cursor";
 import { pager } from "../ui/pager";
 import { paintReadLaterButton } from "../ui/result-card";
+import { createScrollNav } from "../ui/scroll-nav";
 import { starRow } from "../ui/stars";
 import { nativeEmptyPanel, nativePageAction } from "../ui/state-panel";
 import { thumbTile } from "../ui/thumb-tile";
@@ -93,6 +104,7 @@ function cover(data: GalleryData): HTMLElement {
     width: data.coverSize?.width,
     height: data.coverSize?.height,
     priority: true,
+    transitionName: `gallery-cover-${data.gid}`,
     onMissing: () => {
       node.classList.add("is-missing");
       node.textContent = "No cover";
@@ -680,11 +692,23 @@ export function renderGallery(
   }
   appendChildren(host, [commentsNode]);
 
-  // Appended pages grow the grid, so the site's "Showing A - B of C" line must grow with it. Track
-  // the appended count rather than the DOM's tiles: the site's range is the authority, and a page
-  // can carry fewer (or more) tiles than its range implies.
+  // Appended pages grow the grid, so the site's "Showing A - B of C" line must grow with it. The
+  // end follows the largest page label actually shown: contiguous appends grow it page by page,
+  // and a target-first landing (a later block appended ahead of its backfill) reports that
+  // block's end instead of a count that pretends the gap is filled.
   const pageRange = data.pageRange;
-  let appendedThumbs = 0;
+  // Highest label per appended page, keyed by the page's first label so that page's own undo drops
+  // exactly its entry. Reading the map keeps the sync off the grid's cells as appends accumulate.
+  const appendedEnds = new Map<number, number>();
+  const shownEnd = (): number => {
+    let end = pageRange?.end ?? 0;
+    for (const last of appendedEnds.values()) {
+      if (last > end) {
+        end = last;
+      }
+    }
+    return end;
+  };
   const syncSummary = (): void => {
     const info = navigation.querySelector<HTMLElement>(".pager-info");
     if (info === null || pageRange === null || pageRange.total === 0) {
@@ -692,7 +716,7 @@ export function renderGallery(
     }
     info.textContent = formatPageRange({
       ...pageRange,
-      end: Math.min(pageRange.total, pageRange.end + appendedThumbs),
+      end: Math.min(pageRange.total, shownEnd()),
     });
   };
 
@@ -701,6 +725,15 @@ export function renderGallery(
   let region: PagedRegionHandle | null = null;
 
   if (emptyThumbs === null) {
+    // First/Last and the page field navigate between thumbnail pages in either mode: in infinite
+    // mode they leap past pages the sentinel would only append one scroll gesture at a time.
+    const thumbPage = data.thumbPage;
+    const thumbPageCount = data.thumbPageCount;
+    const firstHref = thumbPage !== null && thumbPage > 1 ? zeroBasedPageUrl(data.url, 0) : null;
+    const lastHref =
+      thumbPage !== null && thumbPageCount !== null && thumbPage < thumbPageCount
+        ? zeroBasedPageUrl(data.url, thumbPageCount - 1)
+        : null;
     region = createPagedRegion<GalleryThumb>({
       signal: ctx.signal,
       registerAdvance: ctx.registerPageAdvance,
@@ -713,12 +746,25 @@ export function renderGallery(
       onSync: syncSummary,
       pager: (withNext) => {
         const node = pager({
+          first: firstHref,
           prev: data.prevHref,
           // Scrolling loads the thumbnail pages the site's Next link would open.
           next: withNext ? data.nextHref : null,
+          last: lastHref,
           info:
             data.pageRange === null ? (data.pageSummary ?? "") : formatPageRange(data.pageRange),
           label: "Gallery pages",
+          ...(thumbPage !== null && thumbPageCount !== null && thumbPageCount > 1
+            ? {
+                goToPage: {
+                  current: thumbPage,
+                  go: (page: number) => {
+                    const target = Math.min(Math.max(1, page), thumbPageCount);
+                    ctx.navigate(zeroBasedPageUrl(data.url, target - 1));
+                  },
+                },
+              }
+            : {}),
         });
         node.classList.add("is-above");
         return node;
@@ -731,16 +777,37 @@ export function renderGallery(
         }
         return deps.pageSource(url, signal);
       },
-      append: (thumbs) => {
+      append: (thumbs, beforeKey) => {
         const cells = thumbs.map((thumb) => thumbTile(thumb, false).cell);
-        grid.append(...cells);
+        // A backfill belongs ahead of its already-appended successor block; anything else
+        // (sequential appends, a target page) lands at the grid's end.
+        const successor =
+          beforeKey === undefined
+            ? null
+            : grid.querySelector<HTMLElement>(`[data-page="${beforeKey}"]`);
+        if (successor !== null) {
+          successor.before(...cells);
+        } else {
+          grid.append(...cells);
+        }
         enhanceTiles(cells);
-        appendedThumbs += thumbs.length;
+        const first = thumbs[0]?.label;
+        if (first !== undefined) {
+          let last = first;
+          for (const thumb of thumbs) {
+            if (thumb.label > last) {
+              last = thumb.label;
+            }
+          }
+          appendedEnds.set(first, last);
+        }
         return () => {
           for (const cell of cells) {
             cell.remove();
           }
-          appendedThumbs -= thumbs.length;
+          if (first !== undefined) {
+            appendedEnds.delete(first);
+          }
         };
       },
       placeSentinel: (node) => {
@@ -750,6 +817,23 @@ export function renderGallery(
       },
     });
   }
+
+  if (emptyThumbs === null) {
+    host.append(
+      createScrollNav({
+        signal: ctx.signal,
+        enabled: (settings) => settings.galleryInfiniteScroll,
+        label: "Gallery scroll",
+      }),
+    );
+  }
+
+  // Plain back-navigation restores by the first thumbnail at the reading line (the reader-exit
+  // anchor above still owns its semantic landing when it fires).
+  const unregisterAnchor = ctx.registerScrollAnchor(() =>
+    scrollAnchorOf(grid, stickyReadingLine()),
+  );
+  whenAborted(ctx.signal, unregisterAnchor);
 
   // Leaving the reader anchors this mount on the thumbnail block holding the page that was
   // left (see gallery-anchor-landing.ts). Taking consumes the anchor for this mount whatever

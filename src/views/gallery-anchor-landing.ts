@@ -5,15 +5,17 @@
  * landing needs: the thumb grid, the paged region's live handle, and the shell seams for replacing
  * the address and cancelling the saved-position restore. What happens next depends on the anchor
  * kind (see `GalleryAnchor`): a block already shown is left to the restore unless the paged remount
- * still owes its scroll; a missing block is reached by appending pages in infinite mode, or by
- * replacing to its paged address (re-anchoring as `paged-remount`) in paged mode or when it lies
- * before the shown range.
+ * still owes its scroll; a missing block is reached by appending pages in infinite mode — the
+ * adjacent block sequentially, a distant block by fetching it directly first (behind a spacer
+ * holding the missing pages' height) and backfilling the pages ahead of it — or by replacing to its
+ * paged address (re-anchoring as `paged-remount`) in paged mode or when it lies before the shown
+ * range.
  */
 
 import type { GalleryAnchor } from "../gallery-anchor";
 import { setGalleryAnchor } from "../gallery-anchor";
 import { zeroBasedPageUrl } from "../parse/url";
-import { watchUserInput } from "../ui/dom";
+import { el, watchUserInput } from "../ui/dom";
 import { requestFrame } from "../ui/frame";
 import type { PagedRegionHandle } from "../ui/infinite-scroll";
 import type { ViewContext } from "./context";
@@ -92,30 +94,39 @@ export function landGalleryAnchor({
       setGalleryAnchor(url, { kind: "paged-remount", pageNum: anchor.pageNum });
       navigate(zeroBasedPageUrl(url, blockIndex), { replace: true });
     };
+    let spacer: HTMLElement | null = null;
     try {
       let tile = findTile();
-      // The first fetch is started here so its null (paged mode) can be told from a refusal:
-      // paged mode replaces to the block's address instead of appending toward it.
-      let next: Promise<boolean> | null = tile === null ? (region?.loadNext() ?? null) : null;
-      if (tile === null && blockStart >= rangeStart && next === null) {
-        replaceToBlock();
-        return;
-      }
-      // A refusal can mean the sentinel owns the in-flight page rather than the feed's end, so
-      // only give up once several frames pass with the grid unmoved.
-      let stillFrames = 0;
-      let lastCount = grid.children.length;
-      while (tile === null && blockStart >= rangeStart && alive()) {
-        next ??= region?.loadNext() ?? null;
-        if (next === null) {
-          break;
+      const firstIndex = Math.floor((rangeStart - 1) / pageSize);
+      if (
+        tile === null &&
+        blockStart >= rangeStart &&
+        blockIndex - firstIndex >= 2 &&
+        region !== null
+      ) {
+        // Distant block: fetch it directly (one request, or none from cache) instead of walking
+        // every intermediate page through the queue. A spacer holding the missing pages'
+        // estimated height keeps the document layout stable until the backfill inserts them
+        // ahead of the target; it shrinks page by page and leaves before the scroll.
+        const pageHeight = estimatedPageHeight();
+        spacer = el("div", { class: "gallery-anchor-spacer", "aria-hidden": "true" });
+        let missing = blockIndex - firstIndex - 1;
+        if (pageHeight > 0) {
+          spacer.style.height = `${pageHeight * missing}px`;
         }
-        const pending = next;
-        next = null;
-        if (await pending) {
-          stillFrames = 0;
-          lastCount = grid.children.length;
-        } else {
+        grid.append(spacer);
+        const targetUrl = zeroBasedPageUrl(url, blockIndex);
+        const pending = region.loadPage(targetUrl);
+        if (pending === null) {
+          // Paged mode has no sentinel to fetch through: replace to the block's address.
+          replaceToBlock();
+          return;
+        }
+        await pending;
+        tile = findTile();
+        let stillFrames = 0;
+        let lastCount = grid.children.length;
+        while (tile === null && alive()) {
           await afterTwoFrames();
           if (grid.children.length === lastCount) {
             stillFrames += 1;
@@ -126,13 +137,75 @@ export function landGalleryAnchor({
             stillFrames = 0;
             lastCount = grid.children.length;
           }
+          await (region.loadPage(targetUrl) ?? Promise.resolve(false));
+          tile = findTile();
         }
-        tile = findTile();
+        if (tile === null && region.state()?.failed === true) {
+          // The direct fetch failed outright: the paged address is the reliable way there.
+          replaceToBlock();
+          return;
+        }
+        for (
+          let index = firstIndex + 1;
+          tile !== null && index < blockIndex && alive();
+          index += 1
+        ) {
+          const start = index * pageSize + 1;
+          if (grid.querySelector(`[data-page="${start}"]`) === null) {
+            await backfillPage(index, start);
+          }
+          missing -= 1;
+          if (pageHeight > 0) {
+            spacer.style.height = `${pageHeight * Math.max(0, missing)}px`;
+          }
+        }
+      } else if (tile === null && blockStart >= rangeStart) {
+        // Adjacent block: appending the next page reaches it directly, so walk sequentially.
+        // The first fetch is started here so its null (paged mode) can be told from a refusal:
+        // paged mode replaces to the block's address instead of appending toward it.
+        let next: Promise<boolean> | null = region?.loadNext() ?? null;
+        if (next === null) {
+          replaceToBlock();
+          return;
+        }
+        // A refusal can mean the sentinel owns the in-flight page rather than the feed's end, so
+        // only give up once several frames pass with the grid unmoved.
+        let stillFrames = 0;
+        let lastCount = grid.children.length;
+        while (tile === null && alive()) {
+          const pending = next;
+          next = null;
+          if (await pending) {
+            stillFrames = 0;
+            lastCount = grid.children.length;
+          } else {
+            await afterTwoFrames();
+            if (grid.children.length === lastCount) {
+              stillFrames += 1;
+              if (stillFrames >= STALL_FRAMES) {
+                break;
+              }
+            } else {
+              stillFrames = 0;
+              lastCount = grid.children.length;
+            }
+          }
+          tile = findTile();
+          if (tile === null) {
+            next = region?.loadNext() ?? null;
+            if (next === null) {
+              break;
+            }
+          }
+        }
       }
       if (tile === null && blockStart < rangeStart) {
         replaceToBlock();
         return;
       }
+      spacer?.remove();
+      spacer = null;
+      tile = findTile();
       if (tile !== null && alive()) {
         await afterTwoFrames();
         if (alive()) {
@@ -140,7 +213,32 @@ export function landGalleryAnchor({
         }
       }
     } finally {
+      spacer?.remove();
       stopWatching();
+    }
+
+    /** Height one shown thumbnail page occupies, for sizing the missing-pages spacer. */
+    function estimatedPageHeight(): number {
+      const shownPages = Math.max(
+        1,
+        Math.round(grid.querySelectorAll(".thumb-cell").length / pageSize),
+      );
+      return grid.getBoundingClientRect().height / shownPages;
+    }
+
+    /** Insert one intermediate page ahead of the target block, retrying transient refusals. */
+    async function backfillPage(index: number, start: number): Promise<void> {
+      const pageUrl = zeroBasedPageUrl(url, index);
+      for (let attempt = 0; attempt < STALL_FRAMES && alive(); attempt += 1) {
+        const pending = region?.loadPage(pageUrl, String(blockStart)) ?? null;
+        if (pending !== null) {
+          await pending;
+        }
+        if (grid.querySelector(`[data-page="${start}"]`) !== null) {
+          return;
+        }
+        await afterTwoFrames();
+      }
     }
   }
 }

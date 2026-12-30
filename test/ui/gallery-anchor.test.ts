@@ -15,6 +15,7 @@ import { installTestObservers } from "./observers";
 
 /** The fixture gallery's second thumbnail page: 25 thumbs a page, pages 26–50. */
 const BLOCK_URL = "https://e-hentai.org/g/123456/abcdef1234/?p=1";
+const TARGET_URL = "https://e-hentai.org/g/123456/abcdef1234/?p=2";
 const OTHER_URL = "https://e-hentai.org/g/999999/abcdef1234/";
 
 function thumbs(from: number, to: number): GalleryThumb[] {
@@ -130,6 +131,76 @@ describe("gallery anchor from the reader", () => {
     expect(host.textContent).toContain("Page 50");
     expect(takeGalleryAnchor(GALLERY_URL)).toBeNull();
     expect(cancels).toBe(1);
+  });
+
+  test("a distant block is fetched first behind a spacer, then backfilled in order", async () => {
+    updateSetting("galleryInfiniteScroll", true);
+    const target = deferred<{ items: GalleryThumb[]; next: string | null }>();
+    const calls: string[] = [];
+    setGalleryAnchor(GALLERY_URL, { kind: "reader-exit", pageNum: 55 });
+    renderGalleryAt(host, data, ctx, {
+      pageSource: (url) => {
+        calls.push(url);
+        if (url === TARGET_URL) {
+          return target.promise;
+        }
+        return Promise.resolve({ items: thumbs(26, 50), next: TARGET_URL });
+      },
+    });
+
+    // The target fetch starts immediately, with the spacer holding its place in the grid.
+    expect(calls).toEqual([TARGET_URL]);
+    expect(host.querySelector(".gallery-anchor-spacer")).not.toBeNull();
+    expect(scrolled).toEqual([]);
+
+    target.resolve({ items: thumbs(51, 60), next: null });
+    await drainFrames();
+
+    expect(calls).toEqual([TARGET_URL, BLOCK_URL]);
+    expect(host.querySelector(".gallery-anchor-spacer")).toBeNull();
+    expect(
+      [...host.querySelectorAll<HTMLElement>(".thumb-cell")].map((cell) => cell.dataset.page),
+    ).toEqual([
+      ...data.thumbs.map((thumb) => String(thumb.label)),
+      ...Array.from({ length: 35 }, (_, index) => String(26 + index)),
+    ]);
+    expect(host.querySelector(".pager-info")?.textContent).toBe("Showing 1 - 60 of 60");
+    expect(scrolled.map((node) => node.dataset.page)).toEqual(["51"]);
+    expect(navigations).toEqual([]);
+  });
+
+  test("user input during the target fetch abandons the landing and removes the spacer", async () => {
+    updateSetting("galleryInfiniteScroll", true);
+    const target = deferred<{ items: GalleryThumb[]; next: string | null }>();
+    setGalleryAnchor(GALLERY_URL, { kind: "reader-exit", pageNum: 55 });
+    renderGalleryAt(host, data, ctx, {
+      pageSource: () => target.promise,
+    });
+    expect(host.querySelector(".gallery-anchor-spacer")).not.toBeNull();
+
+    window.dispatchEvent(new Event("wheel"));
+    target.resolve({ items: thumbs(51, 60), next: null });
+    await drainFrames();
+
+    expect(host.querySelector(".gallery-anchor-spacer")).toBeNull();
+    expect(scrolled).toEqual([]);
+    expect(navigations).toEqual([]);
+  });
+
+  test("a failed target fetch falls back to replacing to the block's paged address", async () => {
+    updateSetting("galleryInfiniteScroll", true);
+    setGalleryAnchor(GALLERY_URL, { kind: "reader-exit", pageNum: 55 });
+    renderGalleryAt(host, data, ctx, {
+      pageSource: (url) =>
+        url === TARGET_URL
+          ? Promise.reject(new Error("boom"))
+          : Promise.resolve({ items: thumbs(26, 50), next: TARGET_URL }),
+    });
+    await drainFrames();
+
+    expect(navigations).toEqual([{ url: TARGET_URL, options: { replace: true } }]);
+    expect(takeGalleryAnchor(GALLERY_URL)).toEqual({ kind: "paged-remount", pageNum: 55 });
+    expect(host.querySelector(".gallery-anchor-spacer")).toBeNull();
   });
 
   test("user input while appending abandons the landing", async () => {
