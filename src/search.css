@@ -180,7 +180,12 @@
 /* ----------------------------------------------------------------- search */
 
 .search-panel {
-  @apply grid gap-2.5 border-b border-line pt-2.5 pb-4;
+  @apply flex flex-wrap items-center gap-2.5 border-b border-line pt-2.5 pb-4;
+}
+
+/* Categories own a row; quick tags and the closed filters share the next one. */
+.search-panel > .cat-row {
+  @apply w-full min-w-0;
 }
 
 /* Native `.cs` category buttons: the site's hue, re-tinted for a dark theme. The lightness and

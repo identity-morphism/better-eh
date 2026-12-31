@@ -1,7 +1,7 @@
 /* Gallery torrents page styles. Compiled through Tailwind (see src/tailwind.css). */
 
 .gallery-torrents {
-  @apply mx-auto w-full max-w-[900px] pb-10;
+  @apply w-full pb-10;
 }
 
 .gallery-torrents-back {

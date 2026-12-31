@@ -230,7 +230,7 @@ export function renderArchive(
 
   pageScaffold(host, {
     title: data.title === "" ? "Archive Download" : data.title,
-    summary: [el("span", { class: "badge", text: "Archive Download" })],
+    summary: [el("span", { text: "Archive download" })],
     signal: ctx.signal,
     navigate: ctx.navigate,
   });

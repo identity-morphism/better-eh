@@ -318,8 +318,8 @@ export function createRowBuilder(deps: RowBuilderDeps): (tag: UserTagState) => H
     const renameSave = buttonEl({
       class: "btn btn-small",
       type: "submit",
-      text: "Change",
-      "aria-label": `Change confirmed — ${tag.name}`,
+      text: "Rename",
+      "aria-label": `Rename confirmed — ${tag.name}`,
     });
     const renameCancel = buttonEl({
       class: "btn btn-small my-tags-rename-cancel",
@@ -336,8 +336,8 @@ export function createRowBuilder(deps: RowBuilderDeps): (tag: UserTagState) => H
     rename.hidden = true;
     const renameOpen = buttonEl({
       class: "btn btn-small my-tags-rename-open",
-      text: "Change",
-      "aria-label": `Change name — ${tag.name}`,
+      text: "Rename",
+      "aria-label": `Rename — ${tag.name}`,
       "aria-expanded": "false",
       "aria-controls": renameId,
     });
@@ -414,7 +414,7 @@ export function createRowBuilder(deps: RowBuilderDeps): (tag: UserTagState) => H
           pending,
           signal: deps.signal,
           button: renameSave,
-          idle: "Change",
+          idle: "Rename",
           busy: "Changing…",
           error,
           failure: "Could not change tag.",

@@ -149,11 +149,41 @@ body.is-loading .eh-loading {
   }
 
   .gallery-header {
-    @apply grid-cols-[120px_minmax(0,1fr)] items-start gap-4 p-3.5;
+    @apply grid-cols-[120px_minmax(0,1fr)] items-start gap-x-4 gap-y-2 p-3.5;
   }
 
   .gallery-cover {
     @apply w-[120px];
+  }
+
+  /* Hand the details' children to the header grid, so the actions can span under the cover
+     instead of stacking one per line in the narrow title column. */
+  .gallery-details {
+    display: contents;
+  }
+
+  .gallery-cover {
+    grid-row: span 2;
+  }
+
+  /* The folder name alone fits beside Read and Queue; the filled star says it is a favorite. */
+  .gallery-actions .fav-prefix {
+    display: none;
+  }
+
+  .gallery-details > * {
+    grid-column: 2;
+    min-width: 0;
+  }
+
+  .gallery-details > .gallery-actions,
+  .gallery-details > .rating-control {
+    grid-column: 1 / -1;
+    margin-top: 0;
+  }
+
+  .gallery-actions > * {
+    flex: 1 1 auto;
   }
 
   /* Keep the rail's label: without it the links read as a paragraph of loose text. */

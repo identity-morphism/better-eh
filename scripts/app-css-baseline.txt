@@ -275,12 +275,16 @@
 .fixed
 .flex
 .gallery-actions
+.gallery-actions .fav-prefix
+.gallery-actions > *
 .gallery-comments
 .gallery-cover
 .gallery-cover.is-missing
 .gallery-cover.is-tall-cover
 .gallery-cover.is-tall-cover img
 .gallery-details
+.gallery-details > *
+.gallery-details > .gallery-actions, .gallery-details > .rating-control
 .gallery-header
 .gallery-meta
 .gallery-meta .meta-dot
@@ -516,6 +520,7 @@
 .search-history-text, .continue-meta
 .search-history-title, .continue-title
 .search-panel
+.search-panel > .cat-row
 .select-all
 .settings-action-buttons
 .settings-cat-chips
