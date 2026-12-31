@@ -395,6 +395,46 @@ describe("view lifecycle", () => {
     expect(signal?.aborted).toBe(false);
   });
 
+  test("a supplied transition owns the deferral instead of the platform", () => {
+    let platformStarts = 0;
+    Object.assign(doc, {
+      startViewTransition: (callback: () => void) => {
+        platformStarts += 1;
+        callback();
+        return { finished: Promise.resolve(undefined) };
+      },
+    });
+    const pending: Array<() => void> = [];
+    const h = harness(() => host, {
+      startTransition: (run) => {
+        pending.push(run);
+      },
+    });
+    let rendered = false;
+
+    const signal = h.lifecycle.mount({
+      route: ROUTE,
+      title: "Seamed",
+      scrollY: null,
+      render: () => {
+        rendered = true;
+      },
+    });
+
+    // The dependency is the only thing the mount consults, so the platform is never asked.
+    expect(platformStarts).toBe(0);
+    expect(pending.length).toBe(1);
+    expect(rendered).toBe(false);
+    expect(signal?.aborted).toBe(false);
+
+    for (const update of pending) {
+      update();
+    }
+    expect(rendered).toBe(true);
+    expect(doc.title).toBe("Seamed");
+    expect(signal?.aborted).toBe(false);
+  });
+
   test("a refused view transition still mounts the view", () => {
     Object.assign(doc, {
       startViewTransition: () => {
