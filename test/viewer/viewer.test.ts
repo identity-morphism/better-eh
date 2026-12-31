@@ -18,7 +18,7 @@ import type { PageData } from "../../src/types";
 import { loadedThumbs, resetPageJumpCache } from "../../src/ui/page-jump";
 import type { ViewContext } from "../../src/views/context";
 import { loadFixture } from "../parse-dom";
-import { dispatchClick, dispatchKey, flushMicrotasks } from "../ui/async";
+import { dispatchClick, dispatchKey, flushMicrotasks, until } from "../ui/async";
 import { installDom, mountHost, requireNode, viewContext } from "../ui/dom";
 import { pageData as page } from "../ui/fixtures";
 import { installTestObservers, TestResizeObserver } from "../ui/observers";
@@ -171,20 +171,20 @@ function harness(): Harness {
   };
 }
 
+/**
+ * Read once, ahead of the tests: a disk read inside a test lands after an arbitrary number of
+ * event-loop turns, while a response that is already in memory settles on microtasks alone.
+ */
+const galleryDoc = await loadFixture("gallery.html");
+
 /** The parsed gallery fixture the page-jump fetch resolves against (pages 1–3 of 60). */
-async function galleryResponse(): Promise<{ doc: Document; url: string }> {
-  return { doc: await loadFixture("gallery.html"), url: GALLERY };
+function galleryResponse(): Promise<{ doc: Document; url: string }> {
+  return Promise.resolve({ doc: galleryDoc, url: GALLERY });
 }
 
-/** Let the mount-time thumb warm land: poll until the jump cache holds the first thumb page. */
+/** Let the mount-time thumb warm land: wait until the jump cache holds the first thumb page. */
 async function settleWarm(): Promise<void> {
-  for (let turn = 0; turn < 25; turn++) {
-    await flushMicrotasks(4);
-    await Bun.sleep(0);
-    if (loadedThumbs(GALLERY, 2).length > 0) {
-      return;
-    }
-  }
+  await until(() => loadedThumbs(GALLERY, 2).length > 0);
 }
 
 function jumpEdit(): HTMLFormElement {
@@ -199,16 +199,11 @@ function jumpInput(): HTMLInputElement {
 async function submitJump(text: string): Promise<void> {
   jumpInput().value = text;
   jumpEdit().dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
-  // The gallery fetch reads a fixture file, so settling takes macrotask turns as well as
-  // microtasks. Stop as soon as the jump lands (editor closed) or names its error (shown).
-  for (let turn = 0; turn < 25; turn++) {
-    await flushMicrotasks(4);
-    await Bun.sleep(0);
+  // Stop as soon as the jump lands (editor closed) or names its error (shown).
+  await until(() => {
     const error = host.querySelector<HTMLElement>(".page-jump-error");
-    if (host.querySelector("form.page-jump-edit") === null || (error !== null && !error.hidden)) {
-      return;
-    }
-  }
+    return host.querySelector("form.page-jump-edit") === null || (error !== null && !error.hidden);
+  });
 }
 
 let document: Document;
@@ -1200,7 +1195,6 @@ describe("mountViewer", () => {
     const data = page();
     active = harness();
     mountViewer(host, data, active.ctx);
-    await settleWarm();
 
     const counter = requireNode<HTMLButtonElement>(host, "#hud-counter");
     expect(counter.getAttribute("aria-label")).toBe("Go to page. Page 2 / 5");
@@ -1224,7 +1218,6 @@ describe("mountViewer", () => {
     const data = page();
     active = harness();
     mountViewer(host, data, active.ctx);
-    await settleWarm();
 
     dispatchClick(requireNode(host, "#hud-counter"));
     expect(jumpInput().value).toBe("2");
@@ -1316,7 +1309,7 @@ describe("mountViewer", () => {
     const rail = requireNode<HTMLElement>(host, "#thumb-rail");
 
     active.controller.abort();
-    resolveGallery({ doc: await loadFixture("gallery.html"), url: GALLERY });
+    resolveGallery({ doc: galleryDoc, url: GALLERY });
     await flushMicrotasks(12);
     await Bun.sleep(0);
     await flushMicrotasks(8);
@@ -1354,7 +1347,6 @@ describe("mountViewer", () => {
     const data = page();
     active = harness();
     mountViewer(host, data, active.ctx);
-    await settleWarm();
 
     dispatchKey(document, "keydown", "G");
     await submitJump("99");
@@ -1408,7 +1400,7 @@ describe("mountViewer", () => {
     jumpInput().dispatchEvent(blur);
     expect(host.querySelector("form.page-jump-edit")).not.toBeNull();
 
-    resolveGallery({ doc: await loadFixture("gallery.html"), url: GALLERY });
+    resolveGallery({ doc: galleryDoc, url: GALLERY });
     await flushMicrotasks(8);
     expect(active.navigations.map((entry) => entry.url)).toEqual([
       "https://e-hentai.org/s/spr0/123456-3",
