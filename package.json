@@ -38,7 +38,7 @@
     "@types/tampermonkey": "^5.5.0",
     "bun": "1.5.0",
     "linkedom": "^0.18.15",
-    "playwright": "^1.66.0",
+    "playwright": "^1.66.1",
     "tailwindcss": "^4.3.5"
   },
   "packageManager": "bun@1.5.0",
