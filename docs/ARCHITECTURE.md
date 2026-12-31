@@ -180,13 +180,13 @@ debugging, and the [README](../README.md) is the user manual.
   pager/sentinel swap, per-view infinite-scroll settings, and the handle a view drives to append
   on demand, including named-page fetches for seeks; a fetch never says where its page goes, so
   the view places it by the page's own order, which puts a backfilled page ahead of the later
-  block it belongs before); page-cursor (sequential fetching with the
+  block it belongs before); `page-cursor` (sequential fetching with the
   chain recomputed around out-of-order page fetches, seen-key dedupe, visited-URL loop
   detection) under infinite scroll and continuous reading;
   empty/error panel (`state-panel`); sticky chrome measurer (`sticky`); jump row (`jump-row`); the
   rAF coalescing seam (`frame`); the listing header and page scaffold (`page-scaffold`); the
   reader's prefetch strip (`prefetch-strip`) and
-  thumbnail rail (`thumb-rail`: the thumb page the page-jump cache has loaded only, beside the strip; it
+  thumbnail rail (`thumb-rail`: the thumb page the `page-jump` cache has loaded only, beside the strip; it
   fetches nothing itself; the reader mount warms the first thumb page at background priority
   through the same page-jump fetch, so the rail appears without a jump and stays hidden if
   that warm fails; gallery and rail tiles share the one `thumb-tile` builder, the gallery
@@ -195,9 +195,9 @@ debugging, and the [README](../README.md) is the user manual.
   (`content-visibility: auto`, sized from each sprite's aspect so a skipped cell keeps close to
   its real height, which trades find-in-page reveal and an exact `scrollHeight` for the paint
   saving; scoped to `.thumb-grid`, since the rail lays its tiles out for real);
-  scroll restoration (`scroll-restore`: semantic anchors captured by feed/gallery views, resolved
-  against the remount, with the pixel position as fallback, and cached appends drained in one
-  pass); the shared fixed side-arrow rail (`scroll-nav`) both infinite views mount; append-stable
+  scroll restoration (`scroll-restore` over the `anchor` placement maths, semantic anchors taken by
+  feed/gallery views, resolved against the remount, with the pixel position as fallback, and cached
+  appends drained in one pass); the shared fixed side-arrow rail (`scroll-nav`) both infinite views mount; append-stable
   card grid (`card-grid`); view scaling (`view-scale`); the Continue-reading popover
   (`continue-reading`).
 - **`src/tailwind.css` / `src/app.css`**: Tailwind v4 theme and utilities, shared components, and
