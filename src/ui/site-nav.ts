@@ -176,7 +176,13 @@ export function focusShortcut(input: HTMLInputElement, signal: AbortSignal): voi
 }
 
 function navLink(tab: NavTab, className: string): HTMLAnchorElement {
-  const link = el("a", { class: className, href: tab.href, text: tab.label });
+  const link = el("a", { class: className, href: tab.href });
+  // The front page tab drops its second word on narrow phones so all five tabs fit.
+  if (tab.label === "Front Page") {
+    link.append("Front", el("span", { class: "topbar-tab-extra", text: " Page" }));
+  } else {
+    link.textContent = tab.label;
+  }
   if (tab.external) {
     link.setAttribute("rel", "noreferrer");
     link.append(icon("external"));

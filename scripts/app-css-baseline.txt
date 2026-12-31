@@ -669,6 +669,8 @@
 .topbar-slim
 .topbar-tab
 .topbar-tab svg, .topbar-more-link svg
+.topbar-tab, .topbar-more
+.topbar-tab-extra
 .topbar-tab.is-active, .favorites-tab.is-active, .toplist-tab.is-active, .topbar-more.is-active
 .topbar-tab:focus-visible, .term-toggle:focus-visible
 .topbar-tabs

@@ -14,17 +14,33 @@
   @apply shrink-0 px-2.5 font-medium;
 }
 
-/* Four primary tabs plus More cannot fit at the default padding on 320-380px phones, and a
-   horizontal scroll hides a whole section. Tighten the row instead of clipping "Torrents". */
-@media (max-width: 380px) {
-  .topbar-tabs {
-    gap: 0;
+/* Five primary tabs plus More do not fit at the default padding on phones, and a horizontal
+   scroll hides a whole section. Tighten the row instead of clipping it. */
+@media (max-width: 480px) {
+  .topbar-nav {
+    gap: 2px;
   }
 
-  .topbar-tab {
-    padding-inline: 2px;
-    /* One step smaller keeps all five labels inside the row instead of scrolling it. */
+  .topbar-tabs {
+    gap: 0;
+    justify-content: space-between;
+  }
+
+  .topbar-tab,
+  .topbar-more {
+    padding-inline: 3px;
+    /* One step smaller keeps every label inside the row instead of scrolling it. */
     font-size: var(--text-meta);
+  }
+}
+
+@media (max-width: 420px) {
+  .topbar-tab {
+    padding-inline: 1px;
+  }
+
+  .topbar-tab-extra {
+    display: none;
   }
 }
 

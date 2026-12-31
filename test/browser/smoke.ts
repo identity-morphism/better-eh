@@ -487,6 +487,18 @@ async function runMobile(browser: Browser): Promise<void> {
   if (chipTops !== 1) {
     fail(`mobile category chips wrapped onto ${chipTops} rows`);
   }
+  // Every primary tab shows at common phone widths instead of scrolling out of the row.
+  for (const width of [360, 390, 412, 421, 430]) {
+    await list.page.setViewportSize({ width, height: 839 });
+    const clipped = await list.page.evaluate(() => {
+      const row = document.querySelector(".topbar-tabs");
+      return row === null ? -1 : row.scrollWidth - row.clientWidth;
+    });
+    if (clipped !== 0) {
+      fail(`primary tabs overflow by ${clipped}px at ${width}px`);
+    }
+  }
+  await list.page.setViewportSize({ width: 412, height: 839 });
   await expectAccessible(list.page, "mobile list");
   await list.context.close();
 
