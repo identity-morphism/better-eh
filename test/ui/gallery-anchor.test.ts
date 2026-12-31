@@ -133,7 +133,7 @@ describe("gallery anchor from the reader", () => {
     expect(cancels).toBe(1);
   });
 
-  test("a distant block is fetched first behind a spacer, then backfilled in order", async () => {
+  test("a distant block is fetched first, then backfilled in order", async () => {
     updateSetting("galleryInfiniteScroll", true);
     const target = deferred<{ items: GalleryThumb[]; next: string | null }>();
     const calls: string[] = [];
@@ -148,16 +148,14 @@ describe("gallery anchor from the reader", () => {
       },
     });
 
-    // The target fetch starts immediately, with the spacer holding its place in the grid.
+    // The target fetch starts immediately, ahead of any intermediate page.
     expect(calls).toEqual([TARGET_URL]);
-    expect(host.querySelector(".gallery-anchor-spacer")).not.toBeNull();
     expect(scrolled).toEqual([]);
 
     target.resolve({ items: thumbs(51, 60), next: null });
     await drainFrames();
 
     expect(calls).toEqual([TARGET_URL, BLOCK_URL]);
-    expect(host.querySelector(".gallery-anchor-spacer")).toBeNull();
     expect(
       [...host.querySelectorAll<HTMLElement>(".thumb-cell")].map((cell) => cell.dataset.page),
     ).toEqual([
@@ -169,20 +167,18 @@ describe("gallery anchor from the reader", () => {
     expect(navigations).toEqual([]);
   });
 
-  test("user input during the target fetch abandons the landing and removes the spacer", async () => {
+  test("user input during the target fetch abandons the landing", async () => {
     updateSetting("galleryInfiniteScroll", true);
     const target = deferred<{ items: GalleryThumb[]; next: string | null }>();
     setGalleryAnchor(GALLERY_URL, { kind: "reader-exit", pageNum: 55 });
     renderGalleryAt(host, data, ctx, {
       pageSource: () => target.promise,
     });
-    expect(host.querySelector(".gallery-anchor-spacer")).not.toBeNull();
 
     window.dispatchEvent(new Event("wheel"));
     target.resolve({ items: thumbs(51, 60), next: null });
     await drainFrames();
 
-    expect(host.querySelector(".gallery-anchor-spacer")).toBeNull();
     expect(scrolled).toEqual([]);
     expect(navigations).toEqual([]);
   });
@@ -200,7 +196,6 @@ describe("gallery anchor from the reader", () => {
 
     expect(navigations).toEqual([{ url: TARGET_URL, options: { replace: true } }]);
     expect(takeGalleryAnchor(GALLERY_URL)).toEqual({ kind: "paged-remount", pageNum: 55 });
-    expect(host.querySelector(".gallery-anchor-spacer")).toBeNull();
   });
 
   test("user input while appending abandons the landing", async () => {

@@ -47,9 +47,7 @@ describe("cellAfter", () => {
   });
 
   test("ignores children with no page of their own", () => {
-    const spacer = doc.createElement("div");
-    spacer.className = "gallery-anchor-spacer";
-    grid.append(spacer);
+    grid.append(doc.createElement("div"));
     const later = cell(26);
 
     expect(cellAfter(grid, 1)).toBe(later);

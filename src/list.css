@@ -227,10 +227,6 @@
 
 /* Placeholder held in the thumb grid while a distant anchor block is fetched ahead of its
    backfill: it spans the missing pages' estimated height and leaves once they are inserted. */
-.gallery-anchor-spacer {
-  grid-column: 1 / -1;
-}
-
 .thumb-cell {
   @apply flex flex-col;
   gap: 4px;

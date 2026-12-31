@@ -6,16 +6,15 @@
  * the address and cancelling the saved-position restore. What happens next depends on the anchor
  * kind (see `GalleryAnchor`): a block already shown is left to the restore unless the paged remount
  * still owes its scroll; a missing block is reached by appending pages in infinite mode — the
- * adjacent block sequentially, a distant block by fetching it directly first (behind a spacer
- * holding the missing pages' height) and backfilling the pages ahead of it — or by replacing to its
- * paged address (re-anchoring as `paged-remount`) in paged mode or when it lies before the shown
- * range.
+ * adjacent block sequentially, a distant block by fetching it directly first and backfilling the
+ * pages ahead of it — or by replacing to its paged address (re-anchoring as `paged-remount`) in
+ * paged mode or when it lies before the shown range.
  */
 
 import type { GalleryAnchor } from "../gallery-anchor";
 import { setGalleryAnchor } from "../gallery-anchor";
 import { zeroBasedPageUrl } from "../parse/url";
-import { el, watchUserInput } from "../ui/dom";
+import { watchUserInput } from "../ui/dom";
 import { requestFrame } from "../ui/frame";
 import type { PagedRegionHandle } from "../ui/infinite-scroll";
 import type { ViewContext } from "./context";
@@ -94,7 +93,6 @@ export function landGalleryAnchor({
       setGalleryAnchor(url, { kind: "paged-remount", pageNum: anchor.pageNum });
       navigate(zeroBasedPageUrl(url, blockIndex), { replace: true });
     };
-    let spacer: HTMLElement | null = null;
     try {
       let tile = findTile();
       const firstIndex = Math.floor((rangeStart - 1) / pageSize);
@@ -105,16 +103,9 @@ export function landGalleryAnchor({
         region !== null
       ) {
         // Distant block: fetch it directly (one request, or none from cache) instead of walking
-        // every intermediate page through the queue. A spacer holding the missing pages'
-        // estimated height keeps the document layout stable until the backfill inserts them
-        // ahead of the target; it shrinks page by page and leaves before the scroll.
-        const pageHeight = estimatedPageHeight();
-        spacer = el("div", { class: "gallery-anchor-spacer", "aria-hidden": "true" });
-        let missing = blockIndex - firstIndex - 1;
-        if (pageHeight > 0) {
-          spacer.style.height = `${pageHeight * missing}px`;
-        }
-        grid.append(spacer);
+        // every intermediate page through the queue. The grid holds one page meanwhile and grows
+        // as the backfill inserts the pages ahead of the target; the landing scrolls the block into
+        // view afterwards, so the intermediate layout never has to be held in place.
         const targetUrl = zeroBasedPageUrl(url, blockIndex);
         const pending = region.loadPage(targetUrl);
         if (pending === null) {
@@ -153,10 +144,6 @@ export function landGalleryAnchor({
           const start = index * pageSize + 1;
           if (grid.querySelector(`[data-page="${start}"]`) === null) {
             await backfillPage(index, start);
-          }
-          missing -= 1;
-          if (pageHeight > 0) {
-            spacer.style.height = `${pageHeight * Math.max(0, missing)}px`;
           }
         }
       } else if (tile === null && blockStart >= rangeStart) {
@@ -203,8 +190,6 @@ export function landGalleryAnchor({
         replaceToBlock();
         return;
       }
-      spacer?.remove();
-      spacer = null;
       tile = findTile();
       if (tile !== null && alive()) {
         await afterTwoFrames();
@@ -213,17 +198,7 @@ export function landGalleryAnchor({
         }
       }
     } finally {
-      spacer?.remove();
       stopWatching();
-    }
-
-    /** Height one shown thumbnail page occupies, for sizing the missing-pages spacer. */
-    function estimatedPageHeight(): number {
-      const shownPages = Math.max(
-        1,
-        Math.round(grid.querySelectorAll(".thumb-cell").length / pageSize),
-      );
-      return grid.getBoundingClientRect().height / shownPages;
     }
 
     /** Insert one intermediate page ahead of the target block, retrying transient refusals. */

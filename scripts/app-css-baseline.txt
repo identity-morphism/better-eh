@@ -278,7 +278,6 @@
 .fixed
 .flex
 .gallery-actions
-.gallery-anchor-spacer
 .gallery-comments
 .gallery-cover
 .gallery-cover.is-missing
