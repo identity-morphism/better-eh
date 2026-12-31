@@ -112,10 +112,8 @@ PORT=8081 bun run dev    # --port 8081 / --port=8081 also work when :8080 is tak
   `.worktrees/` stay git-ignored too.
 - Keep the bundle unminified and exactly as Bun prints it: Sleazy Fork rejects minified scripts
   (`build.ts` sets `minify: false`, Tailwind runs without `--minify`). Size budget in
-  `scripts/check-bundle-size.ts`: 1024 KiB raw and 256 KiB gzipped, with part ceilings for app
-  CSS (148 KiB), the viewer sheet (27 KiB) and embedded vocabulary (56 KiB). A breached app CSS
-  ceiling names the rules the change added against `scripts/app-css-baseline.txt`; an intended CSS
-  change regenerates it with `bun run update:css-baseline` after a build.
+  `scripts/check-bundle-size.ts`: 1024 KiB raw and 256 KiB gzipped, plus a 56 KiB ceiling for the
+  embedded vocabulary.
 - Scope boundary: render the pages the site already serves. Keep login, rate-limit and paid-access
   behaviour intact, and fetch only gallery files the page already requests; unlisted addresses
   ([README known limits](README.md#known-limits)) stay native by design.

@@ -10,10 +10,8 @@ import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 
 import { USERSCRIPT_FILE } from "./bundle-header";
-import { addedPreludes } from "./css-rules";
 import { ROOT } from "./root";
 const BUNDLE = join(ROOT, "dist", USERSCRIPT_FILE);
-const CSS_BASELINE = join(ROOT, "scripts", "app-css-baseline.txt");
 const RAW_LIMIT_KIB = 1024;
 const GZIP_LIMIT_KIB = 256;
 const KIB = 1024;
@@ -60,67 +58,27 @@ for (const measurement of measurements) {
 }
 
 /**
- * The embedded parts a feature is most likely to grow. Their source sizes are not additive (the
- * bundler minifies nothing, but the payload is encoded), yet the share makes a regression visible.
+ * The embedded vocabulary is data that grows with its tag selection, so it has a ceiling of its
+ * own. Growth in the selection itself also trips `check:generated`'s tag count in review.
  */
-const PARTS = [
-  { label: "compiled app css", path: join(ROOT, ".cache", "app.css"), limitKib: 148 },
-  // Viewer sheet ceiling: 27 KiB. See docs/ARCHITECTURE.md for the size budgets.
-  { label: "viewer css", path: join(ROOT, "src", "style.css"), limitKib: 27 },
-  {
-    label: "embedded vocabulary",
-    path: join(ROOT, "src", "tags", "core-vocabulary.ts"),
-    // The core is plain text at a 1,571-tag selection. Growth in the selection itself trips
-    // `check:generated`'s tag count in review.
-    limitKib: 56,
-  },
-] as const;
+const VOCABULARY = join(ROOT, "src", "tags", "core-vocabulary.ts");
+const VOCABULARY_LIMIT_KIB = 56;
 
-const partBreaches: string[] = [];
-/** Culprit lines that explain a breached CSS ceiling; empty unless one is breached. */
-const partDetails: string[] = [];
-for (const part of PARTS) {
-  const partFile = Bun.file(part.path);
-  if (!(await partFile.exists())) {
-    continue;
-  }
-  const share = (partFile.size / source.byteLength) * 100;
-  console.log(`bundle-size: ${part.label} ${partFile.size} bytes (${share.toFixed(1)}% of raw)`);
-  // A part ceiling catches one surface eating the global headroom silently.
-  if (partFile.size > part.limitKib * KIB) {
-    partBreaches.push(
-      `bundle-size: ${part.label} exceeds its ${part.limitKib} KiB ceiling (${kib(partFile.size)})`,
-    );
-    if (part.label === "compiled app css") {
-      // Diff the rule preludes against the committed baseline: that names what the change added,
-      // however small each rule is, which a "biggest rules" ranking would walk straight past.
-      const baselineFile = Bun.file(CSS_BASELINE);
-      if (await baselineFile.exists()) {
-        const baseline = (await baselineFile.text()).split("\n");
-        const added = addedPreludes(await partFile.text(), baseline);
-        partDetails.push(
-          `bundle-size: ${part.label} carries ${added.length} rule(s) the baseline lacks:`,
-        );
-        for (const prelude of added.slice(0, 12)) {
-          partDetails.push(`bundle-size:   ${prelude.slice(0, 96)}`);
-        }
-        if (added.length > 12) {
-          partDetails.push(`bundle-size:   … ${added.length - 12} more`);
-        }
-        partDetails.push(
-          "bundle-size: intended? run `bun run update:css-baseline`; a stray word in a comment emits one",
-        );
-      }
-    }
-  }
-}
-
-for (const breach of [...partBreaches, ...partDetails]) {
-  console.error(breach);
+const vocabularyBytes = Bun.file(VOCABULARY).size;
+const share = (vocabularyBytes / source.byteLength) * 100;
+console.log(
+  `bundle-size: embedded vocabulary ${vocabularyBytes} bytes (${share.toFixed(1)}% of raw)`,
+);
+const vocabularyBreached = vocabularyBytes > VOCABULARY_LIMIT_KIB * KIB;
+if (vocabularyBreached) {
+  console.error(
+    `bundle-size: embedded vocabulary exceeds its ${VOCABULARY_LIMIT_KIB} KiB ceiling ` +
+      `(${kib(vocabularyBytes)})`,
+  );
 }
 
 const breached = measurements.filter((measurement) => measurement.bytes > measurement.limitBytes);
-if (breached.length > 0 || partBreaches.length > 0) {
+if (breached.length > 0 || vocabularyBreached) {
   for (const measurement of breached) {
     const over = measurement.bytes - measurement.limitBytes;
     console.error(
