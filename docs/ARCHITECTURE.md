@@ -146,7 +146,7 @@ debugging, and the [README](../README.md) is the user manual.
   `toplist`, `torrents`, `home`, `news`, `my-tags` and `settings` render modules, composed from
   smaller owners (`context` for the shell contract, `favorites-selection`, and the `viewer-*` parts:
   `viewer-layout` for the layout menu, `viewer-shell` for the shell's element contract, ids, lookup and icon seeding, `viewer-keys` for
-  the keyboard, `viewer-gestures` for pointer input, `viewer-hud` and `viewer-slideshow`), and
+  the keyboard, `viewer-chrome` for which controls show, `viewer-gestures` for pointer input, `viewer-hud` and `viewer-slideshow`), and
   the `my-tags-*` parts: `my-tags-tagset`, `my-tags-fields`, `my-tags-panels`). The gallery composes `src/ui/gallery-tag-row.ts` for tags and keeps the
   header, grid and paging; its pager adds first/last links and a go-to-page field to the shared
   pager in both modes, the page keys turn a thumbnail page from anywhere in the grid (keeping the

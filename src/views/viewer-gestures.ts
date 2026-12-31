@@ -1,5 +1,5 @@
 /**
- * Reader pointer input: idle cursor, pinned chrome, tap and swipe navigation, pinch and pan.
+ * Reader pointer input: waking the chrome, tap and swipe navigation, pinch and pan.
  *
  * Mouse input never drives gestures: a mouse press belongs to the click-to-turn handler. One-finger
  * touch either swipes to another page or, while zoomed in fit-height, pans.
@@ -8,32 +8,11 @@
 import type { PageIntent, ReaderDirection } from "../reader-mode";
 import { getSettings } from "../settings";
 import type { ReadingDirection } from "../settings-schema";
-import { setCursorHidden } from "../view-mode";
 import type { ZoomController } from "../zoom";
+import { CHROME_SELECTOR, createViewerChrome, reachAt } from "./viewer-chrome";
+import type { ViewerChrome } from "./viewer-chrome";
 
-const HIDE_CURSOR_AFTER = 3000;
 const SWIPE_MIN = 50;
-
-/** Controls that are only hit while the chrome shows; using one keeps it up. */
-const CHROME = "#hud, #page-nav, #page-info, #hud-counter, #thumb-rail, #hud-layout-menu";
-
-/**
- * Which chrome a mouse at this point is reaching for: each group shows only near its own edge, so
- * the middle of the page stays clear.
- */
-function zoneAt(x: number, y: number): string {
-  const zones: string[] = [];
-  if (y < 120) {
-    zones.push("top");
-  }
-  if (x < 150 || x > window.innerWidth - 150) {
-    zones.push("sides");
-  }
-  if (y > window.innerHeight - 190) {
-    zones.push("bottom");
-  }
-  return zones.join(" ");
-}
 
 /** Everything the gesture handlers need from the mount. */
 export interface ViewerGestureDeps {
@@ -51,45 +30,17 @@ export interface ViewerGestureDeps {
   go: (direction: ReaderDirection) => void;
 }
 
-/** Live gesture state the mount still reads: the cursor and its wake-up. */
-export interface ViewerGestures {
-  /** Show the cursor and chrome, or only the named `zone` of it, and restart the idle timer. */
-  showCursor(zone?: string | null): void;
-  /** Whether the idle timer has hidden the cursor. */
-  cursorHidden(): boolean;
-}
-
 /** Wire every pointer listener on the reader element; cleanup rides the mount signal. */
-export function createViewerGestures(deps: ViewerGestureDeps): ViewerGestures {
+export function createViewerGestures(deps: ViewerGestureDeps): ViewerChrome {
   const { reader, signal, zoom } = deps;
-  let chromePinned = false;
-  let cursorHidden = false;
-  let cursorTimer: number | undefined;
+  const chrome = createViewerChrome(reader, signal);
 
-  const hideCursor = (): void => {
-    if (chromePinned) {
-      return;
-    }
-    cursorHidden = true;
-    setCursorHidden(document.body, true);
-  };
-  const showCursor = (zone: string | null = null): void => {
-    if (zone === null) {
-      delete document.body.dataset.zone;
-    } else {
-      document.body.dataset.zone = zone;
-    }
-    cursorHidden = false;
-    setCursorHidden(document.body, false);
-    clearTimeout(cursorTimer);
-    cursorTimer = window.setTimeout(hideCursor, HIDE_CURSOR_AFTER);
-  };
   // Only a real mouse wakes the chrome by moving or pressing. A finger turns pages without it, so
   // the artwork stays clear; browsers also emit compatibility mouse events after a tap, which is
   // why these listen for pointer events and check the type.
   const wakeForMouse = (event: PointerEvent): void => {
     if (event.pointerType !== "touch" && event.pointerType !== "pen") {
-      showCursor(zoneAt(event.clientX, event.clientY));
+      chrome.wake(reachAt(event.clientX, event.clientY));
     }
   };
   let touched = false;
@@ -103,43 +54,14 @@ export function createViewerGestures(deps: ViewerGestureDeps): ViewerGestures {
         return;
       }
       // Restart the idle timer while a finger is using the controls.
-      if (!cursorHidden && event.target instanceof Element && event.target.closest(CHROME)) {
-        showCursor();
+      const { target } = event;
+      if (!chrome.idle() && target instanceof Element && target.closest(CHROME_SELECTOR)) {
+        chrome.wake();
       }
     },
     { capture: true, signal },
   );
-  reader.addEventListener("wheel", () => showCursor("bottom"), { passive: true, signal });
-  showCursor();
-
-  // Keyboard focus must never lose its control to the idle fade: a focused HUD control
-  // becoming `visibility:hidden` drops focus to <body> and restarts the next Tab at the top.
-  reader.addEventListener("focusin", () => showCursor(), { signal });
-
-  const toggleChrome = (): void => {
-    // A mouse pins or unpins; a tap shows or hides, because a finger has no hover to dismiss with.
-    chromePinned = touched ? cursorHidden : !chromePinned;
-    document.body.classList.toggle("hud-pinned", chromePinned);
-    if (chromePinned) {
-      clearTimeout(cursorTimer);
-      cursorHidden = false;
-      setCursorHidden(document.body, false);
-    } else if (touched) {
-      clearTimeout(cursorTimer);
-      hideCursor();
-    } else {
-      showCursor();
-    }
-  };
-  signal.addEventListener(
-    "abort",
-    () => {
-      clearTimeout(cursorTimer);
-      delete document.body.dataset.zone;
-      document.body.classList.remove("hud-pinned");
-    },
-    { once: true },
-  );
+  reader.addEventListener("wheel", () => chrome.wake(["bottom"]), { passive: true, signal });
 
   let suppressClick = false;
   let swipeStart: { x: number; y: number } | null = null;
@@ -287,7 +209,7 @@ export function createViewerGestures(deps: ViewerGestureDeps): ViewerGestures {
       const ratio = event.clientX / Math.max(1, window.innerWidth);
       const intent = deps.clickIntent(ratio, getSettings().readingDirection);
       if (intent === "toggle") {
-        toggleChrome();
+        chrome.toggle(touched);
       } else {
         deps.go(intent);
       }
@@ -295,8 +217,5 @@ export function createViewerGestures(deps: ViewerGestureDeps): ViewerGestures {
     { signal },
   );
 
-  return {
-    showCursor,
-    cursorHidden: () => cursorHidden,
-  };
+  return chrome;
 }

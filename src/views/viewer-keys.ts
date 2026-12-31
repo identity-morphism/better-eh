@@ -14,6 +14,7 @@ import type { ReaderEnd } from "../reader-navigation";
 import { getSettings, isKey, updateSetting } from "../settings";
 import { isEditableTarget } from "../ui/dom";
 import type { ZoomController } from "../zoom";
+import type { ChromeGroup } from "./viewer-chrome";
 
 /** Everything the key handler needs from the mount. */
 export interface ViewerKeyDeps {
@@ -21,8 +22,8 @@ export interface ViewerKeyDeps {
   zoom: ZoomController;
   /** Whether the vertical stack owns the layout right now. */
   continuous: () => boolean;
-  /** Wake the chrome; `zone` names the only part to show. */
-  showCursor: (zone: string | null) => void;
+  /** Wake the chrome; `reach` names the only groups to show, or null for all. */
+  wakeChrome: (reach: readonly ChromeGroup[] | null) => void;
   /** Close whichever panel is open, reporting whether one was. */
   dismissPanel: () => boolean;
   cycleLayout: () => void;
@@ -72,7 +73,7 @@ export function installViewerKeys(deps: ViewerKeyDeps): void {
       }
 
       // A page turn by key only needs the counter; Tab has to reach every control.
-      deps.showCursor(event.key === "Tab" ? null : "bottom");
+      deps.wakeChrome(event.key === "Tab" ? null : ["bottom"]);
 
       if (zoom.handleKey(event, getSettings().fitHeight)) {
         return;

@@ -630,6 +630,14 @@ describe("mountViewer", () => {
     expect(jumpGroup?.textContent).toContain("End");
   });
 
+  /** A mouse in mid-page reaches for no group, so only a pinned chrome still shows. */
+  const pinned = (): boolean => {
+    const move = new Event("pointermove");
+    Object.assign(move, { pointerType: "mouse", clientX: 500, clientY: 400 });
+    window.dispatchEvent(move);
+    return document.body.dataset.chrome === "top sides bottom";
+  };
+
   test("click zones navigate and the middle pins the chrome", () => {
     const data = page();
     active = harness();
@@ -643,9 +651,9 @@ describe("mountViewer", () => {
     expect(active.navigations.at(-1)?.url).toBe(data.prevHref ?? "");
 
     dispatchClick(reader, { clientX: 500 });
-    expect(document.body.classList.contains("hud-pinned")).toBe(true);
+    expect(pinned()).toBe(true);
     dispatchClick(reader, { clientX: 500 });
-    expect(document.body.classList.contains("hud-pinned")).toBe(false);
+    expect(pinned()).toBe(false);
   });
 
   test("the layout menu and its key change the reader's layout, and Escape closes the menu", () => {
@@ -683,7 +691,7 @@ describe("mountViewer", () => {
     expect(hidden()).toBe(true);
     tap();
     expect(hidden()).toBe(false);
-    expect(document.body.classList.contains("hud-pinned")).toBe(true);
+    expect(pinned()).toBe(true);
   });
 
   test("spread mode loads the facing page and skips it when navigating", async () => {
@@ -753,7 +761,7 @@ describe("mountViewer", () => {
 
     expect(active.navigations).toEqual([]);
     expect(state.toasts).toEqual([]);
-    expect(document.body.classList.contains("hud-pinned")).toBe(false);
+    expect(pinned()).toBe(false);
   });
 
   test("a failed facing page falls back to a single slot", async () => {
@@ -975,7 +983,7 @@ describe("mountViewer", () => {
     const spread = host.querySelector("#spread-img");
     expect(spread?.hasAttribute("src") ?? false).toBe(false);
     expect(state.prefetchCancels).toBe(1);
-    expect(document.body.classList.contains("hud-pinned")).toBe(false);
+    expect(pinned()).toBe(false);
   });
 
   test("the gallery link uses history when the reader came from the gallery", () => {

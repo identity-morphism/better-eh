@@ -305,7 +305,7 @@ export function mountViewer(
     log("rendered", data.counterText);
   }
 
-  const gestures = createViewerGestures({
+  const chrome = createViewerGestures({
     reader: ui.elReader,
     signal: ctx.signal,
     zoom,
@@ -317,7 +317,7 @@ export function mountViewer(
   applyViewMode(document.body, {
     viewer: true,
     fitHeight: getSettings().fitHeight,
-    cursorHidden: gestures.cursorHidden(),
+    cursorHidden: chrome.idle(),
     readerMode: getSettings().readerMode,
     readingDirection: getSettings().readingDirection,
   });
@@ -332,7 +332,7 @@ export function mountViewer(
     applyViewMode(document.body, {
       viewer: true,
       fitHeight: settings.fitHeight,
-      cursorHidden: gestures.cursorHidden(),
+      cursorHidden: chrome.idle(),
       readerMode: settings.readerMode,
       readingDirection: settings.readingDirection,
     });
@@ -557,7 +557,7 @@ export function mountViewer(
     signal: ctx.signal,
     zoom,
     continuous: () => navigation.continuous,
-    showCursor: (zone) => gestures.showCursor(zone),
+    wakeChrome: (reach) => chrome.wake(reach),
     dismissPanel: () => {
       const helpOpen = !ui.elHelp.hasAttribute("hidden");
       if (helpOpen) {

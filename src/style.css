@@ -82,8 +82,9 @@ body.fit-w #main-img,
 }
 
 /* ------------------------------------------------------------------- HUD
- * Overlays follow the idle state (`body.no-cursor`), not `:hover`, which would leave them
- * invisible on touch and swallow page-turn clicks while hidden. */
+ * Which groups show is computed in `views/viewer-chrome.ts` and written to `body[data-chrome]`,
+ * not left to `:hover`, which would leave them invisible on touch and swallow page-turn clicks
+ * while hidden. */
 
 #hud {
   position: fixed;
@@ -245,32 +246,15 @@ body.eh-viewer .meta-item {
   cursor: default;
 }
 
-body:not(.no-cursor) #hud,
-body:not(.no-cursor) #page-info,
-body:not(.no-cursor) #page-nav,
-body:not(.no-cursor) #hud-counter,
-body:not(.no-cursor) #thumb-rail,
-body.hud-pinned #hud,
-body.hud-pinned #page-info,
-body.hud-pinned #page-nav,
-body.hud-pinned #hud-counter,
-body.hud-pinned #thumb-rail {
+body[data-chrome~="top"] #hud,
+body[data-chrome~="sides"] #page-nav,
+body[data-chrome~="bottom"] :is(#hud-counter, #page-info, #thumb-rail) {
   opacity: 1;
   /* Visibility also decides whether a hidden control can take keyboard focus. */
   visibility: visible;
 }
-body:not(.no-cursor) #hud-gallery,
-body:not(.no-cursor) #hud-slideshow,
-body:not(.no-cursor) #hud-thumbs,
-body:not(.no-cursor) #hud-layout,
-body:not(.no-cursor) #hud-help-btn,
-body:not(.no-cursor) #page-nav button,
-body.hud-pinned #hud-gallery,
-body.hud-pinned #hud-slideshow,
-body.hud-pinned #hud-thumbs,
-body.hud-pinned #hud-layout,
-body.hud-pinned #hud-help-btn,
-body.hud-pinned #page-nav button {
+body[data-chrome~="top"] :is(#hud-gallery, #hud-slideshow, #hud-thumbs, #hud-layout, #hud-help-btn),
+body[data-chrome~="sides"] #page-nav button {
   pointer-events: auto;
 }
 
@@ -555,15 +539,6 @@ body.hud-pinned #page-nav button {
 
 #hud-thumbs[aria-pressed="true"] {
   border-color: var(--color-fg);
-}
-
-/* Each group of chrome answers only to a mouse near its own edge. Keyboard focus keeps one up. */
-body[data-zone]:not(.hud-pinned, [data-zone~="top"]) #hud:not(:has(:focus-visible)),
-body[data-zone]:not(.hud-pinned, [data-zone~="sides"]) #page-nav:not(:has(:focus-visible)),
-body[data-zone]:not(.hud-pinned, [data-zone~="bottom"])
-  :is(#hud-counter, #page-info, #thumb-rail):not(:focus-visible, :has(:focus-visible)) {
-  opacity: 0;
-  visibility: hidden;
 }
 
 /* Bright artwork swallows bare text, so the counter and file links carry the controls' scrim. */
