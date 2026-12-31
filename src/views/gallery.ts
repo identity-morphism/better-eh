@@ -55,6 +55,7 @@ import type { TagRow, TagRowActions } from "../ui/gallery-tag-row";
 import { createPagedRegion } from "../ui/infinite-scroll";
 import type { PagedRegionHandle } from "../ui/infinite-scroll";
 import type { PageSource } from "../ui/page-cursor";
+import { installPageKeys } from "../ui/page-keys";
 import { pager } from "../ui/pager";
 import { paintReadLaterButton } from "../ui/result-card";
 import { createScrollNav } from "../ui/scroll-nav";
@@ -216,6 +217,15 @@ function readAction(data: GalleryData): { href: string; label: string } | null {
   }
 
   return { href: zeroBasedPageUrl(url.href, 0), label: "Start from page 1" };
+}
+
+/**
+ * The reader address the read key opens: the saved reading position when there is one, else the
+ * first thumbnail on screen. The key always opens the reader, unlike the primary control, which
+ * offers "Start from page 1" on a later thumbnail page.
+ */
+function readTarget(data: GalleryData): string | null {
+  return liveLastPage(getLibraryEntry(data.url))?.url ?? data.thumbs[0]?.href ?? null;
 }
 
 /**
@@ -843,6 +853,30 @@ export function renderGallery(
   }
 
   if (emptyThumbs === null) {
+    installPageKeys(ctx.signal, {
+      next: () => {
+        // Infinite mode extends the grid in place; paged mode follows the site's own next link.
+        if (getSettings().galleryInfiniteScroll) {
+          void region?.loadNext();
+          return;
+        }
+        if (data.nextHref !== null) {
+          ctx.navigate(data.nextHref);
+        }
+      },
+      // Appends cannot be taken back, so Previous is always the previous thumbnail page.
+      prev: () => {
+        if (data.prevHref !== null) {
+          ctx.navigate(data.prevHref);
+        }
+      },
+      read: () => {
+        const target = readTarget(data);
+        if (target !== null) {
+          ctx.navigate(target);
+        }
+      },
+    });
     host.append(
       createScrollNav({
         signal: ctx.signal,

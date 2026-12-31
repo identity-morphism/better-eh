@@ -136,9 +136,10 @@ debugging, and the [README](../README.md) is the user manual.
   account cookie.
 - **`src/settings-schema.ts`**: the single declaration of every scalar preference (default,
   control, bounds, hint); the store, panel, validation and import/export derive from it.
-  **`src/keymap-schema.ts`** declares every bindable reader action with its factory defaults and
-  the one key normalization (modifiers and combinations rejected) that stored salvage, capture
-  and import share; `src/settings.ts` tests a keyboard event against the current bindings
+  **`src/keymap-schema.ts`** declares every bindable action with the view it fires in and its
+  factory defaults, plus the one key normalization (modifiers and combinations rejected) that stored
+  salvage, capture and import share. A key may serve two actions only when no view handles both,
+  which is what lets `F` toggle fit-height in the reader and open the reader from a gallery; `src/settings.ts` tests a keyboard event against the current bindings
   (`isKey`).
 - **`src/log.ts` / `src/menu.ts`**: debug logging and the userscript-menu commands (toggles,
   keymap reset, tag-data refresh/clear).
@@ -149,7 +150,8 @@ debugging, and the [README](../README.md) is the user manual.
   the keyboard, `viewer-gestures` for pointer input, `viewer-hud`, `viewer-slideshow` and
   `viewer-strip`; the `my-tags-*` parts: `my-tags-tagset`, `my-tags-fields`, `my-tags-panels`). The gallery composes `src/ui/gallery-tag-row.ts` for tags and keeps the
   header, grid and paging; its pager adds first/last links and a go-to-page field to the shared
-  pager in both modes, and infinite mode adds fixed side arrows that scroll to the top and bottom
+  pager in both modes, the page keys turn a thumbnail page from anywhere in the grid (keeping the
+  reader's place) and open the reader on the saved page, and infinite mode adds fixed side arrows that scroll to the top and bottom
   of the appended grid; leaving the reader anchors its next mount on that page's thumbnail
   block (`gallery-anchor-landing.ts` over the `src/gallery-anchor.ts` pending anchor): an
   adjacent block appends sequentially in infinite mode, a distant one is fetched target-first and
@@ -184,7 +186,9 @@ debugging, and the [README](../README.md) is the user manual.
   the view places it by the page's own order, which puts a backfilled page ahead of the later
   block it belongs before); `page-cursor` (sequential fetching with the
   chain recomputed around out-of-order page fetches, seen-key dedupe, visited-URL loop
-  detection) under infinite scroll and continuous reading;
+  detection) under infinite scroll and continuous reading; one page-key handler (`page-keys`)
+  shared by the gallery and the feeds, which turns a page with the reader's own bindings and opens
+  the reader from a gallery;
   empty/error panel (`state-panel`); sticky chrome measurer (`sticky`); jump row (`jump-row`); the
   rAF coalescing seam (`frame`); the listing header and page scaffold (`page-scaffold`); the
   reader's prefetch strip (`prefetch-strip`) and

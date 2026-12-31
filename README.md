@@ -97,6 +97,8 @@ Press `?` in the reader to list the shortcuts there.
 | `Ctrl`/`Cmd` + `+`/`-`, `Ctrl` + scroll · `Ctrl`/`Cmd` + `0` | Zoom in/out · Reset zoom          |
 | `G` · `Home` / `End`                                         | Go to page · First / last page    |
 | `Q` / `Esc`                                                  | Return to gallery                 |
+| `F` (in a gallery)                                           | Open or resume the reader         |
+| `D` / `→` · `A` / `←` (in a gallery or feed)                 | Next / previous page of results   |
 | `Ctrl`/`Cmd` + `K`                                           | Focus search                      |
 
 <details>
@@ -112,7 +114,10 @@ Press `?` in the reader to list the shortcuts there.
 | Click middle 40%            | Pin/unpin HUD and page buttons                                                                         |
 | Swipes, chevron buttons     | Turn pages                                                                                             |
 
-`↓`/`↑` (and `W`/`S`) scroll in natural-width and continuous modes. They pan the image when zoomed in fit-height. In fit-height single or spread mode at 1× they do nothing. `Esc` closes the help panel first when it is open. Zoom in and out need fit-height mode, so press `F` first if needed. Reset zoom works in any mode. The letter, arrow, `?`, `Home`, `End`, `Q` and `Esc` keys can be rebound in settings. `Space`, `Shift`+`Space` and the `Ctrl`/`Cmd` zoom keys are fixed.
+`↓`/`↑` (and `W`/`S`) scroll in natural-width and continuous modes. They pan the image when zoomed in fit-height. In fit-height single or spread mode at 1× they do nothing. `Esc` closes the help panel first when it is open. Zoom in and out need fit-height mode, so press `F` first if needed. Reset zoom works in any mode. In a gallery or a result feed, `D`/`→` and `A`/`←` turn pages from anywhere in the grid, and `F`
+opens or resumes the reader there. Those are the reader's own bindings, so one keymap covers both;
+`F` keeps toggling fit-height once you are in the reader, because the two actions never share a
+view. The letter, arrow, `?`, `Home`, `End`, `Q` and `Esc` keys can be rebound in settings. `Space`, `Shift`+`Space` and the `Ctrl`/`Cmd` zoom keys are fixed.
 
 In the search field, `ArrowDown`/`ArrowUp`, `Home`/`End` and `PageUp`/`PageDown` move through suggestions. `ArrowLeft`/`ArrowRight` do not move. `Enter` applies a suggestion or submits the search. `Tab` and `Esc` close the suggestions. Holding `Ctrl`/`Cmd` while choosing a suggestion inserts an exclusion.
 

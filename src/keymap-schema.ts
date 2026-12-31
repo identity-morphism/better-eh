@@ -1,26 +1,39 @@
 import { isRecord } from "./guards";
 
 /**
- * Every bindable action, its label, and its factory defaults. `KeyAction` and `KeyMap` derive from
- * this table, so an action missing from a keymap is a compile error.
+ * Which view an action fires in. Two actions may share one key only when no view handles both,
+ * which is what lets `F` toggle fit-height in the reader and open the reader from a gallery.
+ */
+export type KeyScope = "reader" | "gallery" | "any";
+
+/**
+ * Every bindable action, its label, the view it fires in, and its factory defaults. `KeyAction` and
+ * `KeyMap` derive from this table, so an action missing from a keymap is a compile error.
  */
 export const KEY_ACTIONS = [
-  { action: "next", label: "Next page", defaults: ["D", "ARROWRIGHT"] },
-  { action: "prev", label: "Previous page", defaults: ["A", "ARROWLEFT"] },
-  { action: "fit", label: "Toggle fit / natural width", defaults: ["F"] },
-  { action: "gallery", label: "Back to gallery", defaults: ["Q", "ESCAPE"] },
-  { action: "up", label: "Scroll up", defaults: ["W", "ARROWUP"] },
-  { action: "down", label: "Scroll down", defaults: ["S", "ARROWDOWN"] },
-  { action: "reload", label: "Reload image", defaults: ["R"] },
-  { action: "help", label: "Toggle shortcuts", defaults: ["?"] },
-  { action: "first", label: "First page", defaults: ["HOME"] },
-  { action: "last", label: "Last page", defaults: ["END"] },
-  { action: "jump", label: "Go to page", defaults: ["G"] },
+  { action: "next", label: "Next page", scope: "any", defaults: ["D", "ARROWRIGHT"] },
+  { action: "prev", label: "Previous page", scope: "any", defaults: ["A", "ARROWLEFT"] },
+  { action: "read", label: "Open the reader from a gallery", scope: "gallery", defaults: ["F"] },
+  { action: "fit", label: "Toggle fit / natural width", scope: "reader", defaults: ["F"] },
+  { action: "gallery", label: "Back to gallery", scope: "reader", defaults: ["Q", "ESCAPE"] },
+  { action: "up", label: "Scroll up", scope: "reader", defaults: ["W", "ARROWUP"] },
+  { action: "down", label: "Scroll down", scope: "reader", defaults: ["S", "ARROWDOWN"] },
+  { action: "reload", label: "Reload image", scope: "reader", defaults: ["R"] },
+  { action: "help", label: "Toggle shortcuts", scope: "reader", defaults: ["?"] },
+  { action: "first", label: "First page", scope: "reader", defaults: ["HOME"] },
+  { action: "last", label: "Last page", scope: "reader", defaults: ["END"] },
+  { action: "jump", label: "Go to page", scope: "reader", defaults: ["G"] },
 ] as const satisfies ReadonlyArray<{
   action: string;
   label: string;
+  scope: KeyScope;
   defaults: readonly string[];
 }>;
+
+/** Whether two actions can fire in the same view, which makes one key bound to both ambiguous. */
+export function scopesOverlap(a: KeyScope, b: KeyScope): boolean {
+  return a === "any" || b === "any" || a === b;
+}
 
 /** Every action the reader can bind. */
 export type KeyAction = (typeof KEY_ACTIONS)[number]["action"];

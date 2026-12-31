@@ -27,6 +27,7 @@ import {
   setSearchQuery,
   subscribeSearchDraft,
 } from "../search-draft";
+import { getSettings } from "../settings";
 import { FRONT_PATH } from "../site";
 import type { ListItem, ListPageData } from "../types";
 import { createCardGrid } from "../ui/card-grid";
@@ -43,6 +44,7 @@ import {
 import { createSelect } from "../ui/form-controls";
 import { createPagedRegion } from "../ui/infinite-scroll";
 import type { PageSource } from "../ui/page-cursor";
+import { installPageKeys } from "../ui/page-keys";
 import { listHeader } from "../ui/page-scaffold";
 import { pager } from "../ui/pager";
 import { renderQuickTags } from "../ui/quick-tags";
@@ -644,7 +646,7 @@ export function renderList(
   const pageSource = deps.pageSource;
 
   if (empty === null) {
-    createPagedRegion<ListItem>({
+    const region = createPagedRegion<ListItem>({
       signal: ctx.signal,
       registerAdvance: ctx.registerPageAdvance,
       next: nextHref,
@@ -688,6 +690,25 @@ export function renderList(
       },
       placeSentinel: (node) => footer.append(node),
       onSync: syncCount,
+    });
+    installPageKeys(ctx.signal, {
+      next: () => {
+        // Infinite mode appends the next page of results; paged mode follows the site's next link.
+        if (getSettings().listInfiniteScroll) {
+          void region.loadNext();
+          return;
+        }
+        if (nextHref !== null) {
+          ctx.navigate(nextHref);
+        }
+      },
+      prev: () => {
+        if (data.prevHref !== null) {
+          ctx.navigate(data.prevHref);
+        }
+      },
+      // A feed has no gallery of its own to read.
+      read: null,
     });
     host.append(
       createScrollNav({

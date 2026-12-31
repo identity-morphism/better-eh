@@ -253,6 +253,33 @@ describe("renderList", () => {
     );
   });
 
+  test("the page keys turn the feed in paged mode", () => {
+    const url = new URL("https://e-hentai.org/?f_search=x");
+    Object.assign(globalThis, { location: url });
+    renderList(
+      host,
+      {
+        ...ONE,
+        url: url.href,
+        prevHref: "/?f_search=x&prev=1",
+        nextHref: "/?f_search=x&next=100",
+      },
+      parseSearchQuery(url),
+      viewContext({ navigate: (next) => navigations.push(next) }),
+    );
+    updateSetting("listInfiniteScroll", false);
+
+    const forward = new Event("keydown", { bubbles: true, cancelable: true });
+    Object.assign(forward, { key: "d", ctrlKey: false, metaKey: false, altKey: false });
+    document.dispatchEvent(forward);
+    expect(navigations).toEqual(["/?f_search=x&next=100"]);
+
+    const back = new Event("keydown", { bubbles: true, cancelable: true });
+    Object.assign(back, { key: "ArrowLeft", ctrlKey: false, metaKey: false, altKey: false });
+    document.dispatchEvent(back);
+    expect(navigations).toEqual(["/?f_search=x&next=100", "/?f_search=x&prev=1"]);
+  });
+
   test("seek navigates from the current page without a numbered strip", () => {
     const url = new URL("https://e-hentai.org/?f_search=x&next=123");
     Object.assign(globalThis, { location: url });

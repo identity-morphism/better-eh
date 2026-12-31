@@ -342,6 +342,35 @@ describe("renderUserscriptSettings", () => {
   });
 });
 
+describe("keymap conflicts", () => {
+  test("one key may serve actions that never share a view", () => {
+    // F toggles fit-height in the reader and opens the reader from a gallery, so both keep it.
+    const result = parseSettingsJson(serializeSettings(DEFAULT_SETTINGS));
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) {
+      throw new Error(result.error);
+    }
+    expect(result.settings.keymap.read).toEqual(["F"]);
+    expect(result.settings.keymap.fit).toEqual(["F"]);
+  });
+
+  test("one key on two actions in the same view is still rejected", () => {
+    const collide = {
+      ...DEFAULT_SETTINGS,
+      keymap: { ...DEFAULT_SETTINGS.keymap, read: ["D"] },
+    };
+
+    const result = parseSettingsJson(serializeSettings(collide));
+
+    expect(result.ok).toBe(false);
+    if (result.ok) {
+      throw new Error("expected the shared key to be rejected");
+    }
+    expect(result.error).toContain('"D"');
+  });
+});
+
 describe("parseSettingsJson", () => {
   test("accepts the exported envelope and clamps numbers to their ranges", () => {
     const result = parseSettingsJson(

@@ -13,6 +13,7 @@ import {
   KEY_ACTIONS,
   MAX_KEYS_PER_ACTION,
   normalizeKey,
+  scopesOverlap,
 } from "../keymap-schema";
 import type { KeyAction, KeyMap } from "../keymap-schema";
 import { DEFAULT_SETTINGS } from "../settings";
@@ -58,8 +59,14 @@ export function assignKey(
   if (keymap[action].includes(key)) {
     return { ok: true, keymap, movedFrom: null, duplicate: true };
   }
+  // Only an action that can fire in the same view conflicts: the reader's fit key and the
+  // gallery's open-reader key may both be `F`.
+  const scope = KEY_ACTIONS.find((candidate) => candidate.action === action)?.scope ?? "any";
   const other = KEY_ACTIONS.find(
-    (candidate) => candidate.action !== action && keymap[candidate.action].includes(key),
+    (candidate) =>
+      candidate.action !== action &&
+      scopesOverlap(scope, candidate.scope) &&
+      keymap[candidate.action].includes(key),
   )?.action;
   if (mode === "reject" && other !== undefined) {
     return { ok: false, reason: "conflict", other };
