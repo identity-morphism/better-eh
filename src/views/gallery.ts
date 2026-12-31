@@ -186,6 +186,26 @@ function siteActionRail(items: readonly ActionMenuItem[]): HTMLElement {
   return rail;
 }
 
+/**
+ * The first cell already showing a page after `label`, which an appended page belongs ahead of.
+ *
+ * Placement follows the thumbnails' own labels instead of the caller's word: a page fetched out of
+ * order lands in page order whether the sentinel walked to it or an anchor landing asked for it
+ * directly, and a sequential append finds nothing later and lands at the end.
+ */
+export function cellAfter(grid: HTMLElement, label: number): HTMLElement | null {
+  for (const child of grid.children) {
+    if (!(child instanceof HTMLElement)) {
+      continue;
+    }
+    const page = child.dataset.page;
+    if (page !== undefined && Number(page) > label) {
+      return child;
+    }
+  }
+  return null;
+}
+
 function readAction(data: GalleryData): { href: string; label: string } | null {
   const url = new URL(data.url);
   const page = Number.parseInt(url.searchParams.get("p") ?? "0", 10) || 0;
@@ -784,21 +804,18 @@ export function renderGallery(
         }
         return deps.pageSource(url, signal);
       },
-      append: (thumbs, beforeKey) => {
+      append: (thumbs) => {
         const cells = thumbs.map((thumb) => thumbTile(thumb, false).cell);
-        // A backfill belongs ahead of its already-appended successor block; anything else
-        // (sequential appends, a target page) lands at the grid's end.
-        const successor =
-          beforeKey === undefined
-            ? null
-            : grid.querySelector<HTMLElement>(`[data-page="${beforeKey}"]`);
+        const first = thumbs[0]?.label;
+        // A page belongs ahead of the first cell that already shows a later page, which is what a
+        // backfill after a target-first landing needs; otherwise it lands at the grid's end.
+        const successor = first === undefined ? null : cellAfter(grid, first);
         if (successor !== null) {
           successor.before(...cells);
         } else {
           grid.append(...cells);
         }
         enhanceTiles(cells);
-        const first = thumbs[0]?.label;
         if (first !== undefined) {
           let last = first;
           for (const thumb of thumbs) {

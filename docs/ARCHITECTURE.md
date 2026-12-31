@@ -169,7 +169,9 @@ debugging, and the [README](../README.md) is the user manual.
   the full-profile backup's file shape, parse and collect/merge (`backup.ts`, over each data
   module's own export/merge); shared pager and paged region in `infinite-scroll` (append registry,
   pager/sentinel swap, per-view infinite-scroll settings, and the handle a view drives to append
-  on demand, including named-page fetches for seeks); page-cursor (sequential fetching with the
+  on demand, including named-page fetches for seeks; a fetch never says where its page goes, so
+  the view places it by the page's own order, which puts a backfilled page ahead of the later
+  block it belongs before); page-cursor (sequential fetching with the
   chain recomputed around out-of-order page fetches, seen-key dedupe, visited-URL loop
   detection) under infinite scroll and continuous reading;
   empty/error panel; sticky chrome measurer; jump row; the rAF coalescing seam (`frame`); the

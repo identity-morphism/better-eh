@@ -230,7 +230,7 @@ export function landGalleryAnchor({
     async function backfillPage(index: number, start: number): Promise<void> {
       const pageUrl = zeroBasedPageUrl(url, index);
       for (let attempt = 0; attempt < STALL_FRAMES && alive(); attempt += 1) {
-        const pending = region?.loadPage(pageUrl, String(blockStart)) ?? null;
+        const pending = region?.loadPage(pageUrl) ?? null;
         if (pending !== null) {
           await pending;
         }
