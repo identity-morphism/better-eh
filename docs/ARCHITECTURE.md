@@ -17,7 +17,9 @@ debugging, and the [README](../README.md) is the user manual.
   through the same context (the lifecycle owns the suppression, beside the restore it stops).
   It hides the document until the shell is ready, strips the site's ad
   loader (`src/site-ads.ts`), warms the tag vocabulary at idle, and reports refused storage
-  writes once.
+  writes once. A link starts at the top unless it is a page turn inside the gallery already
+  showing: that keeps the reader's place, which the mount has to restore because emptying the
+  host clamps the offset away.
 - **`src/view-lifecycle.ts`**: the one mount/teardown sequence: close panels, abort the previous
   view, reset view mode, dispose sticky tracking, clear the host, render, title, start sticky
   tracking, focus and scroll restore. Dependencies default from the host globals; scroll

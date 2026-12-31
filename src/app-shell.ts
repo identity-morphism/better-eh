@@ -67,6 +67,22 @@ export function isFragmentOnlyChange(current: string, next: string): boolean {
  * reads the browser globals directly, like every view; only the route table is injected, so tests
  * can serve fixture pages instead of fetching.
  */
+/**
+ * Whether a link is a page turn inside the gallery the reader is already reading.
+ *
+ * Paging through a gallery's thumbnails changes the address but not the view, so the reader keeps
+ * the position they clicked from. Any other link is a new page and starts at the top, and a history
+ * move to an earlier entry restores that entry's own saved position instead.
+ */
+function turnsPage(from: Route | null, to: Route): boolean {
+  if (from?.kind !== "gallery" || to.kind !== "gallery") {
+    return false;
+  }
+  const was = galleryIdentity(from.url);
+  const now = galleryIdentity(to.url);
+  return was !== null && now !== null && was.gid === now.gid && was.token === now.token;
+}
+
 export function createAppShell(routeView: (route: Route) => RouteView<unknown>): AppShell {
   const doc = document;
   const viewWindow = window;
@@ -452,14 +468,15 @@ export function createAppShell(routeView: (route: Route) => RouteView<unknown>):
     route: Route,
     view: RouteView<unknown>,
     data: unknown,
-    scrollY: number | null,
+    scrollY: number | null | undefined,
     focus = false,
     anchor: ScrollAnchor | null = null,
   ): void {
     lifecycle.mount({
       route,
       title: view.title(data),
-      scrollY,
+      // Omitting the position is what tells the lifecycle to leave the scroll where it is.
+      ...(scrollY === undefined ? {} : { scrollY }),
       scrollAnchor: anchor,
       focus,
       render: (host, signal) => {
@@ -560,7 +577,7 @@ export function createAppShell(routeView: (route: Route) => RouteView<unknown>):
 
   async function transition(
     route: Route,
-    scrollY: number | null,
+    scrollY: number | null | undefined,
     options: { fresh?: boolean; anchor?: ScrollAnchor | null } = {},
   ): Promise<void> {
     const id = ++navId;
@@ -613,14 +630,21 @@ export function createAppShell(routeView: (route: Route) => RouteView<unknown>):
       previousState: historyState(),
     });
     saveScroll();
-    const state = { eh: true, scrollY: 0, ...prepared.state };
+    // A page turn inside the gallery the reader is already in keeps their place, so the pager stays
+    // where they clicked it; the new entry records the position it kept. Every other link starts at
+    // the top, which is what a different page expects. The position is restored after the render
+    // rather than left alone: mounting empties the host, and a document that momentarily has no
+    // height clamps the offset to the top before the new page arrives.
+    const keepPlace = turnsPage(lifecycle.currentRoute(), prepared.route);
+    const place = keepPlace ? viewWindow.scrollY : 0;
+    const state = { eh: true, scrollY: place, ...prepared.state };
     if (replace) {
       history.replaceState(state, "", prepared.route.url);
     } else {
       history.pushState(state, "", prepared.route.url);
     }
 
-    void transition(prepared.route, null);
+    void transition(prepared.route, keepPlace ? place : null);
   }
 
   function onPopState(event: PopStateEvent): void {

@@ -515,6 +515,69 @@ describe("boot shell", () => {
     expect(host.querySelector(".gallery-title")).toBeNull();
   });
 
+  test("a page turn inside the gallery keeps the reader's place", async () => {
+    const harness = construct();
+    const { document, host, view } = harness;
+    harness.setRespond((requested) =>
+      Promise.resolve({
+        doc: requested.startsWith("https://e-hentai.org/g/") ? galleryDoc : pristineList,
+        url: requested,
+      }),
+    );
+
+    dispatchClick(absoluteAnchor(harness, "a.card-cover"));
+    await waitForNode(document, view, () => host.querySelector(".gallery-title"));
+    // The reader scrolled into the grid before reaching for the pager, and the restore loop below
+    // samples on a real clock, so its frames are queued here instead of run inline.
+    Object.assign(view, { scrollY: 640 });
+    const queue = new Map<number, FrameRequestCallback>();
+    let frameId = 0;
+    Object.assign(view, {
+      requestAnimationFrame: (callback: FrameRequestCallback) => {
+        frameId += 1;
+        queue.set(frameId, callback);
+        return frameId;
+      },
+      cancelAnimationFrame: (id: number) => {
+        queue.delete(id);
+      },
+    });
+    // The restore refuses a target past the document's end, so give the fixture a real height.
+    Object.defineProperty(document.documentElement, "scrollHeight", {
+      configurable: true,
+      value: 4000,
+    });
+    harness.scrolls.length = 0;
+
+    dispatchClick(absoluteAnchor(harness, "a.pager-btn:last-of-type"));
+    // Emptying the host for the new page leaves a document with no height, and the browser clamps
+    // the offset away with it, so the turn has to put the reader back itself.
+    Object.assign(view, { scrollY: 0 });
+    for (let turn = 0; turn < 6 && !harness.scrolls.includes(640); turn += 1) {
+      for (const [id, callback] of [...queue]) {
+        queue.delete(id);
+        callback(0);
+      }
+      await Bun.sleep(120);
+    }
+
+    expect(harness.url()).not.toBe(GALLERY_URL);
+    expect(host.querySelector(".gallery-title")).not.toBeNull();
+    expect(harness.scrolls).toContain(640);
+    expect(harness.history.state).toMatchObject({ eh: true, scrollY: 640 });
+
+    // A different gallery is a different page, so it starts at the top again.
+    const other = document.createElement("a");
+    other.className = "card-cover";
+    other.setAttribute("href", "https://e-hentai.org/g/222/bbbb/");
+    host.querySelector(".gallery-header")?.append(other);
+    harness.scrolls.length = 0;
+    dispatchClick(other);
+    await Bun.sleep(50);
+    expect(harness.scrolls).toContain(0);
+    expect(harness.history.state).toMatchObject({ eh: true, scrollY: 0 });
+  });
+
   test("a fresh load bypasses the data parsed at boot", async () => {
     const harness = construct();
     harness.setRespond((requested) =>
