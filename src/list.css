@@ -163,6 +163,15 @@
   color: var(--color-accent);
 }
 
+/* Below the favorite button's 44px touch height. */
+@media (pointer: coarse) {
+  .card-cover-wrap .card-queue {
+    top: 56px;
+    width: var(--touch-target);
+    height: var(--touch-target);
+  }
+}
+
 .card-new {
   @apply absolute rounded-chip px-2 py-1 text-meta font-semibold;
   top: 8px;

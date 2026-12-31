@@ -10,8 +10,9 @@
   @apply inline-flex items-center;
 }
 
-/* Mouse and keyboard pick halves: each star is two 10px targets. Coarse pointers get one
-   `.rating-star` button per star instead (see below), because ten 10px targets are untappable. */
+/* Mouse and keyboard pick halves: each half is a 24px target (WCAG 2.5.8) showing its side of a
+   28px star. Coarse pointers get one `.rating-star` button per star instead (see below), because
+   ten targets do not fit the phone header. */
 .rating-half {
   @apply relative inline-block h-5 w-2.5 cursor-pointer overflow-hidden border-0 bg-transparent p-0;
 }
@@ -35,6 +36,22 @@
 
 .rating-half-right svg {
   @apply -left-2.5;
+}
+
+button.rating-half {
+  @apply h-8 w-6;
+}
+
+button.rating-half svg {
+  @apply top-0.5 size-7;
+}
+
+button.rating-half-left svg {
+  @apply left-2.5;
+}
+
+button.rating-half-right svg {
+  @apply -left-3.5;
 }
 
 /* Read-only rows on result cards reuse the same glyphs one step smaller. */

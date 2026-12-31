@@ -238,8 +238,23 @@ body.is-loading .eh-loading {
   .favorites-tab,
   .settings-key-capture,
   .filters-summary,
-  .term-chip {
+  .term-chip,
+  .gallery-queue,
+  .gallery-actions .btn,
+  .gallery-resume-clear {
     min-height: var(--touch-target);
+  }
+
+  .topbar-search-submit,
+  .topbar-history,
+  .topbar-clear {
+    min-width: var(--touch-target);
+    min-height: var(--touch-target);
+  }
+
+  /* The field grows with the buttons inside it, so their targets stay within its border. */
+  .topbar-search {
+    min-height: calc(var(--touch-target) + 2px);
   }
 
   .comment-vote,
