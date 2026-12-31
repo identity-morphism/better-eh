@@ -15,7 +15,25 @@ const HIDE_CURSOR_AFTER = 3000;
 const SWIPE_MIN = 50;
 
 /** Controls that are only hit while the chrome shows; using one keeps it up. */
-const CHROME = "#hud, #page-nav, #page-info, #hud-counter, #thumb-rail";
+const CHROME = "#hud, #page-nav, #page-info, #hud-counter, #thumb-rail, #hud-layout-menu";
+
+/**
+ * Which chrome a mouse at this point is reaching for: each group shows only near its own edge, so
+ * the middle of the page stays clear.
+ */
+function zoneAt(x: number, y: number): string {
+  const zones: string[] = [];
+  if (y < 120) {
+    zones.push("top");
+  }
+  if (x < 150 || x > window.innerWidth - 150) {
+    zones.push("sides");
+  }
+  if (y > window.innerHeight - 190) {
+    zones.push("bottom");
+  }
+  return zones.join(" ");
+}
 
 /** Everything the gesture handlers need from the mount. */
 export interface ViewerGestureDeps {
@@ -35,8 +53,8 @@ export interface ViewerGestureDeps {
 
 /** Live gesture state the mount still reads: the cursor and its wake-up. */
 export interface ViewerGestures {
-  /** Show the cursor and restart the idle hide timer. */
-  showCursor(): void;
+  /** Show the cursor and chrome, or only the named `zone` of it, and restart the idle timer. */
+  showCursor(zone?: string | null): void;
   /** Whether the idle timer has hidden the cursor. */
   cursorHidden(): boolean;
 }
@@ -55,7 +73,12 @@ export function createViewerGestures(deps: ViewerGestureDeps): ViewerGestures {
     cursorHidden = true;
     setCursorHidden(document.body, true);
   };
-  const showCursor = (): void => {
+  const showCursor = (zone: string | null = null): void => {
+    if (zone === null) {
+      delete document.body.dataset.zone;
+    } else {
+      document.body.dataset.zone = zone;
+    }
     cursorHidden = false;
     setCursorHidden(document.body, false);
     clearTimeout(cursorTimer);
@@ -66,7 +89,7 @@ export function createViewerGestures(deps: ViewerGestureDeps): ViewerGestures {
   // why these listen for pointer events and check the type.
   const wakeForMouse = (event: PointerEvent): void => {
     if (event.pointerType !== "touch" && event.pointerType !== "pen") {
-      showCursor();
+      showCursor(zoneAt(event.clientX, event.clientY));
     }
   };
   let touched = false;
@@ -76,7 +99,7 @@ export function createViewerGestures(deps: ViewerGestureDeps): ViewerGestures {
     (event) => {
       touched = event.pointerType === "touch" || event.pointerType === "pen";
       if (!touched) {
-        showCursor();
+        wakeForMouse(event);
         return;
       }
       // Restart the idle timer while a finger is using the controls.
@@ -86,12 +109,12 @@ export function createViewerGestures(deps: ViewerGestureDeps): ViewerGestures {
     },
     { capture: true, signal },
   );
-  reader.addEventListener("wheel", showCursor, { passive: true, signal });
+  reader.addEventListener("wheel", () => showCursor("bottom"), { passive: true, signal });
   showCursor();
 
   // Keyboard focus must never lose its control to the idle fade: a focused HUD control
   // becoming `visibility:hidden` drops focus to <body> and restarts the next Tab at the top.
-  reader.addEventListener("focusin", showCursor, { signal });
+  reader.addEventListener("focusin", () => showCursor(), { signal });
 
   const toggleChrome = (): void => {
     // A mouse pins or unpins; a tap shows or hides, because a finger has no hover to dismiss with.
@@ -112,6 +135,7 @@ export function createViewerGestures(deps: ViewerGestureDeps): ViewerGestures {
     "abort",
     () => {
       clearTimeout(cursorTimer);
+      delete document.body.dataset.zone;
       document.body.classList.remove("hud-pinned");
     },
     { once: true },
@@ -251,7 +275,7 @@ export function createViewerGestures(deps: ViewerGestureDeps): ViewerGestures {
       if (
         event.target instanceof Element &&
         event.target.closest(
-          "#hud, #page-info, #page-nav, #hud-help, #img-error, button, a, input, select, textarea, label",
+          "#hud, #page-info, #page-nav, #hud-help, #hud-layout-menu, #img-error, button, a, input, select, textarea, label",
         )
       ) {
         return;

@@ -22,6 +22,8 @@ export const SHELL_IDS = [
   "hud-gallery",
   "hud-slideshow",
   "hud-thumbs",
+  "hud-layout",
+  "hud-layout-menu",
   "hud-title",
   "hud-help-btn",
   "page-nav",
@@ -60,6 +62,8 @@ interface ShellElements {
   "hud-gallery": HTMLAnchorElement;
   "hud-slideshow": HTMLButtonElement;
   "hud-thumbs": HTMLButtonElement;
+  "hud-layout": HTMLButtonElement;
+  "hud-layout-menu": HTMLElement;
   "hud-title": HTMLElement;
   "hud-help-btn": HTMLButtonElement;
   "page-nav": HTMLElement;
@@ -112,6 +116,8 @@ export interface ViewerShell {
   elGallery: HTMLAnchorElement;
   elSlideshow: HTMLButtonElement;
   elThumbsButton: HTMLButtonElement;
+  elLayoutButton: HTMLButtonElement;
+  elLayoutMenu: HTMLElement;
   elFirst: HTMLButtonElement;
   elPrev: HTMLButtonElement;
   elNext: HTMLButtonElement;
@@ -145,6 +151,8 @@ export function lookupViewerShell(host: ParentNode): ViewerShell {
     elGallery: requireShell(host, "hud-gallery"),
     elSlideshow: requireShell(host, "hud-slideshow"),
     elThumbsButton: requireShell(host, "hud-thumbs"),
+    elLayoutButton: requireShell(host, "hud-layout"),
+    elLayoutMenu: requireShell(host, "hud-layout-menu"),
     elFirst: requireShell(host, "hud-first"),
     elPrev: requireShell(host, "hud-prev"),
     elNext: requireShell(host, "hud-next"),
@@ -167,6 +175,7 @@ export function lookupViewerShell(host: ParentNode): ViewerShell {
   ui.elHelpButton.append(icon("help"));
   ui.elSlideshow.append(icon("play", true));
   ui.elThumbsButton.append(icon("thumbs"));
+  ui.elLayoutButton.append(icon("layout"));
   ui.elFirst.append(icon("first"));
   ui.elPrev.append(icon("chevronLeft"));
   ui.elNext.append(icon("chevronRight"));

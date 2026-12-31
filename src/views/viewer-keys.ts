@@ -21,7 +21,11 @@ export interface ViewerKeyDeps {
   zoom: ZoomController;
   /** Whether the vertical stack owns the layout right now. */
   continuous: () => boolean;
-  showCursor: () => void;
+  /** Wake the chrome; `zone` names the only part to show. */
+  showCursor: (zone: string | null) => void;
+  /** Close whichever panel is open, reporting whether one was. */
+  dismissPanel: () => boolean;
+  cycleLayout: () => void;
   helpOpen: () => boolean;
   setHelp: (open: boolean) => void;
   returnToGallery: () => void;
@@ -67,7 +71,8 @@ export function installViewerKeys(deps: ViewerKeyDeps): void {
         return;
       }
 
-      deps.showCursor();
+      // A page turn by key only needs the counter; Tab has to reach every control.
+      deps.showCursor(event.key === "Tab" ? null : "bottom");
 
       if (zoom.handleKey(event, getSettings().fitHeight)) {
         return;
@@ -89,9 +94,8 @@ export function installViewerKeys(deps: ViewerKeyDeps): void {
       } else if (isKey(event, "help")) {
         deps.setHelp(!deps.helpOpen());
       } else if (isKey(event, "gallery")) {
-        // Escape dismisses the shortcut panel first; a second press leaves the reader.
-        if (deps.helpOpen()) {
-          deps.setHelp(false);
+        // Escape dismisses an open panel first; a second press leaves the reader.
+        if (deps.dismissPanel()) {
           return;
         }
         deps.returnToGallery();
@@ -118,6 +122,8 @@ export function installViewerKeys(deps: ViewerKeyDeps): void {
         deps.togglePageJump();
       } else if (isKey(event, "thumbs")) {
         deps.toggleThumbs();
+      } else if (isKey(event, "layout")) {
+        deps.cycleLayout();
       } else if (isKey(event, "next")) {
         event.preventDefault();
         deps.go("next");

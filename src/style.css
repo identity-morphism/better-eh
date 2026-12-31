@@ -107,6 +107,7 @@ body.fit-w #main-img,
 #hud-gallery,
 #hud-slideshow,
 #hud-thumbs,
+#hud-layout,
 #hud-help-btn {
   display: grid;
   place-items: center;
@@ -122,18 +123,21 @@ body.fit-w #main-img,
 }
 #hud-slideshow,
 #hud-thumbs,
+#hud-layout,
 #hud-help-btn {
   padding: 0;
   margin-left: 8px;
   cursor: pointer;
 }
 #hud-thumbs,
+#hud-layout,
 #hud-help-btn {
   font: inherit;
 }
 #hud-gallery svg,
 #hud-slideshow svg,
 #hud-thumbs svg,
+#hud-layout svg,
 #hud-help-btn svg {
   width: 18px;
   height: 18px;
@@ -143,8 +147,10 @@ body.fit-w #main-img,
 #hud-slideshow:hover,
 #hud-slideshow:focus-visible,
 #hud-thumbs:hover,
+#hud-layout:hover,
 #hud-help-btn:hover,
 #hud-thumbs:focus-visible,
+#hud-layout:focus-visible,
 #hud-help-btn:focus-visible {
   background: var(--scrim-control-hover);
   border-color: var(--scrim-line-hover);
@@ -256,11 +262,13 @@ body.hud-pinned #thumb-rail {
 body:not(.no-cursor) #hud-gallery,
 body:not(.no-cursor) #hud-slideshow,
 body:not(.no-cursor) #hud-thumbs,
+body:not(.no-cursor) #hud-layout,
 body:not(.no-cursor) #hud-help-btn,
 body:not(.no-cursor) #page-nav button,
 body.hud-pinned #hud-gallery,
 body.hud-pinned #hud-slideshow,
 body.hud-pinned #hud-thumbs,
+body.hud-pinned #hud-layout,
 body.hud-pinned #hud-help-btn,
 body.hud-pinned #page-nav button {
   pointer-events: auto;
@@ -271,6 +279,7 @@ body.hud-pinned #page-nav button {
   #hud-gallery,
   #hud-slideshow,
   #hud-thumbs,
+  #hud-layout,
   #hud-help-btn {
     width: var(--touch-target);
     height: var(--touch-target);
@@ -546,6 +555,111 @@ body.hud-pinned #page-nav button {
 
 #hud-thumbs[aria-pressed="true"] {
   border-color: var(--color-fg);
+}
+
+/* Each group of chrome answers only to a mouse near its own edge. Keyboard focus keeps one up. */
+body[data-zone]:not(.hud-pinned, [data-zone~="top"]) #hud:not(:has(:focus-visible)),
+body[data-zone]:not(.hud-pinned, [data-zone~="sides"]) #page-nav:not(:has(:focus-visible)),
+body[data-zone]:not(.hud-pinned, [data-zone~="bottom"])
+  :is(#hud-counter, #page-info, #thumb-rail):not(:focus-visible, :has(:focus-visible)) {
+  opacity: 0;
+  visibility: hidden;
+}
+
+/* Bright artwork swallows bare text, so the counter and file links carry the controls' scrim. */
+#page-info {
+  padding: 4px 8px;
+  border-radius: var(--radius-chip);
+  background: var(--scrim-control);
+}
+#hud-counter {
+  padding: 2px 10px;
+  border-radius: var(--radius-chip);
+  background: var(--scrim-control);
+}
+#hud-counter[data-ahead]::after {
+  content: " · " attr(data-ahead);
+  color: var(--color-fg-dim);
+}
+
+/* A mouse needs no touch-sized arrows, and the page edges turn pages anyway. */
+@media (pointer: fine) {
+  #page-nav button {
+    width: 34px;
+    height: 56px;
+    border-color: transparent;
+  }
+}
+
+#hud-layout-menu {
+  position: fixed;
+  top: 58px;
+  left: 14px;
+  display: grid;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--color-line-strong);
+  border-radius: var(--radius-card);
+  background: var(--color-panel);
+  z-index: var(--z-reader-toast);
+}
+#hud-layout-menu[hidden] {
+  display: none;
+}
+.layout-group {
+  display: grid;
+  gap: 2px;
+}
+.layout-group + .layout-group {
+  border-top: 1px solid var(--color-line);
+  padding-top: 8px;
+}
+.layout-choice {
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: none;
+  color: var(--color-fg);
+  font: inherit;
+  font-size: var(--text-control);
+  text-align: left;
+  cursor: pointer;
+}
+.layout-choice:hover {
+  background: var(--scrim-control-hover);
+}
+.layout-choice[aria-pressed="true"] {
+  border-color: var(--color-fg);
+}
+
+.rail-step {
+  position: sticky;
+  flex: none;
+  align-self: stretch;
+  padding: 0 4px;
+  border: 0;
+  background: var(--color-panel);
+  color: var(--color-fg);
+  cursor: pointer;
+}
+.rail-step svg {
+  width: 18px;
+  height: 18px;
+}
+.rail-step-prev {
+  left: 0;
+}
+.rail-step-next {
+  right: 0;
+}
+.rail-preview {
+  position: fixed;
+  overflow: hidden;
+  border: 1px solid var(--color-line-strong);
+  background: var(--color-panel);
+  text-align: center;
+  pointer-events: none;
+  z-index: var(--z-reader-toast);
 }
 
 /* ------------------------------------------------------- image loading */
@@ -964,6 +1078,7 @@ body.fit-h.reader-continuous #reader {
   #hud-gallery,
   #hud-slideshow,
   #hud-thumbs,
+  #hud-layout,
   #hud-help-btn,
   #page-nav button,
   #hud-help,

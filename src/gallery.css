@@ -2,7 +2,7 @@
 /* ---------------------------------------------------------------- gallery */
 
 .gallery-header {
-  @apply mt-2 grid grid-cols-[250px_minmax(0,1fr)_auto] items-center gap-7 rounded-card bg-panel p-5;
+  @apply mt-2 grid grid-cols-[250px_minmax(0,1fr)_auto] items-start gap-7 rounded-card bg-panel p-5;
   border: 1px solid var(--color-line);
   box-shadow: var(--shadow-card);
 }
@@ -13,7 +13,7 @@
 }
 
 .gallery-rail {
-  @apply -mr-2 flex flex-col gap-0.5 text-meta leading-[1.4];
+  @apply -mr-2 flex flex-col gap-0.5 self-stretch border-l border-line pl-3 text-meta leading-[1.4];
 }
 
 .rail-link {
@@ -91,6 +91,10 @@
   font-weight: 600;
   /* An unbroken title token wraps instead of widening the header column. */
   overflow-wrap: anywhere;
+}
+
+.gallery-title .title-alt {
+  display: block;
 }
 
 .gallery-title .title-secondary,
@@ -242,8 +246,49 @@
 /* ------------------------------------------------------------------- tags */
 
 .tag-section {
-  @apply grid gap-2 py-5;
-  border-bottom: 1px solid var(--color-line);
+  @apply mt-4 grid gap-1.5 pt-3;
+  border-top: 1px solid var(--color-line);
+}
+
+/* Reading is the point of the page, so its button is the widest. */
+.gallery-actions .btn-primary {
+  @apply min-w-[9.5rem] justify-center;
+}
+
+.gallery-foot {
+  @apply mt-3 flex flex-wrap items-center gap-3 border-t border-line pt-2.5;
+}
+
+.gallery-foot .rating-control {
+  @apply mt-0;
+}
+
+.tag-composer {
+  @apply ml-auto;
+}
+
+.tag-add-open {
+  @apply cursor-pointer border-0 bg-transparent px-1 py-1 text-meta text-muted hover:text-fg;
+}
+
+/* A mouse needs no tall chips, and a heavily tagged gallery has to fit above its pages. */
+@media (pointer: fine) {
+  .gallery-details .tag-chips {
+    @apply gap-1;
+  }
+
+  .gallery-details .tag-chip {
+    @apply text-meta;
+    padding: 2px 7px;
+  }
+
+  .gallery-details .tag-name {
+    @apply text-meta;
+  }
+
+  .gallery-details .tag-ns {
+    padding-top: 4px;
+  }
 }
 
 .tag-ns {
@@ -259,7 +304,11 @@
 }
 
 .tag-add {
-  @apply mt-1 flex max-w-[520px] items-center gap-2;
+  @apply flex max-w-[520px] items-center gap-2;
+}
+
+.tag-add[hidden] {
+  display: none;
 }
 
 .tag-add-input {

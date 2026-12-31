@@ -648,6 +648,24 @@ describe("mountViewer", () => {
     expect(document.body.classList.contains("hud-pinned")).toBe(false);
   });
 
+  test("the layout menu and its key change the reader's layout, and Escape closes the menu", () => {
+    active = harness();
+    mountViewer(host, page(), active.ctx);
+    const menu = requireNode<HTMLElement>(host, "#hud-layout-menu");
+
+    dispatchClick(requireNode(host, "#hud-layout"));
+    expect(menu.hidden).toBe(false);
+    const rtl = [...menu.querySelectorAll("button")].find((b) => b.textContent === "Right to left");
+    dispatchClick(rtl as HTMLButtonElement);
+    expect(getSettings().readingDirection).toBe("rtl");
+    expect(rtl?.getAttribute("aria-pressed")).toBe("true");
+
+    dispatchKey(document, "keydown", "Escape");
+    expect(menu.hidden).toBe(true);
+    dispatchKey(document, "keydown", "m");
+    expect(getSettings().readerMode).toBe("spread");
+  });
+
   test("a tap on the middle hides the chrome and the next one brings it back", () => {
     active = harness();
     mountViewer(host, page(), active.ctx);

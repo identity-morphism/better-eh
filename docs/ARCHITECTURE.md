@@ -145,7 +145,7 @@ debugging, and the [README](../README.md) is the user manual.
 - **`src/views/`**: `viewer`, `gallery`, `gallery-torrents`, `archive`, `list`, `favorites`,
   `toplist`, `torrents`, `home`, `news`, `my-tags` and `settings` render modules, composed from
   smaller owners (`context` for the shell contract, `favorites-selection`, and the `viewer-*` parts:
-  `viewer-shell` for the shell's element contract, ids, lookup and icon seeding, `viewer-keys` for
+  `viewer-layout` for the layout menu, `viewer-shell` for the shell's element contract, ids, lookup and icon seeding, `viewer-keys` for
   the keyboard, `viewer-gestures` for pointer input, `viewer-hud` and `viewer-slideshow`), and
   the `my-tags-*` parts: `my-tags-tagset`, `my-tags-fields`, `my-tags-panels`). The gallery composes `src/ui/gallery-tag-row.ts` for tags and keeps the
   header, grid and paging; its pager adds first/last links and a go-to-page field to the shared
@@ -227,7 +227,7 @@ debugging, and the [README](../README.md) is the user manual.
   `*/shell.html`. `shell.html` is the reader markup that `src/views/viewer-shell.ts` contracts.
 
 Size budgets are enforced by `scripts/check-bundle-size.ts` after the build. The bundle stays
-within 1024 KiB raw and 256 KiB gzipped. Part ceilings: compiled app CSS 140 KiB, the viewer
+within 1024 KiB raw and 256 KiB gzipped. Part ceilings: compiled app CSS 148 KiB, the viewer
 sheet (`src/style.css`) 27 KiB (27,648 bytes), and the embedded vocabulary
 (`src/tags/core-vocabulary.ts`) 56 KiB.
 

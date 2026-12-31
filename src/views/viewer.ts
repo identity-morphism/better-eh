@@ -31,6 +31,7 @@ import type { ViewContext } from "./context";
 import { createViewerGestures } from "./viewer-gestures";
 import { createViewerHud } from "./viewer-hud";
 import { installViewerKeys } from "./viewer-keys";
+import { bindLayoutMenu } from "./viewer-layout";
 import { lookupViewerShell } from "./viewer-shell";
 import { createSlideshow } from "./viewer-slideshow";
 import type { Slideshow } from "./viewer-slideshow";
@@ -439,15 +440,58 @@ export function mountViewer(
   // Thumbnail bar above the page counter, off until asked for. Its tiles are the thumb page
   // holding the current page, fetched at background priority into the page-jump cache, and each
   // nearby page's tile carries the prefetcher's image state.
+  // A page number whose thumbnails the arrows asked for; a page turn returns to the current one.
+  let browsing: { target: number; from: number } | null = null;
   const thumbRail = createThumbRail(ui.elThumbs, {
     signal: ctx.signal,
     navigate: (href) => ctx.navigate(href),
+    browse: (target) => {
+      const galleryHref = hud.page()?.galleryHref ?? pageData.galleryHref;
+      if (galleryHref === null) {
+        return;
+      }
+      void resolvePageHref(galleryHref, target, fetchGallery).then(
+        () => {
+          if (!ctx.signal.aborted && getSettings().thumbRail) {
+            const from = hud.page()?.pageNum ?? pageData.pageNum;
+            browsing = { target, from };
+            paintThumbs(from);
+          }
+        },
+        () => showToast("Could not load those thumbnails"),
+      );
+    },
   });
   const paintThumbs = (pageNum: number): void => {
     const galleryHref = hud.page()?.galleryHref ?? pageData.galleryHref;
-    thumbRail.update(galleryHref === null ? [] : loadedThumbs(galleryHref, pageNum), pageNum);
+    if (browsing !== null && browsing.from !== pageNum) {
+      browsing = null;
+    }
+    thumbRail.update(
+      galleryHref === null ? [] : loadedThumbs(galleryHref, browsing?.target ?? pageNum),
+      pageNum,
+      (hud.page() ?? pageData).totalPages,
+    );
+  };
+  // With the bar hidden the counter carries the prefetch state instead of its tiles.
+  let marks = new Map<number, ThumbMark>();
+  const paintAhead = (pageNum: number): void => {
+    const ahead = [...marks].filter(([page]) => page > pageNum).map(([, mark]) => mark);
+    const ready = ahead.filter((mark) => mark === "ready").length;
+    let text = ready > 0 ? `${ready} ready` : "";
+    if (ahead.includes("failed")) {
+      text = "next failed";
+    } else if (ready === 0 && ahead.includes("loading")) {
+      text = "loading next";
+    }
+    if (text === "" || getSettings().thumbRail) {
+      delete ui.elCounter.dataset.ahead;
+    } else {
+      ui.elCounter.dataset.ahead = text;
+    }
   };
   thumbRailRef.sync = (pageNum: number): void => {
+    paintAhead(pageNum);
     const shown = getSettings().thumbRail;
     ui.elThumbsButton.setAttribute("aria-pressed", String(shown));
     if (!shown) {
@@ -480,13 +524,14 @@ export function mountViewer(
 
   const stopMarks = prefetcher.subscribe((slots) => {
     const current = hud.page()?.pageNum ?? pageData.pageNum;
-    const marks = new Map<number, ThumbMark>();
+    marks = new Map();
     for (const slot of slots) {
       if (slot.image !== "current") {
         marks.set(slot.page?.pageNum ?? current + slot.offset, slot.image);
       }
     }
     thumbRail.mark(marks);
+    paintAhead(current);
   });
   whenAborted(ctx.signal, stopMarks);
 
@@ -506,11 +551,21 @@ export function mountViewer(
     { signal: ctx.signal },
   );
 
+  const layoutMenu = bindLayoutMenu(ui.elLayoutButton, ui.elLayoutMenu, ctx.signal);
+
   installViewerKeys({
     signal: ctx.signal,
     zoom,
     continuous: () => navigation.continuous,
-    showCursor: () => gestures.showCursor(),
+    showCursor: (zone) => gestures.showCursor(zone),
+    dismissPanel: () => {
+      const helpOpen = !ui.elHelp.hasAttribute("hidden");
+      if (helpOpen) {
+        setHelp(false);
+      }
+      return layoutMenu.close() || helpOpen;
+    },
+    cycleLayout: () => layoutMenu.cycle(),
     helpOpen: () => !ui.elHelp.hasAttribute("hidden"),
     setHelp,
     returnToGallery,

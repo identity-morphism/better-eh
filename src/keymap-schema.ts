@@ -4,7 +4,7 @@ import { isRecord } from "./guards";
  * Which view an action fires in. Two actions may share one key only when no view handles both,
  * which is what lets `F` toggle fit-height in the reader and open the reader from a gallery.
  */
-export type KeyScope = "reader" | "gallery" | "any";
+export type KeyScope = "reader" | "gallery" | "feed" | "any";
 
 /**
  * Every bindable action, its label, the view it fires in, and its factory defaults. `KeyAction` and
@@ -24,6 +24,9 @@ export const KEY_ACTIONS = [
   { action: "last", label: "Last page", scope: "reader", defaults: ["END"] },
   { action: "jump", label: "Go to page", scope: "reader", defaults: ["G"] },
   { action: "thumbs", label: "Show or hide thumbnails", scope: "reader", defaults: ["T"] },
+  { action: "layout", label: "Switch page layout", scope: "reader", defaults: ["M"] },
+  { action: "cardNext", label: "Select next result", scope: "feed", defaults: ["J"] },
+  { action: "cardPrev", label: "Select previous result", scope: "feed", defaults: ["K"] },
 ] as const satisfies ReadonlyArray<{
   action: string;
   label: string;

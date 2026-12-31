@@ -57,6 +57,25 @@ beforeEach(() => {
 });
 
 describe("createThumbRail", () => {
+  test("offers arrows only toward thumbnails that exist, and asks for the next block", () => {
+    const asked: number[] = [];
+    const paged = createThumbRail(root, {
+      signal: new AbortController().signal,
+      navigate: () => undefined,
+      browse: (pageNum) => {
+        asked.push(pageNum);
+      },
+    });
+    paged.update(thumbs(1, 3), 2, 9);
+    expect(root.querySelector(".rail-step-prev")).toBeNull();
+    dispatchClick(requireNode<HTMLElement>(root, ".rail-step-next"));
+
+    paged.update(thumbs(7, 9), 2, 9);
+    expect(root.querySelector(".rail-step-next")).toBeNull();
+    dispatchClick(requireNode<HTMLElement>(root, ".rail-step-prev"));
+    expect(asked).toEqual([4, 6]);
+  });
+
   test("marks tiles with their prefetch state, before or after they paint", () => {
     rail.mark(new Map([[3, "ready"]]));
     rail.update(thumbs(1, 3), 2);

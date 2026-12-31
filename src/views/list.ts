@@ -709,6 +709,15 @@ export function renderList(
       },
       // A feed has no gallery of its own to read.
       read: null,
+      // Focus is the selection, so Enter opens the gallery the way any focused link does.
+      step: (delta) => {
+        const cards = grid.items();
+        const at = cards.findIndex((card) => card.contains(document.activeElement));
+        const from = at === -1 && delta === -1 ? cards.length : at;
+        const card = cards[Math.min(cards.length - 1, Math.max(0, from + delta))];
+        card?.querySelector<HTMLElement>("a.card-title")?.focus({ preventScroll: true });
+        card?.scrollIntoView({ block: "nearest" });
+      },
     });
     host.append(
       createScrollNav({

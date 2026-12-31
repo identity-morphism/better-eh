@@ -11,6 +11,8 @@ interface CardGrid {
   append: (cards: readonly HTMLElement[]) => void;
   /** Number of cards in the grid, including ones appended before its first layout. */
   size: () => number;
+  /** The cards in result order, which column placement does not keep in the document. */
+  items: () => readonly HTMLElement[];
   /** Remove cards previously appended, keeping the remaining ones in place. */
   remove: (cards: readonly HTMLElement[]) => void;
   /** Place every recorded card; the single rebuild once the grid is attached and has a width. */
@@ -95,6 +97,7 @@ export function createCardGrid(signal: AbortSignal): CardGrid {
       }
     },
     size: () => cards.length,
+    items: () => cards,
     remove: (removing) => {
       const removed = new Set(removing);
       for (const card of removing) {

@@ -436,13 +436,14 @@ export function renderSettings(
     return link;
   };
 
+  // The script's own preferences lead: after the site's many sections they were out of reach.
+  sectionNodes.push(panel.element);
+  jumpLinks.push(jumpLink(USERSCRIPT_SETTINGS_SECTION_ID, "Better EH", 0));
   sections.forEach((section, index) => {
     const id = ids[index] ?? `settings-section-${index}`;
     sectionNodes.push(renderSection(section, index, id, uconfigBindings));
-    jumpLinks.push(jumpLink(id, section.title, index));
+    jumpLinks.push(jumpLink(id, section.title, index + 1));
   });
-  sectionNodes.push(panel.element);
-  jumpLinks.push(jumpLink(USERSCRIPT_SETTINGS_SECTION_ID, "Better EH", sections.length));
 
   const errorNode = el("p", { class: "settings-error", role: "alert", hidden: "" });
   const apply = buttonEl({ class: "btn btn-primary settings-apply", text: "Apply" });
@@ -463,6 +464,9 @@ export function renderSettings(
     { class: "settings-jump", "aria-label": "Settings sections" },
     ...jumpLinks,
   );
+
+  // As a sidebar the row spans every section beside it, which is what lets it stay pinned.
+  jump.style.gridRow = `1 / span ${sectionNodes.length + 1}`;
 
   host.append(
     renderTopbar({ onSearch: searchFrom(ctx.navigate), chips: "none", signal: ctx.signal }),

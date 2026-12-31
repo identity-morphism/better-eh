@@ -110,7 +110,7 @@ A rebuild is a full page reload, and `localhost` installs have "check for update
 ([violentmonkey#1020](https://github.com/violentmonkey/violentmonkey/issues/1020)), so reinstall
 from the URL after closing the installer tab.
 
-The size budget caps the bundle at 1024 KiB raw and 256 KiB gzipped. `scripts/check-bundle-size.ts` defines both limits and the per-part ceilings: app CSS 140 KiB, viewer sheet 27 KiB, embedded vocabulary 56 KiB of plain text. The gzip figure is the size a manager downloads.
+The size budget caps the bundle at 1024 KiB raw and 256 KiB gzipped. `scripts/check-bundle-size.ts` defines both limits and the per-part ceilings: app CSS 148 KiB, viewer sheet 27 KiB, embedded vocabulary 56 KiB of plain text. The gzip figure is the size a manager downloads.
 `bun run check:size` enforces both, prints the measured sizes, and prints the app CSS, viewer sheet
 and embedded vocabulary as a share of the raw bundle. A breached app CSS ceiling also diffs the
 sheet's rule preludes against `scripts/app-css-baseline.txt` and names the rules the change added,

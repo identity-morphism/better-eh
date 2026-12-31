@@ -337,6 +337,10 @@ describe("gallery parity actions", () => {
     if (!form || !input) {
       throw new Error("the tag box is missing");
     }
+    // The field stays folded until asked for.
+    expect(form.hidden).toBe(true);
+    host.querySelector<HTMLButtonElement>(".tag-add-open")?.click();
+    expect(form.hidden).toBe(false);
     input.value = "female:glasses, sole female";
     form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
     await until(() => input.value === "", 50);

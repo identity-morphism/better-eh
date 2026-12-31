@@ -28,6 +28,8 @@ export interface TagRowActions extends TagVoteTransports, MyTagTransports {
 
 export interface TagRow {
   readonly element: HTMLElement;
+  /** The add-tags control, placed by the caller; null on anonymous pages. */
+  readonly composer: HTMLElement | null;
   /** Recompute every link, applied state and My Tags mark against the current draft query. */
   refresh: () => void;
 }
@@ -116,7 +118,7 @@ export function createTagRow(
   }
 
   const section = el("section", { class: "tag-section", "aria-label": "Tags" });
-  const title = el("h2", { class: "tag-title", text: "Tags" });
+  const title = el("h2", { class: "sr-only", text: "Tags" });
   const links: Array<{
     chip: HTMLAnchorElement;
     token: string | null;
@@ -219,13 +221,19 @@ export function createTagRow(
         });
       },
     );
-    // The composer starts in the chip column, under the namespace labels.
-    return el(
-      "div",
-      { class: "tag-row tag-add-row" },
-      el("span", { class: "tag-ns", "aria-hidden": "true" }),
-      form,
+    // Adding tags is rare, so the field stays folded until asked for.
+    const open = buttonEl({ class: "tag-add-open", text: "+ Add tag" });
+    form.hidden = true;
+    open.addEventListener(
+      "click",
+      () => {
+        open.hidden = true;
+        form.hidden = false;
+        form.querySelector("input")?.focus();
+      },
+      { signal },
     );
+    return el("div", { class: "tag-composer" }, open, form);
   };
 
   const buildGroup = (group: GalleryData["tags"][number]): HTMLElement => {
@@ -356,11 +364,7 @@ export function createTagRow(
   for (const group of data.tags) {
     section.append(buildGroup(group));
   }
-  const addRow = composer();
-  if (addRow !== null) {
-    section.append(addRow);
-  }
   refresh();
 
-  return { element: section, refresh };
+  return { element: section, composer: composer(), refresh };
 }

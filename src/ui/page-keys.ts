@@ -12,6 +12,8 @@ export interface PageKeyActions {
   prev: (() => void) | null;
   /** Open the reader on the gallery's saved page; feeds have no gallery to read, so they pass null. */
   read: (() => void) | null;
+  /** Move the selection through a feed's results; a gallery has none, so it passes null. */
+  step: ((delta: 1 | -1) => void) | null;
 }
 
 /**
@@ -35,6 +37,10 @@ export function installPageKeys(signal: AbortSignal, actions: PageKeyActions): v
         run = actions.prev;
       } else if (isKey(event, "read")) {
         run = actions.read;
+      } else if (actions.step !== null && isKey(event, "cardNext")) {
+        run = actions.step.bind(null, 1);
+      } else if (actions.step !== null && isKey(event, "cardPrev")) {
+        run = actions.step.bind(null, -1);
       }
       if (run === null) {
         return;

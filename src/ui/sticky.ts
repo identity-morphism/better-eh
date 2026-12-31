@@ -31,6 +31,10 @@ export function trackStickyChrome(root: HTMLElement): () => void {
 
     let stack = 0;
     for (const node of pinned) {
+      // A jump row turned into a sidebar covers nothing above the content.
+      if (node !== header && node.offsetHeight > node.offsetWidth) {
+        continue;
+      }
       // The header is one of the pinned rows; reuse its measurement instead of reading it twice.
       stack += node === header ? headerHeight : Math.round(node.getBoundingClientRect().height);
     }

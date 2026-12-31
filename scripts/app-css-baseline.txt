@@ -9,17 +9,20 @@
 #hud-counter, #reader .page-jump-input, #reader .page-jump-go
 #hud-counter, #reader .page-jump-input, #reader .page-jump-total, #reader .page-jump-go
 #hud-counter:hover
-#hud-gallery svg, #hud-slideshow svg, #hud-thumbs svg, #hud-help-btn svg
-#hud-gallery, #hud-slideshow, #hud-thumbs, #hud-help-btn
-#hud-gallery, #hud-slideshow, #hud-thumbs, #hud-help-btn, #page-nav button, #hud-help, #img-error, .img-error-retry, .img-error-native, #hud-counter, #reader .page-jump-input, #reader .page-jump-go, #hud-toast
-#hud-gallery:hover, #hud-gallery:focus-visible, #hud-slideshow:hover, #hud-slideshow:focus-visible, #hud-thumbs:hover, #hud-help-btn:hover, #hud-thumbs:focus-visible, #hud-help-btn:focus-visible
+#hud-counter[data-ahead]::after
+#hud-gallery svg, #hud-slideshow svg, #hud-thumbs svg, #hud-layout svg, #hud-help-btn svg
+#hud-gallery, #hud-slideshow, #hud-thumbs, #hud-layout, #hud-help-btn
+#hud-gallery, #hud-slideshow, #hud-thumbs, #hud-layout, #hud-help-btn, #page-nav button, #hud-help, #img-error, .img-error-retry, .img-error-native, #hud-counter, #reader .page-jump-input, #reader .page-jump-go, #hud-toast
+#hud-gallery:hover, #hud-gallery:focus-visible, #hud-slideshow:hover, #hud-slideshow:focus-visible, #hud-thumbs:hover, #hud-layout:hover, #hud-help-btn:hover, #hud-thumbs:focus-visible, #hud-layout:focus-visible, #hud-help-btn:focus-visible
 #hud-help
 #hud-help dd
 #hud-help dl
 #hud-help dt
 #hud-help-title
-#hud-slideshow, #hud-thumbs, #hud-help-btn
-#hud-thumbs, #hud-help-btn
+#hud-layout-menu
+#hud-layout-menu[hidden]
+#hud-slideshow, #hud-thumbs, #hud-layout, #hud-help-btn
+#hud-thumbs, #hud-layout, #hud-help-btn
 #hud-thumbs[aria-pressed="true"]
 #hud-title
 #hud-toast
@@ -170,6 +173,7 @@
 .comment.is-busy .comment-vote
 .comment.is-uploader
 .comment:hover
+.comments-title
 .contents
 .continue-cover
 .continue-item
@@ -275,6 +279,7 @@
 .fixed
 .flex
 .gallery-actions
+.gallery-actions .btn-primary
 .gallery-actions .fav-prefix
 .gallery-actions > *
 .gallery-comments
@@ -283,8 +288,14 @@
 .gallery-cover.is-tall-cover
 .gallery-cover.is-tall-cover img
 .gallery-details
+.gallery-details .tag-chip
+.gallery-details .tag-chips
+.gallery-details .tag-name
+.gallery-details .tag-ns
 .gallery-details > *
-.gallery-details > .gallery-actions, .gallery-details > .rating-control
+.gallery-details > .gallery-actions, .gallery-details > .tag-section, .gallery-details > .gallery-foot
+.gallery-foot
+.gallery-foot .rating-control
 .gallery-header
 .gallery-meta
 .gallery-meta .meta-dot
@@ -296,6 +307,7 @@
 .gallery-resume-group
 .gallery-resume-group .gallery-resume
 .gallery-title .meta-item
+.gallery-title .title-alt
 .gallery-title .title-meta-wrap
 .gallery-title .title-primary
 .gallery-title .title-secondary, .gallery-title .title-alt
@@ -358,6 +370,11 @@
 .isolate
 .justify-between
 .kbd, .settings-key
+.layout-choice
+.layout-choice:hover
+.layout-choice[aria-pressed="true"]
+.layout-group
+.layout-group + .layout-group
 .list-header
 .list-heading h1
 .list-summary
@@ -469,6 +486,11 @@
 .quick-tags
 .rail-link
 .rail-link, .fav-item, .favorites-move-item, .favorites-order-link, .topbar-more-link, .topbar-more, .settings-jump-link, .toplist-jump-link, .toplist-tab, .topbar-tab, .action-menu-item, .tag-menu-item, .tag-option
+.rail-preview
+.rail-step
+.rail-step svg
+.rail-step-next
+.rail-step-prev
 .rating-control
 .rating-count, .comment-posted
 .rating-half
@@ -553,6 +575,8 @@
 .settings-number-grid > .settings-field
 .settings-number-input
 .settings-page
+.settings-page > *
+.settings-page > .settings-jump
 .settings-panel-actions
 .settings-panel-group
 .settings-row
@@ -583,7 +607,7 @@
 .tag-add
 .tag-add .field-input, .tag-add .btn, .tag-menu-new .field-input, .tag-menu-new .btn, .torrent-search .field-input, .torrent-search .btn
 .tag-add-input
-.tag-add-row .tag-add
+.tag-add[hidden]
 .tag-chip
 .tag-chip-wrap
 .tag-chip-wrap .tag-chip
@@ -600,6 +624,7 @@
 .tag-combobox-list
 .tag-combobox-state
 .tag-combobox-state strong
+.tag-composer
 .tag-menu, .comment-list
 .tag-menu-actions
 .tag-menu-color
@@ -628,7 +653,6 @@
 .tag-option:hover, .tag-option.is-active
 .tag-row
 .tag-section
-.tag-title, .comments-title
 .term-chip
 .term-chip.is-excluded .term-sign
 .term-chip.is-excluded .term-value
@@ -756,6 +780,7 @@
 :root, :host
 :where(select:is([multiple], [size])) optgroup
 :where(select:is([multiple], [size])) optgroup option
+@media (hover: hover)
 @media (width >= 48rem)
 @media (width >= 64rem)
 @media (width >= 80rem)
@@ -828,7 +853,8 @@ body.reader-spread #main-img, body.reader-spread #spread-img
 body.reader-spread #spread-img
 body.reader-spread.reader-rtl #img-wrap
 body:not(.no-cursor) #hud, body:not(.no-cursor) #page-info, body:not(.no-cursor) #page-nav, body:not(.no-cursor) #hud-counter, body:not(.no-cursor) #thumb-rail, body.hud-pinned #hud, body.hud-pinned #page-info, body.hud-pinned #page-nav, body.hud-pinned #hud-counter, body.hud-pinned #thumb-rail
-body:not(.no-cursor) #hud-gallery, body:not(.no-cursor) #hud-slideshow, body:not(.no-cursor) #hud-thumbs, body:not(.no-cursor) #hud-help-btn, body:not(.no-cursor) #page-nav button, body.hud-pinned #hud-gallery, body.hud-pinned #hud-slideshow, body.hud-pinned #hud-thumbs, body.hud-pinned #hud-help-btn, body.hud-pinned #page-nav button
+body:not(.no-cursor) #hud-gallery, body:not(.no-cursor) #hud-slideshow, body:not(.no-cursor) #hud-thumbs, body:not(.no-cursor) #hud-layout, body:not(.no-cursor) #hud-help-btn, body:not(.no-cursor) #page-nav button, body.hud-pinned #hud-gallery, body.hud-pinned #hud-slideshow, body.hud-pinned #hud-thumbs, body.hud-pinned #hud-layout, body.hud-pinned #hud-help-btn, body.hud-pinned #page-nav button
+body[data-zone]:not(.hud-pinned, [data-zone~="top"]) #hud:not(:has(:focus-visible)), body[data-zone]:not(.hud-pinned, [data-zone~="sides"]) #page-nav:not(:has(:focus-visible)), body[data-zone]:not(.hud-pinned, [data-zone~="bottom"]) :is(#hud-counter, #page-info, #thumb-rail):not(:focus-visible, :has(:focus-visible))
 border-color: color-mix(in srgb, #a8323a 70%, #5f646e); @supports (color: color-mix(in lab, red, red))
 border-color: color-mix(in srgb, #a8323a 75%, #5f646e); @supports (color: color-mix(in lab, red, red))
 border-color: var(--color-accent); background-color: var(--color-panel-hover); color: var(--color-fg); box-shadow: inset 0 0 0 1px color-mix(in srgb, #a8323a 55%, transparent); @supports (color: color-mix(in lab, red, red))
@@ -837,10 +863,6 @@ border-radius: var(--radius-inline); color: inherit; background: color-mix(in sr
 box-shadow: inset 0 2px 0 color-mix(in srgb, #a8323a 55%, transparent), var(--shadow-card-hover); @supports (color: color-mix(in lab, red, red))
 button, input, select, optgroup, textarea, ::file-selector-button
 button, input:where([type="button"], [type="reset"], [type="submit"]), ::file-selector-button
-button.rating-half
-button.rating-half svg
-button.rating-half-left svg
-button.rating-half-right svg
 code, kbd, samp, pre
 color: color-mix(in srgb, #f1f1f1 40%, transparent); @supports (color: color-mix(in lab, red, red))
 color: color-mix(in srgb, #f1f1f1 70%, transparent); @supports (color: color-mix(in lab, red, red))

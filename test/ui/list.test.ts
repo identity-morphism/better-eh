@@ -12,6 +12,7 @@ import { getSearchDraft } from "../../src/search-draft";
 import { updateSetting } from "../../src/settings";
 import type { ListPageData } from "../../src/types";
 import { renderList } from "../../src/views/list";
+import { dispatchKey } from "./async";
 import { installDom, installNoopObservers, mountHost, viewContext } from "./dom";
 import { listItem } from "./fixtures";
 
@@ -278,6 +279,21 @@ describe("renderList", () => {
     Object.assign(back, { key: "ArrowLeft", ctrlKey: false, metaKey: false, altKey: false });
     document.dispatchEvent(back);
     expect(navigations).toEqual(["/?f_search=x&next=100", "/?f_search=x&prev=1"]);
+  });
+
+  test("J and K move focus through the results in order", () => {
+    render("f_search=x");
+    const titles = [...host.querySelectorAll<HTMLAnchorElement>("a.card-title")];
+    const focused: Element[] = [];
+    for (const title of titles) {
+      title.focus = () => {
+        focused.push(title);
+        Object.defineProperty(document, "activeElement", { value: title, configurable: true });
+      };
+    }
+    dispatchKey(document, "keydown", "j");
+    dispatchKey(document, "keydown", "k");
+    expect(focused).toEqual([titles[0], titles[0]] as Element[]);
   });
 
   test("seek navigates from the current page without a numbered strip", () => {

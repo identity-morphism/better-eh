@@ -177,7 +177,8 @@ body.is-loading .eh-loading {
   }
 
   .gallery-details > .gallery-actions,
-  .gallery-details > .rating-control {
+  .gallery-details > .tag-section,
+  .gallery-details > .gallery-foot {
     grid-column: 1 / -1;
     margin-top: 0;
   }
@@ -188,7 +189,7 @@ body.is-loading .eh-loading {
 
   /* Keep the rail's label: without it the links read as a paragraph of loose text. */
   .gallery-rail {
-    @apply col-span-full flex-row flex-wrap items-center gap-x-3 gap-y-1;
+    @apply col-span-full flex-row flex-wrap items-center gap-x-3 gap-y-1 border-l-0 pl-0;
   }
 
   .gallery-rail .rail-label {

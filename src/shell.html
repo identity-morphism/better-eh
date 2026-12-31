@@ -20,6 +20,14 @@
       aria-controls="thumb-rail"
       title="Page thumbnails (T)"
     ></button>
+    <button
+      id="hud-layout"
+      type="button"
+      aria-label="Page layout"
+      aria-expanded="false"
+      aria-controls="hud-layout-menu"
+      title="Page layout (M)"
+    ></button>
     <div class="hud-spacer"></div>
     <h1 id="hud-title"></h1>
     <button
@@ -56,6 +64,7 @@
       <a id="hud-search" href="">Find this image</a>
     </div>
   </div>
+  <div id="hud-layout-menu" role="group" aria-label="Page layout" hidden></div>
   <div id="hud-help" role="group" aria-labelledby="hud-help-title" tabindex="-1" hidden>
     <p id="hud-help-title">Shortcuts</p>
     <dl>
@@ -90,6 +99,8 @@
       <dd>Back to the gallery</dd>
       <dt data-action="thumbs"><kbd class="kbd">T</kbd></dt>
       <dd>Show or hide page thumbnails</dd>
+      <dt data-action="layout"><kbd class="kbd">M</kbd></dt>
+      <dd>Switch page layout</dd>
       <dt data-action="help"><kbd class="kbd">?</kbd></dt>
       <dd>Show or hide this panel</dd>
       <dt>Settings</dt>

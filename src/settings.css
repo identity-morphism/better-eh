@@ -218,3 +218,26 @@
 .settings-file-input {
   @apply hidden;
 }
+
+/* Wide screens list the sections down a side column: two dozen do not fit one row. */
+@media (min-width: 1100px) {
+  .settings-page {
+    display: grid;
+    grid-template-columns: 230px minmax(0, 900px);
+    align-items: start;
+    max-width: none;
+  }
+
+  .settings-page > * {
+    grid-column: 2;
+  }
+
+  .settings-page > .settings-jump {
+    grid-column: 1;
+    flex-direction: column;
+    align-self: start;
+    align-items: stretch;
+    max-height: calc(100vh - var(--topbar-h, 0px) - 16px);
+    overflow-y: auto;
+  }
+}

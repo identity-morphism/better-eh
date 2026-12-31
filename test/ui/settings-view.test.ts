@@ -72,14 +72,14 @@ describe("renderSettings", () => {
 
     const rendered = [...host.querySelectorAll<HTMLElement>("section.settings-section")];
     expect(rendered.map((section) => section.querySelector("h2")?.textContent)).toEqual([
-      ...data.map((section) => section.title),
       "Better EH",
+      ...data.map((section) => section.title),
     ]);
 
     const links = [...host.querySelectorAll<HTMLAnchorElement>(".settings-jump a")];
     expect(links.map((link) => link.textContent)).toEqual([
-      ...data.map((section) => section.title),
       "Better EH",
+      ...data.map((section) => section.title),
     ]);
     expect(links.map((link) => link.getAttribute("href"))).toEqual(
       rendered.map((section) => `#${section.id}`),

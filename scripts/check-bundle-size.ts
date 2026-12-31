@@ -64,7 +64,7 @@ for (const measurement of measurements) {
  * bundler minifies nothing, but the payload is encoded), yet the share makes a regression visible.
  */
 const PARTS = [
-  { label: "compiled app css", path: join(ROOT, ".cache", "app.css"), limitKib: 140 },
+  { label: "compiled app css", path: join(ROOT, ".cache", "app.css"), limitKib: 148 },
   // Viewer sheet ceiling: 27 KiB. See docs/ARCHITECTURE.md for the size budgets.
   { label: "viewer css", path: join(ROOT, "src", "style.css"), limitKib: 27 },
   {

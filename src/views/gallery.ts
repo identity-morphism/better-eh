@@ -260,7 +260,7 @@ function primaryAction(
   );
   const clear = buttonEl({
     class: "gallery-resume-clear",
-    text: "×",
+    text: "Clear",
     "aria-label": "Clear saved reading position",
     title: "Clear saved reading position",
   });
@@ -444,15 +444,14 @@ export function renderGallery(
   // programmatically focusable so closing the menu can return focus to it.
   const title = el("h1", { class: "gallery-title", tabindex: "-1" }, titleNodes(data.title));
   if (data.alternateTitle !== null) {
-    // The site prints the original title inline after the translated one; `.title-primary` is the
-    // block that owns the title line.
+    // The original title sits on its own line under the translated one.
     title
       .querySelector(".title-primary")
-      ?.append(el("span", { class: "title-alt", text: ` · ${data.alternateTitle}` }));
+      ?.append(el("span", { class: "title-alt", text: data.alternateTitle }));
   }
   bindContextMenu(title, () => openSiteMenu(title), ctx.signal);
 
-  const details = el("div", { class: "gallery-details" }, title, meta, rating ?? null, actions);
+  const details = el("div", { class: "gallery-details" }, title, meta, actions);
 
   const header = el(
     "section",
@@ -631,6 +630,13 @@ export function renderGallery(
   };
 
   tagRow = createTagRow(data, tagActions, ctx.signal);
+  // Tags decide whether to read, so they sit in the header; rating comes last.
+  appendChildren(details, [
+    tagRow?.element ?? null,
+    rating === null && !tagRow?.composer
+      ? null
+      : el("div", { class: "gallery-foot" }, rating, tagRow?.composer ?? null),
+  ]);
 
   // Marks arrive after the page: read My Tags in the background once per session, then repaint the
   // chips the cache just answered for. The visible gallery never waits on this request.
@@ -706,7 +712,7 @@ export function renderGallery(
 
   const navigation = el("div", { class: "gallery-paging" });
   // The site prints the page summary and pager immediately above the thumbnails.
-  appendChildren(host, [topbar, header, tagRow?.element ?? null, emptyThumbs ?? navigation]);
+  appendChildren(host, [topbar, header, emptyThumbs ?? navigation]);
   if (data.thumbs.length > 0) {
     host.append(grid);
   }
@@ -844,6 +850,7 @@ export function renderGallery(
 
   if (emptyThumbs === null) {
     installPageKeys(ctx.signal, {
+      step: null,
       next: () => {
         // Infinite mode extends the grid in place; paged mode follows the site's own next link.
         if (getSettings().galleryInfiniteScroll) {
