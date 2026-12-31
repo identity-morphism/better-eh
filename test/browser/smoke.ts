@@ -16,9 +16,7 @@ import AxeBuilder from "@axe-core/playwright";
 import type { Browser, BrowserContext, Page } from "playwright";
 import { chromium, devices, firefox, webkit } from "playwright";
 
-import { favoriteFolderInputs } from "../ui/fixtures";
-
-const ROOT = `${import.meta.dir}/../..`;
+import { GM_SHIM, ROOT, startFixtureServer } from "./fixture-server";
 
 function fail(message: string): never {
   throw new Error(`browser smoke: ${message}`);
@@ -34,67 +32,14 @@ const assets: Record<string, Uint8Array> = {
   ),
 };
 
-/** One fixture per route path, so each owned view boots from a page the parser recognizes. */
-const FIXTURES: Record<string, string> = {
-  "/": "list.html",
-  "/popular": "list.html",
-  "/watched": "list-watched.html",
-  "/doujinshi": "list.html",
-  "/tag/female:big_brevity": "list.html",
-  "/uploader/alice74": "list-uploader.html",
-  "/g/111/aaaa/": "gallery.html",
-  "/g/222/bbbb/": "gallery-api.html",
-  "/g/123456/abcdef1234/": "gallery.html",
-  // The viewer fixture links back to this gallery; the reader's mount warm fetches it.
-  "/g/987654/abcdef1234/": "gallery.html",
-  "/gallerytorrents.php": "gallerytorrents.html",
-  "/archiver.php": "archive.html",
-  "/mytags": "mytags.html",
-  "/s/hash123/987654-2/": "viewer.html",
-  "/s/hash123/987654-3": "viewer-last.html",
-  "/toplist.php": "toplist.html",
-  "/favorites.php": "favorites.html",
-  "/torrents.php": "torrents.html",
-  "/home.php": "home.html",
-  "/uconfig.php": "uconfig.html",
-  "/news.php": "news.html",
-};
-
-/** The favorite folder names `getFolders` reads from the site's user settings page. */
-const FOLDER_INPUTS = favoriteFolderInputs();
-
 /** Gallery GETs per pathname, so a cache bypass is observable without a stateful fixture. */
 const hits = new Map<string, number>();
 
-const server = Bun.serve({
+const server = startFixtureServer({
   port: 0,
-  async fetch(request) {
-    const url = new URL(request.url);
+  resolve(url) {
     hits.set(url.pathname, (hits.get(url.pathname) ?? 0) + 1);
-
-    if (url.pathname === "/gallerypopups.php") {
-      return new Response("favorites", {
-        headers: { "content-type": "text/html; charset=utf-8" },
-      });
-    }
-
-    if (url.pathname === "/uconfig.php") {
-      const body = await Bun.file(`${ROOT}/test/fixtures/uconfig.html`).text();
-      return new Response(body.replace("</body>", `<div hidden>${FOLDER_INPUTS}</div></body>`), {
-        headers: { "content-type": "text/html; charset=utf-8" },
-      });
-    }
-
-    const name =
-      url.pathname === "/toplist.php" && url.searchParams.has("broken")
-        ? "toplist-broken.html"
-        : FIXTURES[url.pathname];
-    if (name === undefined) {
-      return new Response("not found", { status: 404 });
-    }
-    return new Response(await Bun.file(`${ROOT}/test/fixtures/${name}`).text(), {
-      headers: { "content-type": "text/html; charset=utf-8", "access-control-allow-origin": "*" },
-    });
+    return null;
   },
 });
 
@@ -121,22 +66,6 @@ const IGNORED_CONSOLE = [
   /net::ERR_/i,
   /parse mismatch, opening the native page/i,
 ];
-
-const gmShim = `
-  (() => {
-    const store = Object.create(null);
-    window.__ehStore = store;
-    window.GM_getValue = (key, fallback) => (key in store ? store[key] : fallback);
-    window.GM_setValue = (key, value) => { store[key] = value; };
-    window.GM_addStyle = (css) => {
-      const style = document.createElement("style");
-      style.textContent = css;
-      (document.head ?? document.documentElement).append(style);
-      return style;
-    };
-    window.GM_registerMenuCommand = () => {};
-  })();
-`;
 
 /** A fresh page with the manager shim and the built userscript, already navigated to `path`. */
 async function open(options: OpenOptions): Promise<{ page: Page; context: BrowserContext }> {
@@ -175,7 +104,7 @@ async function open(options: OpenOptions): Promise<{ page: Page; context: Browse
       body: JSON.stringify({ rating_avg: 4.61, rating_cnt: 11, rating_usr: 3 }),
     }),
   );
-  await page.addInitScript({ content: gmShim });
+  await page.addInitScript({ content: GM_SHIM });
   await page.addInitScript({ content: userscript });
   await page.goto(`${base}${path}`, { waitUntil: options.waitUntil ?? "domcontentloaded" });
   return { page, context };

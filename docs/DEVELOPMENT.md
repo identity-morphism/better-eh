@@ -116,6 +116,24 @@ built file's metadata block against `package.json`. `src/tags/core-vocabulary.ts
 generated source in `src/`; `bun run check:generated` verifies it against the checked-in assets,
 and `bun run update:core-vocabulary` regenerates it.
 
+## Visual preview
+
+```bash
+bun run preview                  # build, then serve http://127.0.0.1:8090/__preview
+bun run preview -- --port 8091   # PORT=8091 works too
+```
+
+The preview shows UI changes in any browser without signing in to the site. Its index lists every
+owned page, each as a signed-in or a guest visitor, plus stress pages: a gallery with more than 90
+tags and very long titles, a listing of very long titles, and a 1,234-page reader. It serves the
+fixtures the browser smoke gate uses (`test/browser/fixture-server.ts`), adds an in-memory `GM_*`
+shim, draws a placeholder for every image and keeps all requests on the loopback server.
+
+The server reads `dist/` on every request, so run `bun run build` in another terminal and reload to
+see a change. Settings and other stored values last until a reload. Saving, favoriting and rating
+change nothing on the server. Add a stress case in `test/browser/stress.ts`, with generated values
+only.
+
 ## Releasing
 
 ```bash

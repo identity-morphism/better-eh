@@ -22,6 +22,7 @@
     "typecheck": "./node_modules/.bin/bun check --no-script",
     "test": "./node_modules/.bin/bun test --isolate",
     "test:browser": "./node_modules/.bin/bun test/browser/smoke.ts",
+    "preview": "./node_modules/.bin/bun run build && ./node_modules/.bin/bun test/browser/preview.ts",
     "lint": "./node_modules/.bin/bun lint --no-script",
     "lint:fix": "./node_modules/.bin/bun lint --no-script --fix",
     "format": "./node_modules/.bin/bun fmt --no-script",
