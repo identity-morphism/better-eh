@@ -57,18 +57,19 @@ export const MODIFIER_KEYS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Normalize one captured or imported key to its stored form: trimmed and uppercased, with `" "`
- * kept as-is. Returns null for entries the binding policy rejects (empty, overlong, modifiers, and
- * combinations).
+ * Normalize one captured or imported key to its stored form: trimmed and uppercased. Returns null
+ * for entries the binding policy rejects (empty, overlong, modifiers, combinations, and Space).
+ *
+ * Space is the reader's fixed scroll key, so it is never bindable: a stored binding for it could
+ * only take precedence over scrolling, and one captured while adding a `gallery` key reads as "back
+ * to gallery" and ejects the reader on every space press. Rejecting it here drops such a binding
+ * from a stored keymap as well, since {@link sanitizeKeymapPatch} normalizes every entry it reads.
  */
 const MODIFIER_KEYS_UPPER: ReadonlySet<string> = new Set(
   [...MODIFIER_KEYS].map((name) => name.toUpperCase()),
 );
 
 export function normalizeKey(entry: string): string | null {
-  if (entry === " ") {
-    return " ";
-  }
   const key = entry.trim();
   if (key === "" || key.length > MAX_KEY_LENGTH || MODIFIER_KEYS_UPPER.has(key.toUpperCase())) {
     return null;

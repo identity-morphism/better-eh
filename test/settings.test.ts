@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { DEFAULT_KEYMAP } from "../src/keymap-schema";
+import { DEFAULT_KEYMAP, normalizeKey } from "../src/keymap-schema";
 import type { KeyMap } from "../src/keymap-schema";
 import {
   DEFAULT_SETTINGS,
@@ -70,6 +70,16 @@ describe("settingsFromStored", () => {
 
     expect(loaded.keymap.next).toEqual(["N"]);
     expect(loaded.keymap.prev).toEqual(DEFAULT_KEYMAP.prev);
+  });
+
+  test("drops a stored Space binding, which would shadow the reader's scroll key", () => {
+    // A captured Space used to be storable; bound to an action it fires before the reader's own
+    // space branch, so `gallery` ejected the reader on every space press.
+    const loaded = settingsFromStored({ keymap: { gallery: ["Q", " "], next: [" "] } });
+
+    expect(loaded.keymap.gallery).toEqual(["Q"]);
+    expect(loaded.keymap.next).toEqual([]);
+    expect(normalizeKey(" ")).toBeNull();
   });
 
   test("normalizes stored v2 values through the schema", () => {
