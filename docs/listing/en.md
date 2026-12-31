@@ -8,7 +8,7 @@ _Browse results. Cards use the size of each gallery's own thumbnail and show its
 
 Browse and search pages use a cover grid. Each card is sized from the gallery thumbnail the site serves. Category chips filter the listing. Filters and panel state persist between visits.
 
-Gallery pages have a redrawn title hierarchy. Tags are grouped by namespace. Clicking a tag adds it to the search, and `Alt`+click excludes it. You can change the rating and edit your comments in place. Favorite folders take notes. The archive chooser lists sizes and GP prices, and an enabled free or known-price option downloads in the app. The gallery links to its torrent list on a separate page. The reader resumes at your last page for 30 days, and a read later toggle queues galleries in the Continue panel.
+Gallery pages have a redrawn title hierarchy. Tags are grouped by namespace. Clicking a tag adds it to the search, and `Alt`+click excludes it. You can change the rating and edit your comments in place. Favorite folders take notes. The archive chooser lists sizes and GP prices, and an enabled free or known-price option downloads in the app. The gallery links to its torrent list on a separate page. The reader resumes at your last page for 30 days, and a Queue toggle adds galleries to the reading queue in the Continue panel.
 
 The reader has single page, two page spread and continuous scroll modes. Fit-height supports zoom and pan. Natural width scrolls. Pages can read right to left. By default the reader prefetches two pages each way until a turn settles, then two pages in the turn direction. Pages can be turned with the keyboard, click zones and swipes. A slideshow option advances on a timer and holds a wake lock while it runs.
 

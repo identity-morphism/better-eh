@@ -201,7 +201,7 @@ describe("continue reading popover", () => {
     expect(recorded.focused.at(-1)).toBe(title ?? undefined);
   });
 
-  test("lists queued galleries under Read later and dequeues from the row", () => {
+  test("lists queued galleries under Reading queue and dequeues from the row", () => {
     const now = Date.now();
     rememberGallery("https://e-hentai.org/g/333/cccc/", {
       title: "Queued Title",
@@ -211,7 +211,7 @@ describe("continue reading popover", () => {
     setQueued("https://e-hentai.org/g/333/cccc/", true, now);
 
     const panel = openContinue();
-    expect(panel.textContent).toContain("Read later");
+    expect(panel.textContent).toContain("Reading queue");
     expect(panel.textContent).toContain("Queued Title");
     expect(panel.textContent).toContain("12 pages");
     const link = [...panel.querySelectorAll<HTMLAnchorElement>(".continue-link")].find((anchor) =>
@@ -220,7 +220,7 @@ describe("continue reading popover", () => {
     expect(link?.getAttribute("href")).toBe("https://e-hentai.org/g/333/cccc/");
 
     const remove = [...panel.querySelectorAll<HTMLButtonElement>(".continue-remove")].find(
-      (button) => button.getAttribute("aria-label")?.includes("from read later") === true,
+      (button) => button.getAttribute("aria-label")?.includes("from reading queue") === true,
     );
     remove?.click();
     expect(readLater()).toEqual([]);

@@ -169,7 +169,9 @@ describe("resultCard", () => {
     expect(posted?.classList.contains("is-favorite")).toBe(true);
     expect(posted?.getAttribute("title")).toBe("In favorites: Read later");
     expect(posted?.style.getPropertyValue("--fav-color")).toBe("#c8c8c8");
-    expect(article.querySelector(".fav-btn .fav-label")?.textContent).toBe("Read later");
+    expect(article.querySelector(".fav-btn .fav-label")?.textContent).toBe(
+      "Favorited · Read later",
+    );
 
     // The same repaint outlines the card and colours the star in the folder's colour, and the
     // folder name rides next to the star (`has-folder` is what unhides the label on the cover).
@@ -192,7 +194,7 @@ describe("resultCard", () => {
     expect(button?.classList.contains("is-favorite")).toBe(true);
     expect(button?.classList.contains("has-folder")).toBe(true);
     expect(button?.style.getPropertyValue("--fav-color")).toBe("#ffb057");
-    expect(button?.querySelector(".fav-label")?.textContent).toBe("Read later");
+    expect(button?.querySelector(".fav-label")?.textContent).toBe("Favorited · Read later");
   });
 
   test("a favorite without a known folder keeps the star gold and hides the cover label", () => {

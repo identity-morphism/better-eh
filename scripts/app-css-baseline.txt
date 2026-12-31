@@ -110,6 +110,7 @@
 .card-cover-wrap .fav-btn
 .card-cover-wrap .fav-btn.has-folder .fav-label
 .card-cover-wrap .fav-label
+.card-cover-wrap .fav-prefix
 .card-cover.is-missing
 .card-cover.is-tall-cover
 .card-cover.is-tall-cover img

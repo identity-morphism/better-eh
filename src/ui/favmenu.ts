@@ -16,10 +16,19 @@ export function favoriteButton(state: FavoriteState, signal: AbortSignal): HTMLB
     const favorited = snapshot.favorited;
     const folder =
       favorited === true && snapshot.mark.kind === "folder" ? snapshot.mark.folder : null;
-    const label = favorited === true ? (folder ?? "Favorited") : "Favorite";
+    // With a folder name the button still says it is a favorite: a folder may be called anything,
+    // including a word another control uses. Card covers hide the prefix for room.
+    const prefix = folder === null ? null : "Favorited · ";
+    const name = folder ?? (favorited === true ? "Favorited" : "Favorite");
+    const label = `${prefix ?? ""}${name}`;
     button.replaceChildren(
       icon("star", favorited === true),
-      el("span", { class: "fav-label", text: label }),
+      el(
+        "span",
+        { class: "fav-label" },
+        prefix === null ? null : el("span", { class: "fav-prefix", text: prefix }),
+        name,
+      ),
     );
     button.classList.toggle("is-favorite", favorited === true);
     // The star takes the folder's colour; a mark without a known slot keeps the star gold.

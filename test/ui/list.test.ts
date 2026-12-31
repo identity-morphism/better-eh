@@ -249,7 +249,7 @@ describe("renderList", () => {
     expect(posted?.classList.contains("is-favorite")).toBe(true);
     expect(posted?.getAttribute("title")).toBe("In favorites: Read later");
     expect(host.querySelector(".fav-btn")?.getAttribute("aria-label")).toBe(
-      "Read later, edit favorite",
+      "Favorited · Read later, edit favorite",
     );
   });
 

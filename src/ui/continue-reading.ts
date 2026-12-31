@@ -122,7 +122,7 @@ function queuedRow(entry: LibraryEntry, close: () => void, rerender: () => void)
         title: entryTitle(entry),
         meta: entry.pageCount !== undefined ? `${entry.pageCount} pages` : "Not read yet",
       },
-      removeLabel: "read later",
+      removeLabel: "reading queue",
       onRemove: () => {
         setQueued(href, false);
       },
@@ -176,7 +176,7 @@ export function continueButton(signal: AbortSignal): HTMLButtonElement {
         container.append(list);
       }
       if (queued.length > 0) {
-        container.append(el("h3", { class: "continue-subhead", text: "Read later" }));
+        container.append(el("h3", { class: "continue-subhead", text: "Reading queue" }));
         const list = el("div", { class: "continue-list" });
         for (const entry of queued) {
           list.append(queuedRow(entry, close, () => renderInto(container, close, true)));

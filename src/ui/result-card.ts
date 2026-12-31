@@ -250,7 +250,7 @@ function cardResume(item: ListItem, options: ResultCardOptions): HTMLElement | n
 }
 
 /**
- * Paint one read-later toggle: bookmark icon, pressed state and labels. `withLabel` adds the
+ * Paint one reading-queue toggle: bookmark icon, pressed state and labels. `withLabel` adds the
  * visible text the gallery header button carries; cards are icon-only.
  */
 export function paintReadLaterButton(
@@ -260,14 +260,16 @@ export function paintReadLaterButton(
 ): void {
   button.replaceChildren(
     icon("bookmark", queued),
-    ...(withLabel ? [document.createTextNode("Read later")] : []),
+    ...(withLabel ? [document.createTextNode(queued ? "Queued" : "Queue")] : []),
   );
   button.setAttribute("aria-pressed", String(queued));
-  button.setAttribute("aria-label", queued ? "Remove from read later" : "Read later");
-  button.title = queued ? "Remove from read later" : "Read later";
+  const action = queued ? "Remove from reading queue" : "Add to reading queue";
+  // The accessible name starts with the visible word (WCAG 2.5.3).
+  button.setAttribute("aria-label", `${queued ? "Queued" : "Queue"}: ${action.toLowerCase()}`);
+  button.title = action;
 }
 
-/** The card's read-later toggle, seeded from the snapshot and repainted on library changes. */
+/** The card's reading-queue toggle, seeded from the snapshot and repainted on library changes. */
 function cardQueueButton(item: ListItem, options: ResultCardOptions): HTMLButtonElement {
   const button = buttonEl({ class: "card-queue" });
   paintReadLaterButton(button, cardEntry(item, options)?.queuedAt !== undefined, false);

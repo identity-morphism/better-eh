@@ -33,8 +33,8 @@ describe("gallery favorite button", () => {
     renderGalleryAt(host, data);
 
     const button = host.querySelector(".fav-btn");
-    expect(button?.querySelector(".fav-label")?.textContent).toBe("Read later");
-    expect(button?.getAttribute("aria-label")).toBe("Read later, edit favorite");
+    expect(button?.querySelector(".fav-label")?.textContent).toBe("Favorited · Read later");
+    expect(button?.getAttribute("aria-label")).toBe("Favorited · Read later, edit favorite");
 
     renderGalleryAt(host, { ...data, favorite: { kind: "star", slot: 2 } });
     expect(host.querySelector(".fav-label")?.textContent).toBe("Favorited");
@@ -70,11 +70,11 @@ describe("gallery favorite button", () => {
       (item) => item.textContent.includes("Read later"),
     );
     folder?.click();
-    await until(() => host.querySelector(".fav-label")?.textContent === "Read later");
+    await until(() => host.querySelector(".fav-label")?.textContent === "Favorited · Read later");
 
-    expect(host.querySelector(".fav-label")?.textContent).toBe("Read later");
+    expect(host.querySelector(".fav-label")?.textContent).toBe("Favorited · Read later");
     expect(host.querySelector(".fav-btn")?.getAttribute("aria-label")).toBe(
-      "Read later, edit favorite",
+      "Favorited · Read later, edit favorite",
     );
     expect(meta()).toContain("43 favorites");
     expect(reloads).toBe(0);
