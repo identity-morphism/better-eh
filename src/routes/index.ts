@@ -37,6 +37,7 @@ import { parseViewer } from "../parse/viewer";
 import { documentTitle, SITE_PATHS } from "../site";
 import type { HtmlResponse } from "../transport/loader";
 import { loader } from "../transport/loader";
+import type { Lru } from "../transport/lru";
 import { createLru } from "../transport/lru";
 import type { PriorityClass } from "../transport/queue";
 import type { ListItem } from "../types";
@@ -94,11 +95,19 @@ export interface RouteViews {
 const ROUTE_DATA_CACHE_LIMIT = 8;
 
 /**
- * How many parsed appended pages a kind keeps resident. Parsed items are far smaller than the HTML
- * documents the loader caches, and they outlive that cache's evictions, so a seek back into
- * appended pages answers from memory instead of refetching through the queue.
+ * How many parsed appended pages stay resident for the whole table. Parsed items are far smaller
+ * than the HTML documents the loader caches, and they outlive that cache's evictions, so a seek
+ * back into appended pages answers from memory instead of refetching through the queue. One budget,
+ * not one per kind: a session that visits ten paginating kinds would otherwise hold ten times
+ * this.
  */
 const PARSED_PAGE_CACHE_LIMIT = 128;
+
+/**
+ * The parsed appended pages the paginating kinds share, held against the page address alone. A page
+ * URL belongs to the kind whose row fetched it, so each row reads its own kind back out.
+ */
+type ParsedPageCache = Lru<string, CursorPage<unknown>>;
 
 /**
  * Reject a page whose markup no longer matches the view.
@@ -163,6 +172,7 @@ interface DocumentSpec<K extends OwnedKind> {
  */
 function documentView<K extends OwnedKind>(
   deps: RouteViewDeps,
+  parsedPages: ParsedPageCache,
   spec: DocumentSpec<K>,
 ): RouteViewFor<K> {
   // History moves back to a page the app just rendered should not refetch it. The cap keeps a long
@@ -190,15 +200,14 @@ function documentView<K extends OwnedKind>(
     });
 
   const page = spec.page;
-  // Parsed appended pages outlive the loader's document LRU (and answer seeks without the queue);
-  // a route invalidation clears them with the route's own data, since a mutation may have shifted
-  // what later pages hold.
-  const parsedPages = createLru<string, CursorPage<RouteItemByKind[K]>>(PARSED_PAGE_CACHE_LIMIT);
+  // Parsed appended pages outlive the loader's document LRU and answer seeks without the queue. The
+  // store is shared, so a route invalidation empties it for every kind: a mutation shifted what
+  // later pages hold, and a refetch of a page that did not shift is the cheaper mistake.
   const pageSource: PageSource<RouteItemByKind[K]> | undefined =
     page === undefined
       ? undefined
       : async (url, signal) => {
-          const hit = parsedPages.get(url);
+          const hit = parsedPages.get(url) as CursorPage<RouteItemByKind[K]> | undefined;
           if (hit !== undefined) {
             return hit;
           }
@@ -365,10 +374,11 @@ function thumbIndexOf(url: string): number | null {
  * that renders it; the mapped type makes a missing or mismatched kind a compile error.
  */
 export function createRouteViews(deps: RouteViewDeps): RouteViews {
+  const parsedPages: ParsedPageCache = createLru(PARSED_PAGE_CACHE_LIMIT);
   const table: RouteTable = {
     viewer: {
       match: (url) => (VIEWER_PATH.test(url.pathname) ? { kind: "viewer", url: url.href } : null),
-      ...documentView<"viewer">(deps, {
+      ...documentView<"viewer">(deps, parsedPages, {
         fresh: true,
         loadPage: async (url, signal, fresh) => {
           return deps.viewerPage(url, {
@@ -398,7 +408,7 @@ export function createRouteViews(deps: RouteViewDeps): RouteViews {
     },
     gallery: {
       match: (url) => (GALLERY_PATH.test(url.pathname) ? { kind: "gallery", url: url.href } : null),
-      ...documentView<"gallery">(deps, {
+      ...documentView<"gallery">(deps, parsedPages, {
         parse: parseGalleryPage,
         sanity: assertGalleryPage,
         page: parseGalleryThumbPage,
@@ -460,7 +470,7 @@ export function createRouteViews(deps: RouteViewDeps): RouteViews {
 
         return null;
       },
-      ...documentView<"list">(deps, {
+      ...documentView<"list">(deps, parsedPages, {
         request: (route) => listRequestUrl(route.url),
         parse: (doc, url, route) => listRouteData(route, doc, url),
         sanity: (data, doc) => assertListPage(data.page, doc),
@@ -481,7 +491,7 @@ export function createRouteViews(deps: RouteViewDeps): RouteViews {
     torrents: {
       match: (url) =>
         isPath(url.pathname, SITE_PATHS.torrents) ? { kind: "torrents", url: url.href } : null,
-      ...documentView<"torrents">(deps, {
+      ...documentView<"torrents">(deps, parsedPages, {
         parse: parseTorrents,
         sanity: assertTorrentsPage,
         render: renderTorrents,
@@ -493,7 +503,7 @@ export function createRouteViews(deps: RouteViewDeps): RouteViews {
         isPath(url.pathname, SITE_PATHS.galleryTorrents)
           ? { kind: "galleryTorrents", url: url.href }
           : null,
-      ...documentView<"galleryTorrents">(deps, {
+      ...documentView<"galleryTorrents">(deps, parsedPages, {
         parse: parseGalleryTorrents,
         sanity: assertGalleryTorrentsPage,
         render: (host, data, ctx) => renderGalleryTorrents(host, data, ctx),
@@ -504,7 +514,7 @@ export function createRouteViews(deps: RouteViewDeps): RouteViews {
     archive: {
       match: (url) =>
         isPath(url.pathname, SITE_PATHS.archive) ? { kind: "archive", url: url.href } : null,
-      ...documentView<"archive">(deps, {
+      ...documentView<"archive">(deps, parsedPages, {
         parse: parseArchivePage,
         sanity: assertArchivePage,
         render: (host, data, ctx) => renderArchive(host, data, ctx),
@@ -516,7 +526,7 @@ export function createRouteViews(deps: RouteViewDeps): RouteViews {
     home: {
       match: (url) =>
         isPath(url.pathname, SITE_PATHS.home) ? { kind: "home", url: url.href } : null,
-      ...documentView<"home">(deps, {
+      ...documentView<"home">(deps, parsedPages, {
         parse: parseHome,
         sanity: assertHomePage,
         render: (host, data, ctx) => renderHome(host, data, ctx),
@@ -526,7 +536,7 @@ export function createRouteViews(deps: RouteViewDeps): RouteViews {
     myTags: {
       match: (url) =>
         isPath(url.pathname, SITE_PATHS.myTags) ? { kind: "myTags", url: url.href } : null,
-      ...documentView<"myTags">(deps, {
+      ...documentView<"myTags">(deps, parsedPages, {
         parse: parseMyTags,
         sanity: assertMyTagsPage,
         render: (host, data, ctx) => renderMyTags(host, data, ctx, { document: deps.document }),
@@ -536,7 +546,7 @@ export function createRouteViews(deps: RouteViewDeps): RouteViews {
     favorites: {
       match: (url) =>
         isPath(url.pathname, SITE_PATHS.favorites) ? { kind: "favorites", url: url.href } : null,
-      ...documentView<"favorites">(deps, {
+      ...documentView<"favorites">(deps, parsedPages, {
         parse: parseFavorites,
         sanity: assertFavoritesPage,
         render: (host, data, ctx) => renderFavorites(host, data, ctx),
@@ -546,7 +556,7 @@ export function createRouteViews(deps: RouteViewDeps): RouteViews {
     toplist: {
       match: (url) =>
         isPath(url.pathname, SITE_PATHS.toplist) ? { kind: "toplist", url: url.href } : null,
-      ...documentView<"toplist">(deps, {
+      ...documentView<"toplist">(deps, parsedPages, {
         parse: parseToplist,
         sanity: assertToplistPage,
         render: renderToplist,
@@ -557,7 +567,7 @@ export function createRouteViews(deps: RouteViewDeps): RouteViews {
     news: {
       match: (url) =>
         isPath(url.pathname, SITE_PATHS.news) ? { kind: "news", url: url.href } : null,
-      ...documentView<"news">(deps, {
+      ...documentView<"news">(deps, parsedPages, {
         parse: parseNews,
         sanity: assertNewsPage,
         render: (host, data, ctx) => renderNews(host, data, ctx),
@@ -567,7 +577,7 @@ export function createRouteViews(deps: RouteViewDeps): RouteViews {
     settings: {
       match: (url) =>
         isPath(url.pathname, SITE_PATHS.uconfig) ? { kind: "settings", url: url.href } : null,
-      ...documentView<"settings">(deps, {
+      ...documentView<"settings">(deps, parsedPages, {
         // The settings page reads no URL.
         parse: parseUconfig,
         sanity: assertSettingsPage,

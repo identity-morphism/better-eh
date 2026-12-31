@@ -34,10 +34,11 @@ debugging, and the [README](../README.md) is the user manual.
   feed, so the shell never names a kind. Document-backed kinds are rows behind the shared
   `documentView` builder, whose spec also carries the required `sanity` check, an optional
   `request` rewrite, paging and freshness. Each document-backed kind layers its own eight-entry
-  parsed-data cache over the loader, so history moves serve from cache without a refetch, plus a
-  128-entry parsed appended-page cache that outlives the loader's document LRU (the gallery row
-  also recalls/seeds the reader's thumb cache, so appends and jumps share fetched pages). Fresh
-  kinds (viewer, archive, settings) bypass that cache.
+  parsed-data cache over the loader, so history moves serve from cache without a refetch. Parsed
+  appended pages live in one 128-entry cache shared by the paginating kinds, which outlives the
+  loader's document LRU and empties on any route's invalidation (the gallery row also
+  recalls/seeds the reader's thumb cache, so appends and jumps share fetched pages). Fresh kinds
+  (viewer, archive, settings) bypass the parsed-data cache.
 - **`src/transport/`**: the request plumbing every load goes through. `queue` is the priority
   scheduler: tasks carry a `PriorityClass` literal, `purgeBelow` selects by class, the response
   body is materialised inside the queued run so the concurrency slot covers the transfer, and the

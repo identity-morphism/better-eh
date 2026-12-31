@@ -413,6 +413,29 @@ describe("gallery route", () => {
     expect(docCalls).toHaveLength(2);
   });
 
+  test("one parsed-page store serves every paginating kind", async () => {
+    const { views, docCalls } = harness();
+    const signal = new AbortController().signal;
+    // A gallery no earlier test seeded into the shared thumb cache, so its append fetches.
+    const galleryUrl = "https://e-hentai.org/g/888888/abcdef1234/";
+    const gallery = { kind: "gallery", url: galleryUrl } satisfies RouteOf<"gallery">;
+    const gallerySource = views.routeView(gallery).feed?.(gallery);
+    const listSource = views.routeView(listRoute).feed?.(listRoute);
+    if (gallerySource === undefined || listSource === undefined) {
+      throw new Error("expected both page feeds");
+    }
+
+    await gallerySource(galleryUrl, signal);
+    await listSource(LIST_URL, signal);
+    expect(docCalls).toHaveLength(2);
+
+    // One budget means one clear: invalidating the gallery drops the list's parsed page too, which
+    // a per-kind cache would have answered from memory.
+    views.routeView(gallery).invalidate(gallery);
+    await listSource(LIST_URL, signal);
+    expect(docCalls).toHaveLength(3);
+  });
+
   test("gallery appends share the reader thumb cache in both directions", async () => {
     const { views, docCalls } = harness();
     const signal = new AbortController().signal;
