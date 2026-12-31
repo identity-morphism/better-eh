@@ -76,7 +76,6 @@ function cardCover(item: ListItem): HTMLElement {
       src: item.coverSrc,
       width: item.coverSize?.width,
       height: item.coverSize?.height,
-      transitionName: `gallery-cover-${item.gid}`,
       onMissing: missing,
     });
     const width = item.coverSize?.width;

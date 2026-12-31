@@ -105,7 +105,6 @@ function cover(data: GalleryData): HTMLElement {
     width: data.coverSize?.width,
     height: data.coverSize?.height,
     priority: true,
-    transitionName: `gallery-cover-${data.gid}`,
     onMissing: () => {
       node.classList.add("is-missing");
       node.textContent = "No cover";

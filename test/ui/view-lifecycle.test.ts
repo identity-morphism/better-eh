@@ -333,152 +333,21 @@ describe("view lifecycle", () => {
     expect(doc.title).toBe(initialTitle);
   });
 
-  test("cross-fades fresh navigations through a view transition, but never a restore", () => {
-    let transitions = 0;
-    Object.assign(doc, {
-      startViewTransition: (callback: () => void) => {
-        transitions += 1;
-        callback();
-        return { finished: Promise.resolve(undefined) };
-      },
-    });
+  test("a fresh navigation renders in the task that asks for it", () => {
     const h = harness(() => host);
+    let rendered = false;
 
-    const fresh = h.lifecycle.mount({
+    const signal = h.lifecycle.mount({
       route: ROUTE,
       title: "Fresh",
       scrollY: null,
-      render: () => undefined,
-    });
-    expect(transitions).toBe(1);
-    expect(fresh?.aborted).toBe(false);
-
-    h.lifecycle.mount({
-      route: ROUTE,
-      title: "Restored",
-      scrollY: 400,
-      render: () => undefined,
-    });
-    expect(transitions).toBe(1);
-  });
-
-  test("the signal is this mount's before a deferred transition renders", () => {
-    // Browsers run the update callback in a later task, after capturing the old view.
-    const pending: Array<() => void> = [];
-    Object.assign(doc, {
-      startViewTransition: (callback: () => void) => {
-        pending.push(callback);
-        return { finished: Promise.resolve(undefined) };
-      },
-    });
-    const h = harness(() => host);
-    let rendered = false;
-
-    const signal = h.lifecycle.mount({
-      route: ROUTE,
-      title: "Deferred",
-      scrollY: null,
-      render: () => {
-        rendered = true;
-      },
-    });
-
-    expect(pending.length).toBe(1);
-    expect(rendered).toBe(false);
-    expect(signal).not.toBeNull();
-    expect(signal?.aborted).toBe(false);
-
-    for (const update of pending) {
-      update();
-    }
-    expect(rendered).toBe(true);
-    expect(signal?.aborted).toBe(false);
-  });
-
-  test("a supplied transition owns the deferral instead of the platform", () => {
-    let platformStarts = 0;
-    Object.assign(doc, {
-      startViewTransition: (callback: () => void) => {
-        platformStarts += 1;
-        callback();
-        return { finished: Promise.resolve(undefined) };
-      },
-    });
-    const pending: Array<() => void> = [];
-    const h = harness(() => host, {
-      startTransition: (run) => {
-        pending.push(run);
-      },
-    });
-    let rendered = false;
-
-    const signal = h.lifecycle.mount({
-      route: ROUTE,
-      title: "Seamed",
-      scrollY: null,
-      render: () => {
-        rendered = true;
-      },
-    });
-
-    // The dependency is the only thing the mount consults, so the platform is never asked.
-    expect(platformStarts).toBe(0);
-    expect(pending.length).toBe(1);
-    expect(rendered).toBe(false);
-    expect(signal?.aborted).toBe(false);
-
-    for (const update of pending) {
-      update();
-    }
-    expect(rendered).toBe(true);
-    expect(doc.title).toBe("Seamed");
-    expect(signal?.aborted).toBe(false);
-  });
-
-  test("a refused view transition still mounts the view", () => {
-    Object.assign(doc, {
-      startViewTransition: () => {
-        throw new Error("refused");
-      },
-    });
-    const h = harness(() => host);
-    let rendered = false;
-
-    const signal = h.lifecycle.mount({
-      route: ROUTE,
-      title: "Refused",
-      scrollY: null,
       render: () => {
         rendered = true;
       },
     });
 
     expect(rendered).toBe(true);
+    expect(doc.title).toBe("Fresh");
     expect(signal?.aborted).toBe(false);
-    expect(doc.title).toBe("Refused");
-  });
-
-  test("reduced motion skips the view transition", () => {
-    let transitions = 0;
-    Object.assign(doc, {
-      startViewTransition: (callback: () => void) => {
-        transitions += 1;
-        callback();
-        return { finished: Promise.resolve(undefined) };
-      },
-    });
-    Object.assign(globalThis.window, {
-      matchMedia: () => ({ matches: true }),
-    });
-    const h = harness(() => host);
-
-    h.lifecycle.mount({
-      route: ROUTE,
-      title: "Quiet",
-      scrollY: null,
-      render: () => undefined,
-    });
-
-    expect(transitions).toBe(0);
   });
 });

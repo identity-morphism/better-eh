@@ -2,7 +2,6 @@ import type { Route } from "./routes/types";
 import { closeFavoriteMenu } from "./ui/favmenu-panel";
 import type { ScrollAnchor } from "./ui/scroll-restore";
 import { trackStickyChrome } from "./ui/sticky";
-import { crossFade } from "./ui/view-transition";
 import { resetViewMode as resetBodyViewMode } from "./view-mode";
 
 /**
@@ -28,11 +27,6 @@ export interface ViewLifecycleDeps {
    * that stops the retries when the next mount or a user scroll takes over.
    */
   restoreScroll?: (y: number, anchor: ScrollAnchor | null) => () => void;
-  /**
-   * Run a mount inside the cross-fade that fresh navigations use. Defaults to the production view
-   * transition, which runs the mount directly when the document cannot animate it.
-   */
-  startTransition?: (run: () => void) => void;
 }
 
 interface MountRequest {
@@ -52,10 +46,8 @@ interface MountRequest {
 
 export interface ViewLifecycle {
   /**
-   * Tear down the previous mount, render the new one and return its abort signal. A cross-faded
-   * navigation runs the render on a later task, so the signal is this mount's from the start rather
-   * than only once the render lands. Returns null when the host is gone; nothing is rendered or
-   * torn down in that case.
+   * Tear down the previous mount, render the new one and return its abort signal. Returns null when
+   * the host is gone; nothing is rendered or torn down in that case.
    */
   mount(request: MountRequest): AbortSignal | null;
   /** The route the mounted view renders, or null before the first mount. */
@@ -96,7 +88,6 @@ export function createViewLifecycle({
     document.title = title;
   },
   restoreScroll,
-  startTransition = crossFade,
 }: ViewLifecycleDeps = {}): ViewLifecycle {
   let controller: AbortController | null = null;
   let stickyDispose: (() => void) | null = null;
@@ -159,21 +150,8 @@ export function createViewLifecycle({
       if (hostElement === null) {
         return null;
       }
-      // Built here rather than in the render step: a cross-fade defers the render to a later task,
-      // and the returned signal still has to describe this mount the moment the caller gets it.
       const mountController = new AbortController();
-
-      const run = (): void => {
-        performMount(request, hostElement, mountController);
-      };
-      // Fresh navigations (no saved position to restore) cross-fade so a card's cover can morph
-      // into the gallery's. A restore sets its position pixel by pixel, so it mounts directly
-      // rather than animating the page out from under the position it is about to take.
-      if (request.scrollY !== null) {
-        run();
-      } else {
-        startTransition(run);
-      }
+      performMount(request, hostElement, mountController);
       return mountController.signal;
     },
 

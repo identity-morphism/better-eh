@@ -24,9 +24,8 @@ debugging, and the [README](../README.md) is the user manual.
   view, reset view mode, dispose sticky tracking, clear the host, render, title, start sticky
   tracking, focus and scroll restore. Dependencies default from the host globals; scroll
   restoration is the one step the shell supplies. A mount that positions the page itself cancels
-  its own restore through `cancelScrollRestore`, scoped to that mount. The cross-fade is a
-  dependency too, so only a fresh navigation asks for one: `src/ui/view-transition.ts` holds
-  `crossFade`, which runs the mount directly when the document cannot start a transition.
+  its own restore through `cancelScrollRestore`, scoped to that mount. A mount renders in the
+  task that asks for it, so a navigation swaps views in one frame.
 - **`src/router.ts`**: route parsing, owned-route detection and link interception.
 - **`src/routes/`**: `identity` (path regexes, scope/category tables, the native marker) and
   `types` (the `Route` sum type and the `RouteView` contract). `index.ts` holds the exhaustive

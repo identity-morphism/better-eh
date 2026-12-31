@@ -364,9 +364,6 @@ describe("renderList", () => {
         '.scroll-nav-btn[aria-label="Go to bottom"]',
       );
       expect(nav?.getAttribute("aria-label")).toBe("Results scroll");
-      expect(host.querySelector(".card-cover img")?.getAttribute("style")).toContain(
-        "view-transition-name:gallery-cover-",
-      );
       expect(toTop?.hidden).toBe(true);
       expect(toBottom?.hidden).toBe(false);
 

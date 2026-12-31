@@ -51,9 +51,6 @@ describe("gallery paging", () => {
     expect(host.querySelector<HTMLInputElement>(".gallery-paging .pager-jump-input")?.value).toBe(
       "1",
     );
-    expect(host.querySelector(".gallery-cover img")?.getAttribute("style")).toContain(
-      "view-transition-name:gallery-cover-123456",
-    );
   });
 
   test("page numbers are clickable beside the direction links", () => {
