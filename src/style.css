@@ -319,24 +319,6 @@ body.hud-pinned #page-nav button {
   }
 }
 
-/* Touch has no idle pointer: keep the chrome and its hit areas available. */
-@media (hover: none) {
-  #hud,
-  #page-info,
-  #page-nav,
-  #hud-counter,
-  #thumb-rail {
-    opacity: 1;
-    visibility: visible;
-  }
-  #hud-gallery,
-  #hud-slideshow,
-  #hud-help-btn,
-  #page-nav button {
-    pointer-events: auto;
-  }
-}
-
 /* --------------------------------------------------------------- status */
 
 #page-info {

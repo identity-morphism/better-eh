@@ -860,6 +860,26 @@ describe("mountViewer", () => {
     expect(document.body.classList.contains("hud-pinned")).toBe(false);
   });
 
+  test("a tap on the middle hides the chrome and the next one brings it back", () => {
+    active = harness();
+    mountViewer(host, page(), active.ctx);
+    const reader = requireNode(host, "#reader");
+    const tap = (): void => {
+      const down = new Event("pointerdown", { bubbles: true, cancelable: true });
+      Object.assign(down, { pointerType: "touch", pointerId: 1, clientX: 500, clientY: 400 });
+      reader.dispatchEvent(down);
+      dispatchClick(reader, { clientX: 500 });
+    };
+    const hidden = (): boolean => document.body.classList.contains("no-cursor");
+
+    expect(hidden()).toBe(false);
+    tap();
+    expect(hidden()).toBe(true);
+    tap();
+    expect(hidden()).toBe(false);
+    expect(document.body.classList.contains("hud-pinned")).toBe(true);
+  });
+
   test("spread mode loads the facing page and skips it when navigating", async () => {
     updateSettings({ ...DEFAULT_SETTINGS, readerMode: "spread" });
     const companion = page({

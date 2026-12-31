@@ -4,7 +4,6 @@
 #eh-view[aria-busy="true"]
 #file-info
 #hud
-#hud, #page-info, #page-nav, #hud-counter, #thumb-rail
 #hud-counter
 #hud-counter, #reader .page-jump-edit
 #hud-counter, #reader .page-jump-input, #reader .page-jump-go
@@ -12,7 +11,6 @@
 #hud-counter:hover
 #hud-gallery svg, #hud-slideshow svg, #hud-help-btn svg
 #hud-gallery, #hud-slideshow, #hud-help-btn
-#hud-gallery, #hud-slideshow, #hud-help-btn, #page-nav button
 #hud-gallery, #hud-slideshow, #hud-help-btn, #page-nav button, #hud-help, #img-error, .img-error-retry, .img-error-native, #hud-counter, #reader .page-jump-input, #reader .page-jump-go, #hud-toast
 #hud-gallery:hover, #hud-gallery:focus-visible, #hud-slideshow:hover, #hud-slideshow:focus-visible, #hud-help-btn:hover, #hud-help-btn:focus-visible
 #hud-help

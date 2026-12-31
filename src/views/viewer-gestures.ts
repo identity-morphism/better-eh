@@ -14,6 +14,9 @@ import type { ZoomController } from "../zoom";
 const HIDE_CURSOR_AFTER = 3000;
 const SWIPE_MIN = 50;
 
+/** Controls that are only hit while the chrome shows; using one keeps it up. */
+const CHROME = "#hud, #page-nav, #page-info, #hud-counter, #thumb-rail";
+
 /** Everything the gesture handlers need from the mount. */
 export interface ViewerGestureDeps {
   reader: HTMLElement;
@@ -58,25 +61,49 @@ export function createViewerGestures(deps: ViewerGestureDeps): ViewerGestures {
     clearTimeout(cursorTimer);
     cursorTimer = window.setTimeout(hideCursor, HIDE_CURSOR_AFTER);
   };
-  window.addEventListener("mousemove", showCursor, { signal });
-  window.addEventListener("mousedown", showCursor, { signal });
+  // Only a real mouse wakes the chrome by moving or pressing. A finger turns pages without it, so
+  // the artwork stays clear; browsers also emit compatibility mouse events after a tap, which is
+  // why these listen for pointer events and check the type.
+  const wakeForMouse = (event: PointerEvent): void => {
+    if (event.pointerType !== "touch" && event.pointerType !== "pen") {
+      showCursor();
+    }
+  };
+  let touched = false;
+  window.addEventListener("pointermove", wakeForMouse, { signal });
+  window.addEventListener(
+    "pointerdown",
+    (event) => {
+      touched = event.pointerType === "touch" || event.pointerType === "pen";
+      if (!touched) {
+        showCursor();
+        return;
+      }
+      // Restart the idle timer while a finger is using the controls.
+      if (!cursorHidden && event.target instanceof Element && event.target.closest(CHROME)) {
+        showCursor();
+      }
+    },
+    { capture: true, signal },
+  );
   reader.addEventListener("wheel", showCursor, { passive: true, signal });
   showCursor();
-
-  // A tap or swipe on touch reveals the chrome the same way a mouse move does.
-  reader.addEventListener("pointerdown", showCursor, { signal });
 
   // Keyboard focus must never lose its control to the idle fade: a focused HUD control
   // becoming `visibility:hidden` drops focus to <body> and restarts the next Tab at the top.
   reader.addEventListener("focusin", showCursor, { signal });
 
   const toggleChrome = (): void => {
-    chromePinned = !chromePinned;
+    // A mouse pins or unpins; a tap shows or hides, because a finger has no hover to dismiss with.
+    chromePinned = touched ? cursorHidden : !chromePinned;
     document.body.classList.toggle("hud-pinned", chromePinned);
     if (chromePinned) {
       clearTimeout(cursorTimer);
       cursorHidden = false;
       setCursorHidden(document.body, false);
+    } else if (touched) {
+      clearTimeout(cursorTimer);
+      hideCursor();
     } else {
       showCursor();
     }

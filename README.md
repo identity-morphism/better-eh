@@ -111,7 +111,7 @@ Press `?` in the reader to list the shortcuts there.
 | `R`                         | Reload current image                                                                                   |
 | `?`                         | List reader shortcuts                                                                                  |
 | Click left 30% / right 30%  | Previous / next page in single and spread modes (swapped in RTL; continuous mode splits at the middle) |
-| Click middle 40%            | Pin/unpin HUD and page buttons                                                                         |
+| Click middle 40%            | Pin/unpin HUD and page buttons; a tap shows or hides them                                              |
 | Swipes, chevron buttons     | Turn pages                                                                                             |
 
 `↓`/`↑` (and `W`/`S`) scroll in natural-width and continuous modes. They pan the image when zoomed in fit-height. In fit-height single or spread mode at 1× they do nothing. `Esc` closes the help panel first when it is open. Zoom in and out need fit-height mode, so press `F` first if needed. Reset zoom works in any mode. In a gallery or a result feed, `D`/`→` and `A`/`←` turn pages from anywhere in the grid, and `F`

@@ -569,6 +569,37 @@ async function runMobile(browser: Browser): Promise<void> {
     fail("mobile rail warmed but stays hidden on a hover:none pointer");
   }
   await expectAccessible(reader.page, "mobile reader");
+  // Idle hides every reader control together, and a tap on the middle brings them all back.
+  // Tapped above centre: the fixture's missing image leaves the error panel in the dead middle.
+  const chrome = ["#hud", "#page-nav", "#page-info", "#hud-counter", "#thumb-rail"];
+  const visibility = (): Promise<string[]> =>
+    reader.page.evaluate(
+      (ids) =>
+        ids.map((id) => {
+          const node = document.querySelector(id);
+          return node === null ? "missing" : getComputedStyle(node).visibility;
+        }),
+      chrome,
+    );
+  await reader.page.waitForFunction(
+    () => document.body.classList.contains("no-cursor"),
+    undefined,
+    {
+      timeout: 15_000,
+    },
+  );
+  await reader.page.waitForTimeout(400);
+  const idle = await visibility();
+  if (idle.some((state) => state !== "hidden")) {
+    fail(`mobile reader chrome stayed up when idle: ${idle.join(", ")}`);
+  }
+  const size = reader.page.viewportSize();
+  await reader.page.touchscreen.tap((size?.width ?? 412) / 2, (size?.height ?? 839) / 4);
+  await reader.page.waitForTimeout(400);
+  const tapped = await visibility();
+  if (tapped.some((state) => state !== "visible")) {
+    fail(`mobile reader chrome did not return on tap: ${tapped.join(", ")}`);
+  }
   await reader.context.close();
 
   const forced = await open({
