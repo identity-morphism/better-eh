@@ -23,7 +23,7 @@ export interface ScalarSettings {
   scrollStep: number;
   slideshowSeconds: number;
   prefetchCount: number;
-  prefetchStrip: boolean;
+  thumbRail: boolean;
   maxNlRetry: number;
   imgCacheLimit: number;
   listThumbSize: number;
@@ -135,12 +135,12 @@ const SETTINGS_SCHEMA: { readonly [K in ScalarKey]: SchemaEntry<K> } = {
     label: "Prefetch depth",
     hint: "Pages warmed each way; after a turn only that direction warms, and link speed limits the byte budget, not the depth.",
   },
-  prefetchStrip: {
+  thumbRail: {
     control: "boolean",
-    key: "prefetchStrip",
-    default: true,
-    label: "Prefetch status strip",
-    hint: "Show each nearby page's image state in a rail beside the reader.",
+    key: "thumbRail",
+    default: false,
+    label: "Reader thumbnails",
+    hint: "Show the thumbnail bar, marked with each nearby page's image state. The reader's button and key toggle it too.",
   },
   maxNlRetry: {
     control: "number",

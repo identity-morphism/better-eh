@@ -23,6 +23,7 @@ export const KEY_ACTIONS = [
   { action: "first", label: "First page", scope: "reader", defaults: ["HOME"] },
   { action: "last", label: "Last page", scope: "reader", defaults: ["END"] },
   { action: "jump", label: "Go to page", scope: "reader", defaults: ["G"] },
+  { action: "thumbs", label: "Show or hide thumbnails", scope: "reader", defaults: ["T"] },
 ] as const satisfies ReadonlyArray<{
   action: string;
   label: string;

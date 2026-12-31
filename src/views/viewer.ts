@@ -12,7 +12,7 @@ import { parseGalleryPage } from "../parse/gallery";
 import { assertGalleryPage } from "../parse/sanity";
 import { createReaderNavigation } from "../reader-navigation";
 import { nativeUrl } from "../routes/identity";
-import { getSettings, onSettingsChange } from "../settings";
+import { getSettings, onSettingsChange, updateSetting } from "../settings";
 import shellHtml from "../shell.html" with { type: "text" };
 import { networkByteBudget, shouldSaveData } from "../transport/connection";
 import type { PageLoader } from "../transport/loader";
@@ -22,6 +22,7 @@ import type { PageData } from "../types";
 import { copyText, whenAborted } from "../ui/dom";
 import { bindPageJump, loadedThumbs, resolvePageHref } from "../ui/page-jump";
 import { createThumbRail } from "../ui/thumb-rail";
+import type { ThumbMark } from "../ui/thumb-rail";
 import { displayTitlePrimary, titleNodes } from "../ui/title";
 import { showToast } from "../ui/toast";
 import { applyViewMode } from "../view-mode";
@@ -33,7 +34,6 @@ import { installViewerKeys } from "./viewer-keys";
 import { lookupViewerShell } from "./viewer-shell";
 import { createSlideshow } from "./viewer-slideshow";
 import type { Slideshow } from "./viewer-slideshow";
-import { createViewerStrip } from "./viewer-strip";
 
 /** A cached image paints inside this window; only a real wait earns the loading panel. */
 const LOADING_DELAY_MS = 150;
@@ -86,24 +86,6 @@ export function mountViewer(
       clearTimeout: (handle) => window.clearTimeout(handle),
     },
   });
-
-  const strip = createViewerStrip(ui.elPrefetch, pageData);
-
-  /** Subscribe only while the setting asks for the strip, so a disabled strip costs nothing. */
-  const startStrip = (): void => {
-    strip.start(
-      (listener) => prefetcher.subscribe(listener),
-      () => prefetcher.plan(),
-    );
-  };
-
-  const stopStrip = (): void => {
-    strip.stop();
-  };
-
-  if (getSettings().prefetchStrip) {
-    startStrip();
-  }
 
   /** One warm per page URL: a retry can hand back a new object for the same page. */
   let warmedUrl: string | null = null;
@@ -170,6 +152,7 @@ export function mountViewer(
   const slideshowRef: { current: Slideshow | null } = { current: null };
 
   // Filled in below, once the thumb rail exists; page turns sync it through the HUD callback.
+  let syncThumbs: () => void = () => undefined;
   const thumbRailRef: { sync: (pageNum: number) => void } = { sync: () => undefined };
 
   const showError = (page: PageData): void => {
@@ -353,11 +336,7 @@ export function mountViewer(
       readingDirection: settings.readingDirection,
     });
     ui.elContinuous.style.setProperty("--reader-gap", `${settings.gap}px`);
-    if (settings.prefetchStrip) {
-      startStrip();
-    } else {
-      stopStrip();
-    }
+    syncThumbs();
     updateTitleWidth();
     if (settings.readerMode !== activeMode) {
       activeMode = settings.readerMode;
@@ -457,39 +436,64 @@ export function mountViewer(
   });
   ui.elCounter.addEventListener("click", () => pageJump.toggle(), { signal: ctx.signal });
 
-  // Thumbnail rail beside the prefetch strip: tiles for the thumb page the jump cache has
-  // loaded, whatever the reader mode. It fetches nothing itself: the mount warm below (or
-  // the first jump) fills the cache, and either sync paints the rail.
+  // Thumbnail bar above the page counter, off until asked for. Its tiles are the thumb page
+  // holding the current page, fetched at background priority into the page-jump cache, and each
+  // nearby page's tile carries the prefetcher's image state.
   const thumbRail = createThumbRail(ui.elThumbs, {
     signal: ctx.signal,
     navigate: (href) => ctx.navigate(href),
   });
-  thumbRailRef.sync = (pageNum: number): void => {
+  const paintThumbs = (pageNum: number): void => {
     const galleryHref = hud.page()?.galleryHref ?? pageData.galleryHref;
     thumbRail.update(galleryHref === null ? [] : loadedThumbs(galleryHref, pageNum), pageNum);
   };
-  thumbRailRef.sync(hud.page()?.pageNum ?? pageData.pageNum);
-
-  // Warm the first thumb page so the rail appears without a jump: `resolvePageHref` for
-  // page 1 fetches only `?p=0` on a cold cache and nothing once any page is fetched, which
-  // is exactly the page `loadedThumbs` paints. Fire-and-forget at background priority, so it
-  // never blocks first paint or navigation; a failed warm leaves the rail hidden, exactly
-  // the pre-jump state, and a torn-down view never paints.
-  void (async () => {
+  thumbRailRef.sync = (pageNum: number): void => {
+    const shown = getSettings().thumbRail;
+    ui.elThumbsButton.setAttribute("aria-pressed", String(shown));
+    if (!shown) {
+      thumbRail.stop();
+      return;
+    }
+    paintThumbs(pageNum);
     const galleryHref = hud.page()?.galleryHref ?? pageData.galleryHref;
-    if (galleryHref === null) {
+    if (
+      galleryHref === null ||
+      loadedThumbs(galleryHref, pageNum).some((thumb) => thumb.label === pageNum)
+    ) {
       return;
     }
-    try {
-      await resolvePageHref(galleryHref, 1, fetchGallery);
-    } catch {
-      // Silent by design: no new error surface for a warm the reader never asked for.
-      return;
+    // Fire-and-forget, so it never blocks first paint or navigation; a failure leaves the bar as
+    // it was, and a torn-down view never paints.
+    void resolvePageHref(galleryHref, pageNum, fetchGallery).then(
+      () => {
+        if (!ctx.signal.aborted && getSettings().thumbRail) {
+          paintThumbs(hud.page()?.pageNum ?? pageData.pageNum);
+        }
+      },
+      () => undefined,
+    );
+  };
+  syncThumbs = (): void => {
+    thumbRailRef.sync(hud.page()?.pageNum ?? pageData.pageNum);
+  };
+  syncThumbs();
+
+  const stopMarks = prefetcher.subscribe((slots) => {
+    const current = hud.page()?.pageNum ?? pageData.pageNum;
+    const marks = new Map<number, ThumbMark>();
+    for (const slot of slots) {
+      if (slot.image !== "current") {
+        marks.set(slot.page?.pageNum ?? current + slot.offset, slot.image);
+      }
     }
-    if (!ctx.signal.aborted) {
-      thumbRailRef.sync(hud.page()?.pageNum ?? pageData.pageNum);
-    }
-  })();
+    thumbRail.mark(marks);
+  });
+  whenAborted(ctx.signal, stopMarks);
+
+  const toggleThumbs = (): void => {
+    updateSetting("thumbRail", !getSettings().thumbRail);
+  };
+  ui.elThumbsButton.addEventListener("click", toggleThumbs, { signal: ctx.signal });
 
   ui.elErrorRetry.addEventListener("click", retryPage, { signal: ctx.signal });
 
@@ -511,6 +515,7 @@ export function mountViewer(
     setHelp,
     returnToGallery,
     togglePageJump: () => pageJump.toggle(),
+    toggleThumbs,
     reloadImage,
     go,
     goEnd,
@@ -519,7 +524,6 @@ export function mountViewer(
   whenAborted(ctx.signal, () => {
     hud.flushPending();
     prefetcher.cancel();
-    stopStrip();
     thumbRail.stop();
     hideLoading();
     resizeObserver.disconnect();

@@ -57,7 +57,7 @@ debugging, and the [README](../README.md) is the user manual.
 - **`src/fetch/`**: image warming only: a distance-ordered image cache (`image-cache`), the warmed
   elements it keeps in the DOM (`images`), and a prefetch window (`prefetch`: configured depth, asymmetric only by the last step's sign, the link factor
   applied once to a per-window byte budget) that publishes each planned page's image state and
-  its own warming plan for the status strip.
+  its own warming plan.
 - **`src/page-image.ts`**: page image display, retry ladder and give-up handling; one slot
   factory per mount owns the retry limit and abort/currency composition.
 - **`src/reader-navigation.ts`**: the facade that picks one adapter per reader mode at mount.
@@ -146,8 +146,8 @@ debugging, and the [README](../README.md) is the user manual.
   `toplist`, `torrents`, `home`, `news`, `my-tags` and `settings` render modules, composed from
   smaller owners (`context` for the shell contract, `favorites-selection`, and the `viewer-*` parts:
   `viewer-shell` for the shell's element contract, ids, lookup and icon seeding, `viewer-keys` for
-  the keyboard, `viewer-gestures` for pointer input, `viewer-hud`, `viewer-slideshow` and
-  `viewer-strip`; the `my-tags-*` parts: `my-tags-tagset`, `my-tags-fields`, `my-tags-panels`). The gallery composes `src/ui/gallery-tag-row.ts` for tags and keeps the
+  the keyboard, `viewer-gestures` for pointer input, `viewer-hud` and `viewer-slideshow`), and
+  the `my-tags-*` parts: `my-tags-tagset`, `my-tags-fields`, `my-tags-panels`). The gallery composes `src/ui/gallery-tag-row.ts` for tags and keeps the
   header, grid and paging; its pager adds first/last links and a go-to-page field to the shared
   pager in both modes, the page keys turn a thumbnail page from anywhere in the grid (keeping the
   reader's place) and open the reader on the saved page, and infinite mode adds fixed side arrows that scroll to the top and bottom
@@ -190,11 +190,10 @@ debugging, and the [README](../README.md) is the user manual.
   the reader from a gallery;
   empty/error panel (`state-panel`); sticky chrome measurer (`sticky`); jump row (`jump-row`); the
   rAF coalescing seam (`frame`); the listing header and page scaffold (`page-scaffold`); the
-  reader's prefetch strip (`prefetch-strip`) and
-  thumbnail rail (`thumb-rail`: the thumb page the `page-jump` cache has loaded only, beside the strip; it
-  fetches nothing itself; the reader mount warms the first thumb page at background priority
-  through the same page-jump fetch, so the rail appears without a jump and stays hidden if
-  that warm fails; gallery and rail tiles share the one `thumb-tile` builder, the gallery
+  reader's
+  thumbnail rail (`thumb-rail`: off until the `thumbRail` setting is on; the thumb page holding the
+  current page, which the reader fetches at background priority into the `page-jump` cache; tiles
+  carry the prefetcher's image state; gallery and rail tiles share the one `thumb-tile` builder, the gallery
   deferring sprite paint to its viewport observer and the rail painting immediately at its
   fixed width, and the gallery's own cells skip offscreen layout and paint
   (`content-visibility: auto`, sized from each sprite's aspect so a skipped cell keeps close to

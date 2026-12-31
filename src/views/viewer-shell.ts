@@ -21,6 +21,7 @@ export const SHELL_IDS = [
   "hud",
   "hud-gallery",
   "hud-slideshow",
+  "hud-thumbs",
   "hud-title",
   "hud-help-btn",
   "page-nav",
@@ -38,7 +39,6 @@ export const SHELL_IDS = [
   "hud-help",
   "hud-toast",
   "hud-status",
-  "prefetch-strip",
   "thumb-rail",
   "img-loading",
   "img-loading-text",
@@ -59,6 +59,7 @@ interface ShellElements {
   hud: HTMLElement;
   "hud-gallery": HTMLAnchorElement;
   "hud-slideshow": HTMLButtonElement;
+  "hud-thumbs": HTMLButtonElement;
   "hud-title": HTMLElement;
   "hud-help-btn": HTMLButtonElement;
   "page-nav": HTMLElement;
@@ -76,7 +77,6 @@ interface ShellElements {
   "hud-help": HTMLElement;
   "hud-toast": HTMLElement;
   "hud-status": HTMLElement;
-  "prefetch-strip": HTMLElement;
   "thumb-rail": HTMLElement;
   "img-loading": HTMLElement;
   "img-loading-text": HTMLElement;
@@ -111,6 +111,7 @@ export interface ViewerShell {
   elFileInfo: HTMLElement;
   elGallery: HTMLAnchorElement;
   elSlideshow: HTMLButtonElement;
+  elThumbsButton: HTMLButtonElement;
   elFirst: HTMLButtonElement;
   elPrev: HTMLButtonElement;
   elNext: HTMLButtonElement;
@@ -125,7 +126,6 @@ export interface ViewerShell {
   elErrorText: HTMLElement;
   elErrorRetry: HTMLButtonElement;
   elErrorNative: HTMLAnchorElement;
-  elPrefetch: HTMLElement;
   elThumbs: HTMLElement;
   elLoading: HTMLElement;
   elLoadingText: HTMLElement;
@@ -144,6 +144,7 @@ export function lookupViewerShell(host: ParentNode): ViewerShell {
     elFileInfo: requireShell(host, "file-info"),
     elGallery: requireShell(host, "hud-gallery"),
     elSlideshow: requireShell(host, "hud-slideshow"),
+    elThumbsButton: requireShell(host, "hud-thumbs"),
     elFirst: requireShell(host, "hud-first"),
     elPrev: requireShell(host, "hud-prev"),
     elNext: requireShell(host, "hud-next"),
@@ -158,7 +159,6 @@ export function lookupViewerShell(host: ParentNode): ViewerShell {
     elErrorText: requireShell(host, "img-error-text"),
     elErrorRetry: requireShell(host, "img-error-retry"),
     elErrorNative: requireShell(host, "img-error-native"),
-    elPrefetch: requireShell(host, "prefetch-strip"),
     elThumbs: requireShell(host, "thumb-rail"),
     elLoading: requireShell(host, "img-loading"),
     elLoadingText: requireShell(host, "img-loading-text"),
@@ -166,6 +166,7 @@ export function lookupViewerShell(host: ParentNode): ViewerShell {
   ui.elGallery.append(icon("back"));
   ui.elHelpButton.append(icon("help"));
   ui.elSlideshow.append(icon("play", true));
+  ui.elThumbsButton.append(icon("thumbs"));
   ui.elFirst.append(icon("first"));
   ui.elPrev.append(icon("chevronLeft"));
   ui.elNext.append(icon("chevronRight"));

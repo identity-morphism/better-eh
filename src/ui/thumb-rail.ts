@@ -2,19 +2,29 @@
  * The reader's thumbnail rail: one sprite tile per thumbnail of the thumb page the page-jump cache
  * has already loaded.
  *
- * The rail fetches nothing. Thumbnails arrive from `loadedThumbs` in `page-jump`, so the rail stays
- * hidden until the reader mount (or the first jump) warms that cache, and it never browses thumb
- * pages the cache has not loaded. Tiles come from the shared `thumbTile` builder (see
- * `thumb-tile`), painted immediately at the fixed rail width in place of the gallery grid's
- * deferred viewport paint.
+ * The rail fetches nothing. Thumbnails arrive from `loadedThumbs` in `page-jump`, which the reader
+ * fills, so the rail stays hidden until that cache holds a thumb page. Tiles come from the shared
+ * `thumbTile` builder (see `thumb-tile`), painted immediately at the fixed rail width in place of
+ * the gallery grid's deferred viewport paint.
  */
 
+import type { PrefetchSlot } from "../fetch/prefetch";
 import type { GalleryThumb } from "../types";
 import { thumbTile } from "./thumb-tile";
 import type { ThumbTile } from "./thumb-tile";
 
 /** Rail tile width in px; each tile's height follows its declared sprite aspect. */
 const TILE_WIDTH = 56;
+
+/** A nearby page's image state, as its tile shows it; the current page has its own mark. */
+export type ThumbMark = Exclude<PrefetchSlot["image"], "current">;
+
+const MARK_TEXT: Record<ThumbMark, string> = {
+  loading: "downloading image",
+  ready: "image ready",
+  failed: "image failed",
+  skipped: "over budget",
+};
 
 /** What the rail needs from the reader: view lifetime, and navigation for a plain click. */
 export interface ThumbRailDeps {
@@ -28,6 +38,8 @@ export interface ThumbRailDeps {
 export interface ThumbRail {
   /** Render `thumbs`, marking `currentPage` and centring its tile. Empty hides the rail. */
   update(thumbs: readonly GalleryThumb[], currentPage: number): void;
+  /** Replace the prefetch marks, keyed by page number; tiles not named lose theirs. */
+  mark(marks: ReadonlyMap<number, ThumbMark>): void;
   /** Remove every tile and hide the rail. */
   stop(): void;
 }
@@ -35,6 +47,20 @@ export interface ThumbRail {
 /** Create the rail bound to its shell element; tiles are keyed by page so turns update in place. */
 export function createThumbRail(root: HTMLElement, deps: ThumbRailDeps): ThumbRail {
   const tiles = new Map<number, ThumbTile>();
+  let marks: ReadonlyMap<number, ThumbMark> = new Map();
+
+  const paintMark = (label: number, tile: ThumbTile): void => {
+    const mark = marks.get(label);
+    if (mark === undefined) {
+      delete tile.cell.dataset.state;
+      tile.link.removeAttribute("title");
+      tile.link.setAttribute("aria-label", `Page ${label}`);
+      return;
+    }
+    tile.cell.dataset.state = mark;
+    tile.link.title = `Page ${label} — ${MARK_TEXT[mark]}`;
+    tile.link.setAttribute("aria-label", `Page ${label}, ${MARK_TEXT[mark]}`);
+  };
 
   // One delegated listener survives tile reuse: a plain click navigates through the reader's
   // own path, while a modified click keeps the link's native new-tab behaviour.
@@ -76,6 +102,7 @@ export function createThumbRail(root: HTMLElement, deps: ThumbRailDeps): ThumbRa
         } else {
           tile.link.removeAttribute("aria-current");
         }
+        paintMark(thumb.label, tile);
         ordered.push(tile.cell);
       }
       for (const [label, tile] of tiles) {
@@ -96,6 +123,12 @@ export function createThumbRail(root: HTMLElement, deps: ThumbRailDeps): ThumbRa
       // the same default the combobox and gallery landing scrolls use.
       if (currentCell !== null && typeof currentCell.scrollIntoView === "function") {
         currentCell.scrollIntoView({ block: "nearest", inline: "center" });
+      }
+    },
+    mark(next) {
+      marks = next;
+      for (const [label, tile] of tiles) {
+        paintMark(label, tile);
       }
     },
     stop() {

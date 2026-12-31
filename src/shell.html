@@ -12,6 +12,14 @@
       aria-label="Start slideshow"
       title="Start slideshow"
     ></button>
+    <button
+      id="hud-thumbs"
+      type="button"
+      aria-label="Page thumbnails"
+      aria-pressed="false"
+      aria-controls="thumb-rail"
+      title="Page thumbnails (T)"
+    ></button>
     <div class="hud-spacer"></div>
     <h1 id="hud-title"></h1>
     <button
@@ -80,6 +88,8 @@
       <dd>Go to page (or click the page counter)</dd>
       <dt data-action="gallery"><kbd class="kbd">Q</kbd><kbd class="kbd">Esc</kbd></dt>
       <dd>Back to the gallery</dd>
+      <dt data-action="thumbs"><kbd class="kbd">T</kbd></dt>
+      <dd>Show or hide page thumbnails</dd>
       <dt data-action="help"><kbd class="kbd">?</kbd></dt>
       <dd>Show or hide this panel</dd>
       <dt>Settings</dt>
@@ -88,7 +98,6 @@
   </div>
   <div id="hud-toast" role="status" aria-live="polite" aria-atomic="true"></div>
   <div id="hud-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
-  <div id="prefetch-strip" role="list" aria-label="Prefetch status" hidden></div>
   <nav id="thumb-rail" aria-label="Page thumbnails" hidden></nav>
   <div id="img-loading" role="progressbar" aria-labelledby="img-loading-text" hidden>
     <p id="img-loading-text">Loading page…</p>

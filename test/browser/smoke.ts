@@ -347,7 +347,9 @@ async function runFull(browser: Browser): Promise<void> {
     undefined,
     { timeout: 15_000 },
   );
-  // The rail warms on mount: tiles are present (attached, since the desktop rail rides the
+  // The rail is off until asked for; once on, it fetches its tiles itself.
+  await reader.page.keyboard.press("t");
+  // The shown rail fetches its page: tiles are present (attached, since the desktop rail rides the
   // HUD fade) without any page jump having been submitted. Checked before the page turn:
   // the last-page fixture carries no gallery link, so its remount correctly empties the rail.
   await reader.page.waitForSelector("#thumb-rail a.thumb", { state: "attached", timeout: 15_000 });
@@ -539,6 +541,7 @@ async function runMobile(browser: Browser): Promise<void> {
       `mobile reader chevron target shrank to ${Math.round(hud.firstWidth)}x${Math.round(hud.firstHeight)}`,
     );
   }
+  await reader.page.locator("#hud-thumbs").tap();
   // The warmed rail keeps its fixed tile width on a phone and scrolls instead of shrinking
   // tiles (tiles are an inline 56px; the strip caps at the viewport with overflow-x auto).
   await reader.page.waitForSelector("#thumb-rail a.thumb", { state: "attached", timeout: 15_000 });

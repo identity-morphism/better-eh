@@ -57,6 +57,21 @@ beforeEach(() => {
 });
 
 describe("createThumbRail", () => {
+  test("marks tiles with their prefetch state, before or after they paint", () => {
+    rail.mark(new Map([[3, "ready"]]));
+    rail.update(thumbs(1, 3), 2);
+    const state = (label: number): string | undefined =>
+      requireNode<HTMLElement>(root, `[data-page="${label}"]`).dataset.state;
+    expect(state(3)).toBe("ready");
+
+    rail.mark(new Map([[1, "loading"]]));
+    expect(state(1)).toBe("loading");
+    expect(state(3)).toBeUndefined();
+    expect(root.querySelector('[data-page="1"] a')?.getAttribute("aria-label")).toBe(
+      "Page 1, downloading image",
+    );
+  });
+
   test("renders one labelled sprite tile per thumb, with its href and caption", () => {
     rail.update(thumbs(1, 3), 2);
 

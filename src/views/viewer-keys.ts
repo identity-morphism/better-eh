@@ -26,6 +26,7 @@ export interface ViewerKeyDeps {
   setHelp: (open: boolean) => void;
   returnToGallery: () => void;
   togglePageJump: () => void;
+  toggleThumbs: () => void;
   reloadImage: () => void;
   go: (direction: ReaderDirection) => void;
   goEnd: (end: ReaderEnd) => void;
@@ -115,6 +116,8 @@ export function installViewerKeys(deps: ViewerKeyDeps): void {
       } else if (isKey(event, "jump")) {
         event.preventDefault();
         deps.togglePageJump();
+      } else if (isKey(event, "thumbs")) {
+        deps.toggleThumbs();
       } else if (isKey(event, "next")) {
         event.preventDefault();
         deps.go("next");

@@ -68,7 +68,7 @@ and bottom of the appended thumbnails.
 
 The torrent index filters by status and by your own torrents, and it sorts. `/archiver.php`, `/gallerytorrents.php` and `/news.php` also render in the app.
 
-Prefetch pauses while the tab is hidden. A strip beside the reader shows the image state of nearby pages and is on by default. A loading panel covers the wait if the visible image has not arrived after 150 ms. A failed image retries with `nl` up to the retry setting (four by default). At a deep zoom level the reader falls back to the original file. The slideshow skips pages whose images fail, except at the last page, where the error panel stays. Switching layout keeps the current page on screen.
+Prefetch pauses while the tab is hidden. With the thumbnail bar shown, a coloured line under each nearby page's thumbnail gives its image state. The bar is off by default. A loading panel covers the wait if the visible image has not arrived after 150 ms. A failed image retries with `nl` up to the retry setting (four by default). At a deep zoom level the reader falls back to the original file. The slideshow skips pages whose images fail, except at the last page, where the error panel stays. Switching layout keeps the current page on screen.
 
 A rate limit notice on a page purges queued speculative work. Prefetch stays paused until a foreground request succeeds again. A signed out visit to a page that needs an account shows a login prompt.
 
@@ -94,6 +94,7 @@ Press `?` in the reader to list the shortcuts there.
 | ------------------------------------------------------------ | --------------------------------- |
 | `→` / `D` · `←` / `A`                                        | Next / previous page              |
 | `F`                                                          | Toggle fit-height / natural-width |
+| `T`                                                          | Show or hide page thumbnails      |
 | `Ctrl`/`Cmd` + `+`/`-`, `Ctrl` + scroll · `Ctrl`/`Cmd` + `0` | Zoom in/out · Reset zoom          |
 | `G` · `Home` / `End`                                         | Go to page · First / last page    |
 | `Q` / `Esc`                                                  | Return to gallery                 |
@@ -146,7 +147,7 @@ Tag suggestions start from an embedded core. The full index downloads in the bac
 - Toplists are an e-hentai.org feature. ExHentai answers `/toplist.php` with a 404, so the tab is hidden there.
 - Gallery report and petition actions link to the site's own pages.
 - Tag data. The embedded core holds 1,571 popular tags, about 52 KiB of plain text source. The full gzipped text index is about 226 KiB. It downloads at idle after the first owned page renders, replaces the core, and is cached for a week. Popularity data is about 21 KiB gzipped, fetched separately and cached for a week. A failed download leaves the core in place, so less common tags stay missing until a retry succeeds.
-- The reader has a numeric page jump with `G` or by clicking the counter, and a thumbnail rail beside the prefetch strip. Opening the reader warms the rail's cache in the background with the gallery's first thumbnail page. The rail then appears without a jump. If that fetch fails, the rail stays hidden until a jump retries it. The rail shows only the thumbnail pages the cache has loaded: the warmed first page, plus the page holding a jump target when a jump fetches it. A viewer document carries links for the current page only, so resolving a page number or filling the rail always goes through the gallery's thumbnail pages, cached for the tab session. The rail does not browse thumb pages the cache has not loaded. Gallery thumbnails are the full visual jump surface.
+- The reader has a numeric page jump with `G` or by clicking the counter, and a thumbnail bar above the page counter that `T` or its button shows and hides. The bar is off by default and the choice is remembered. It shows the gallery thumbnail page holding the current page, fetched in the background when the bar needs it and cached for the tab session, so it does not browse other thumbnail pages. A viewer document carries links for the current page only, so resolving a page number or filling the bar always goes through the gallery's thumbnail pages. If that fetch fails, the bar stays as it was until a page turn or jump retries. Gallery thumbnails are the full visual jump surface.
 - Dark theme only. Every token compiles from one palette. A light or system theme would need a second token set, with its own forced colors and contrast audits.
 - Site HTML changes can break the parsers. The native page is available through `?eh_native=1`.
 

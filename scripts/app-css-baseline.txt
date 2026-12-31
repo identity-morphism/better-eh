@@ -9,17 +9,18 @@
 #hud-counter, #reader .page-jump-input, #reader .page-jump-go
 #hud-counter, #reader .page-jump-input, #reader .page-jump-total, #reader .page-jump-go
 #hud-counter:hover
-#hud-gallery svg, #hud-slideshow svg, #hud-help-btn svg
-#hud-gallery, #hud-slideshow, #hud-help-btn
-#hud-gallery, #hud-slideshow, #hud-help-btn, #page-nav button, #hud-help, #img-error, .img-error-retry, .img-error-native, #hud-counter, #reader .page-jump-input, #reader .page-jump-go, #hud-toast
-#hud-gallery:hover, #hud-gallery:focus-visible, #hud-slideshow:hover, #hud-slideshow:focus-visible, #hud-help-btn:hover, #hud-help-btn:focus-visible
+#hud-gallery svg, #hud-slideshow svg, #hud-thumbs svg, #hud-help-btn svg
+#hud-gallery, #hud-slideshow, #hud-thumbs, #hud-help-btn
+#hud-gallery, #hud-slideshow, #hud-thumbs, #hud-help-btn, #page-nav button, #hud-help, #img-error, .img-error-retry, .img-error-native, #hud-counter, #reader .page-jump-input, #reader .page-jump-go, #hud-toast
+#hud-gallery:hover, #hud-gallery:focus-visible, #hud-slideshow:hover, #hud-slideshow:focus-visible, #hud-thumbs:hover, #hud-help-btn:hover, #hud-thumbs:focus-visible, #hud-help-btn:focus-visible
 #hud-help
 #hud-help dd
 #hud-help dl
 #hud-help dt
-#hud-help-btn
 #hud-help-title
-#hud-slideshow, #hud-help-btn
+#hud-slideshow, #hud-thumbs, #hud-help-btn
+#hud-thumbs, #hud-help-btn
+#hud-thumbs[aria-pressed="true"]
 #hud-title
 #hud-toast
 #hud-toast.show
@@ -43,15 +44,6 @@
 #page-nav button svg
 #page-nav button:disabled
 #page-nav button:hover, #page-nav button:focus-visible
-#prefetch-strip
-#prefetch-strip .prefetch-slot
-#prefetch-strip .prefetch-slot[data-state="current"]
-#prefetch-strip .prefetch-slot[data-state="empty"]
-#prefetch-strip .prefetch-slot[data-state="failed"]
-#prefetch-strip .prefetch-slot[data-state="loading"]
-#prefetch-strip .prefetch-slot[data-state="ready"]
-#prefetch-strip .prefetch-slot[data-state="skipped"]
-#prefetch-strip[hidden]
 #reader
 #reader .page-jump-edit
 #reader .page-jump-error
@@ -64,6 +56,12 @@
 #reader .page-jump-total
 #reader :focus-visible
 #thumb-rail
+#thumb-rail .thumb-cell
+#thumb-rail .thumb-cell[data-state="failed"]
+#thumb-rail .thumb-cell[data-state="loading"]
+#thumb-rail .thumb-cell[data-state="ready"]
+#thumb-rail .thumb-cell[data-state="skipped"]
+#thumb-rail .thumb-cell[data-state]
 #thumb-rail .thumb[aria-current="page"]
 *, *::before, *::after
 *, ::after, ::before, ::backdrop, ::file-selector-button
@@ -822,8 +820,7 @@ body.reader-spread #main-img, body.reader-spread #spread-img
 body.reader-spread #spread-img
 body.reader-spread.reader-rtl #img-wrap
 body:not(.no-cursor) #hud, body:not(.no-cursor) #page-info, body:not(.no-cursor) #page-nav, body:not(.no-cursor) #hud-counter, body:not(.no-cursor) #thumb-rail, body.hud-pinned #hud, body.hud-pinned #page-info, body.hud-pinned #page-nav, body.hud-pinned #hud-counter, body.hud-pinned #thumb-rail
-body:not(.no-cursor) #hud-gallery, body:not(.no-cursor) #hud-slideshow, body:not(.no-cursor) #hud-help-btn, body:not(.no-cursor) #page-nav button, body.hud-pinned #hud-gallery, body.hud-pinned #hud-slideshow, body.hud-pinned #hud-help-btn, body.hud-pinned #page-nav button
-body:not(.no-cursor) #prefetch-strip, body.hud-pinned #prefetch-strip
+body:not(.no-cursor) #hud-gallery, body:not(.no-cursor) #hud-slideshow, body:not(.no-cursor) #hud-thumbs, body:not(.no-cursor) #hud-help-btn, body:not(.no-cursor) #page-nav button, body.hud-pinned #hud-gallery, body.hud-pinned #hud-slideshow, body.hud-pinned #hud-thumbs, body.hud-pinned #hud-help-btn, body.hud-pinned #page-nav button
 border-color: color-mix(in srgb, #a8323a 70%, #5f646e); @supports (color: color-mix(in lab, red, red))
 border-color: color-mix(in srgb, #a8323a 75%, #5f646e); @supports (color: color-mix(in lab, red, red))
 border-color: var(--color-accent); background-color: var(--color-panel-hover); color: var(--color-fg); box-shadow: inset 0 0 0 1px color-mix(in srgb, #a8323a 55%, transparent); @supports (color: color-mix(in lab, red, red))

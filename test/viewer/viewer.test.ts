@@ -132,7 +132,6 @@ void mock.module("../../src/ui/toast", () => ({
 // The loader, prefetcher and toast mocks must be registered before viewer.ts is evaluated, so this
 // import cannot be static.
 const { mountViewer } = await import("../../src/views/viewer");
-const { resetPrefetchMemory } = await import("../../src/views/viewer-strip");
 
 /** Stand-in for the detached `new Image()` probe the original upgrade loads. */
 class TestProbeImage {
@@ -222,7 +221,6 @@ beforeEach(() => {
   host = mountHost(document);
   active = null;
   historyBacks = 0;
-  resetPrefetchMemory();
   resetImages();
   state.pages.clear();
   state.viewerCalls.length = 0;
@@ -338,158 +336,6 @@ describe("mountViewer", () => {
     expect(img.getAttribute("fetchpriority")).toBe("high");
   });
 
-  test("the prefetch strip reports each warmed page in page order around the current page", () => {
-    const data = page();
-    active = harness();
-    mountViewer(host, data, active.ctx);
-
-    const strip = requireNode<HTMLElement>(host, "#prefetch-strip");
-    expect(requireNode<HTMLElement>(host, "#img-loading").hidden).toBe(true);
-
-    // The window is reserved up front and never changes width, so the current page keeps the same
-    // screen position from page to page; missing pages hold an inert slot.
-    const reserved = [...strip.querySelectorAll<HTMLElement>(".prefetch-slot")];
-    expect(reserved.map((slot) => slot.dataset.offset)).toEqual(["-2", "-1", "0", "1", "2"]);
-    expect(reserved.map((slot) => slot.dataset.state)).toEqual([
-      "empty",
-      "queued",
-      "current",
-      "queued",
-      "queued",
-    ]);
-    expect(reserved.map((slot) => slot.textContent)).toEqual(["", "1", "2", "3", "4"]);
-    expect(reserved[0]?.getAttribute("aria-hidden")).toBe("true");
-
-    const previous = page({
-      viewerUrl: "https://e-hentai.org/s/hash/123456-1",
-      pageNum: 1,
-      counterText: "1 / 5",
-      imgSrc: "https://img.example/pages/1.jpg",
-    });
-    const next = page({
-      viewerUrl: NEXT,
-      pageNum: 3,
-      counterText: "3 / 5",
-      imgSrc: "https://img.example/pages/3.jpg",
-    });
-    state.emitPrefetch([
-      { offset: 0, page: data, src: data.imgSrc, image: "current" },
-      { offset: 1, page: next, src: next.imgSrc, image: "ready" },
-      { offset: -1, page: previous, src: previous.imgSrc, image: "loading" },
-    ]);
-
-    expect(strip.hidden).toBe(false);
-    const slots = [...strip.querySelectorAll<HTMLElement>(".prefetch-slot")];
-    expect(slots.map((slot) => slot.dataset.offset)).toEqual(["-2", "-1", "0", "1", "2"]);
-    expect(slots.map((slot) => slot.dataset.state)).toEqual([
-      "empty",
-      "loading",
-      "current",
-      "ready",
-      "queued",
-    ]);
-    expect(slots.map((slot) => slot.textContent)).toEqual(["", "1", "2", "3", "4"]);
-    // The arriving neighbours update the reserved cells in place; the row is never rebuilt.
-    expect(slots[2]).toBe(reserved[2]);
-    expect(strip.querySelectorAll("button")).toHaveLength(0);
-
-    const loadingSlot = requireNode<HTMLElement>(strip, ".prefetch-slot[data-state='loading']");
-    const readySlot = requireNode<HTMLElement>(strip, ".prefetch-slot[data-state='ready']");
-    expect(loadingSlot.title).toContain("downloading image");
-    expect(loadingSlot.title).toContain("1 / 5");
-    expect(readySlot.title).toContain("image ready");
-    expect(active.navigations).toEqual([]);
-  });
-
-  test("the prefetch strip follows its setting and subscribes only while on", () => {
-    updateSetting("prefetchStrip", false);
-    const data = page();
-    active = harness();
-    mountViewer(host, data, active.ctx);
-
-    const strip = requireNode<HTMLElement>(host, "#prefetch-strip");
-    const next = page({
-      viewerUrl: NEXT,
-      pageNum: 3,
-      counterText: "3 / 5",
-      imgSrc: "https://img.example/pages/3.jpg",
-    });
-    state.emitPrefetch([
-      { offset: 0, page: data, src: data.imgSrc, image: "current" },
-      { offset: 1, page: next, src: next.imgSrc, image: "ready" },
-    ]);
-    expect(state.prefetchListeners.size).toBe(0);
-    expect(strip.hidden).toBe(true);
-
-    updateSetting("prefetchStrip", true);
-    expect(state.prefetchListeners.size).toBe(1);
-    expect(strip.hidden).toBe(false);
-    expect(strip.querySelectorAll(".prefetch-slot")).toHaveLength(5);
-
-    updateSetting("prefetchStrip", false);
-    expect(state.prefetchListeners.size).toBe(0);
-    expect(strip.hidden).toBe(true);
-    expect(strip.children.length).toBe(0);
-  });
-
-  test("a page warmed on the previous mount stays ready across the page turn", () => {
-    const data = page();
-    const pageFour = page({
-      viewerUrl: NEXT_NEXT,
-      pageNum: 4,
-      counterText: "4 / 5",
-      imgSrc: "https://img.example/pages/4.jpg",
-    });
-    active = harness();
-    mountViewer(host, data, active.ctx);
-
-    const cached = preloadImage(imageSrc(pageFour));
-    Object.defineProperty(cached, "complete", { value: true });
-    Object.defineProperty(cached, "naturalWidth", { value: 800 });
-    state.emitPrefetch([
-      { offset: 0, page: data, src: data.imgSrc, image: "current" },
-      { offset: 2, page: pageFour, src: pageFour.imgSrc, image: "ready" },
-    ]);
-
-    active.controller.abort();
-    // The next mount gets a fresh prefetcher, exactly like the router's remount.
-    state.prefetchSlots = [];
-    const pageThree = page({
-      viewerUrl: NEXT,
-      pageNum: 3,
-      counterText: "3 / 5",
-      imgSrc: "https://img.example/pages/3.jpg",
-    });
-    active = harness();
-    mountViewer(host, pageThree, active.ctx);
-
-    const slot = requireNode<HTMLElement>(
-      requireNode<HTMLElement>(host, "#prefetch-strip"),
-      ".prefetch-slot[data-offset='1']",
-    );
-    expect(slot.dataset.state).toBe("ready");
-    expect(slot.textContent).toBe("4");
-  });
-
-  test("the strip window follows the measured prefetch plan", () => {
-    updateSetting("prefetchCount", 1);
-    const data = page({
-      viewerUrl: "https://e-hentai.org/s/hash/123456-3",
-      pageNum: 3,
-      counterText: "3 / 5",
-      imgSrc: "https://img.example/pages/3.jpg",
-    });
-    active = harness();
-    mountViewer(host, data, active.ctx);
-
-    const strip = requireNode<HTMLElement>(host, "#prefetch-strip");
-    const slots = [...strip.querySelectorAll<HTMLElement>(".prefetch-slot")];
-    // A first mount plans symmetrically at the configured ceiling: one cell each way, and no
-    // reserved cells beyond the plan.
-    expect(slots.map((slot) => slot.dataset.offset)).toEqual(["-1", "0", "1"]);
-    expect(slots.map((slot) => slot.dataset.state)).toEqual(["queued", "current", "queued"]);
-  });
-
   test("continuous mode gives the cached page to the stack instead of the empty main image", () => {
     updateSetting("readerMode", "continuous");
     const data = page();
@@ -542,59 +388,6 @@ describe("mountViewer", () => {
     active.controller.abort();
     expect(warmed.parentElement?.id).not.toBe("reader");
     expect(isImageCached(imageSrc(data))).toBe(true);
-  });
-
-  test("the strip shows a budget-skipped page distinctly", () => {
-    const data = page();
-    active = harness();
-    mountViewer(host, data, active.ctx);
-
-    state.emitPrefetch([
-      { offset: 0, page: data, src: data.imgSrc, image: "current" },
-      { offset: 1, page: null, src: null, image: "skipped" },
-    ]);
-    const strip = requireNode<HTMLElement>(host, "#prefetch-strip");
-    const skipped = requireNode<HTMLElement>(strip, ".prefetch-slot[data-offset='1']");
-    expect(skipped.dataset.state).toBe("skipped");
-    expect(skipped.title).toContain("over budget");
-    expect(skipped.textContent).toBe("3");
-  });
-
-  test("the strip window stops at the first and last page without moving the centre", () => {
-    const read = (): {
-      offsets: Array<string | undefined>;
-      states: Array<string | undefined>;
-      labels: Array<string | null>;
-    } => {
-      const nodes = [
-        ...requireNode<HTMLElement>(host, "#prefetch-strip").querySelectorAll<HTMLElement>(
-          ".prefetch-slot",
-        ),
-      ];
-      return {
-        offsets: nodes.map((slot) => slot.dataset.offset),
-        states: nodes.map((slot) => slot.dataset.state),
-        labels: nodes.map((slot) => slot.textContent),
-      };
-    };
-
-    const first = page({ pageNum: 1, counterText: "1 / 5", prevHref: null, firstHref: null });
-    active = harness();
-    mountViewer(host, first, active.ctx);
-    const firstWindow = read();
-    expect(firstWindow.offsets).toEqual(["-2", "-1", "0", "1", "2"]);
-    expect(firstWindow.states.slice(0, 2)).toEqual(["empty", "empty"]);
-    expect(firstWindow.labels).toEqual(["", "", "1", "2", "3"]);
-
-    active.controller.abort();
-    const last = page({ pageNum: 5, counterText: "5 / ?", nextHref: null, lastHref: null });
-    active = harness();
-    mountViewer(host, last, active.ctx);
-    const lastWindow = read();
-    expect(lastWindow.offsets).toEqual(["-2", "-1", "0", "1", "2"]);
-    expect(lastWindow.states.slice(3)).toEqual(["empty", "empty"]);
-    expect(lastWindow.labels[1]).toBe("4");
-    expect(lastWindow.labels[2]).toBe("5");
   });
 
   test("a slow page shows loading progress until its image paints", () => {
@@ -1449,7 +1242,24 @@ describe("mountViewer", () => {
     expect(state.documentCalls).toEqual([GALLERY]);
   });
 
-  test("the thumbnail rail warms on mount, paints without a jump, and navigates through it", async () => {
+  test("the thumbnail rail stays off until its button turns it on", async () => {
+    active = harness();
+    mountViewer(host, page(), active.ctx);
+    await flushMicrotasks(24);
+
+    const rail = requireNode<HTMLElement>(host, "#thumb-rail");
+    const button = requireNode<HTMLButtonElement>(host, "#hud-thumbs");
+    expect(rail.hidden).toBe(true);
+    expect(button.getAttribute("aria-pressed")).toBe("false");
+    expect(state.documentCalls).toHaveLength(0);
+
+    dispatchClick(button);
+    expect(button.getAttribute("aria-pressed")).toBe("true");
+    expect(state.documentCalls).toHaveLength(1);
+  });
+
+  test("the shown thumbnail rail warms on mount, paints without a jump, and navigates through it", async () => {
+    updateSetting("thumbRail", true);
     state.documentResponse = galleryResponse;
     const data = page();
     active = harness();
@@ -1477,6 +1287,7 @@ describe("mountViewer", () => {
   });
 
   test("a failed mount warm leaves the rail hidden and throws nothing", async () => {
+    updateSetting("thumbRail", true);
     state.documentResponse = () => Promise.reject(new Error("offline"));
     const data = page();
     active = harness();
@@ -1493,6 +1304,7 @@ describe("mountViewer", () => {
   });
 
   test("tearing down before the warm resolves never paints the rail", async () => {
+    updateSetting("thumbRail", true);
     let resolveGallery: (value: { doc: Document; url: string }) => void = () => undefined;
     state.documentResponse = () =>
       new Promise<{ doc: Document; url: string }>((resolve) => {
@@ -1515,6 +1327,7 @@ describe("mountViewer", () => {
   });
 
   test("a remount paints the rail from the warm cache without a second fetch", async () => {
+    updateSetting("thumbRail", true);
     state.documentResponse = galleryResponse;
     const data = page();
     active = harness();
@@ -1550,8 +1363,8 @@ describe("mountViewer", () => {
     await submitJump("abc");
     expect(host.querySelector(".page-jump-error")?.textContent).toContain("between 1 and 5");
     expect(active.navigations).toEqual([]);
-    // The one call is the mount warm; the rejected jumps fetch nothing.
-    expect(state.documentCalls).toEqual([GALLERY]);
+    // The thumbnail bar is off, so nothing was fetched; the rejected jumps fetch nothing either.
+    expect(state.documentCalls).toEqual([]);
   });
 
   test("a failed gallery fetch names the failure and a retry still jumps", async () => {
@@ -1570,8 +1383,8 @@ describe("mountViewer", () => {
     expect(active.navigations.map((entry) => entry.url)).toEqual([
       "https://e-hentai.org/s/spr0/123456-3",
     ]);
-    // Mount warm, failed jump, successful retry: the warm failure stays silent and cold.
-    expect(state.documentCalls).toEqual([GALLERY, GALLERY, GALLERY]);
+    // The failed jump and the successful retry; the thumbnail bar is off and fetches nothing.
+    expect(state.documentCalls).toEqual([GALLERY, GALLERY]);
   });
 
   test("a blur while a jump is in flight does not cancel the editor", async () => {

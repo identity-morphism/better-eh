@@ -106,6 +106,7 @@ body.fit-w #main-img,
 /* A hit area big enough for touch, drawn with the same icon set as the rest of the app. */
 #hud-gallery,
 #hud-slideshow,
+#hud-thumbs,
 #hud-help-btn {
   display: grid;
   place-items: center;
@@ -120,16 +121,19 @@ body.fit-w #main-img,
   pointer-events: none;
 }
 #hud-slideshow,
+#hud-thumbs,
 #hud-help-btn {
   padding: 0;
   margin-left: 8px;
   cursor: pointer;
 }
+#hud-thumbs,
 #hud-help-btn {
   font: inherit;
 }
 #hud-gallery svg,
 #hud-slideshow svg,
+#hud-thumbs svg,
 #hud-help-btn svg {
   width: 18px;
   height: 18px;
@@ -138,7 +142,9 @@ body.fit-w #main-img,
 #hud-gallery:focus-visible,
 #hud-slideshow:hover,
 #hud-slideshow:focus-visible,
+#hud-thumbs:hover,
 #hud-help-btn:hover,
+#hud-thumbs:focus-visible,
 #hud-help-btn:focus-visible {
   background: var(--scrim-control-hover);
   border-color: var(--scrim-line-hover);
@@ -249,10 +255,12 @@ body.hud-pinned #thumb-rail {
 }
 body:not(.no-cursor) #hud-gallery,
 body:not(.no-cursor) #hud-slideshow,
+body:not(.no-cursor) #hud-thumbs,
 body:not(.no-cursor) #hud-help-btn,
 body:not(.no-cursor) #page-nav button,
 body.hud-pinned #hud-gallery,
 body.hud-pinned #hud-slideshow,
+body.hud-pinned #hud-thumbs,
 body.hud-pinned #hud-help-btn,
 body.hud-pinned #page-nav button {
   pointer-events: auto;
@@ -262,6 +270,7 @@ body.hud-pinned #page-nav button {
 @media (pointer: coarse) {
   #hud-gallery,
   #hud-slideshow,
+  #hud-thumbs,
   #hud-help-btn {
     width: var(--touch-target);
     height: var(--touch-target);
@@ -500,87 +509,6 @@ body.hud-pinned #page-nav button {
   transform: translateY(0);
 }
 
-/* ------------------------------------------------------------ prefetch */
-
-#prefetch-strip {
-  position: fixed;
-  /* Above the page counter; its capped height stops short of the page arrows at the centre. */
-  bottom: 82px;
-  right: 14px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  padding: 4px;
-  max-height: calc(50vh - 130px);
-  overflow-y: auto;
-  border: 1px solid var(--scrim-line);
-  border-radius: var(--radius-chip);
-  background: var(--scrim-control);
-  backdrop-filter: blur(4px);
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  transition:
-    opacity 0.2s,
-    visibility 0.2s;
-  z-index: var(--z-reader-chrome);
-}
-#prefetch-strip[hidden] {
-  display: none;
-}
-body:not(.no-cursor) #prefetch-strip,
-body.hud-pinned #prefetch-strip {
-  opacity: 1;
-  visibility: visible;
-}
-#prefetch-strip .prefetch-slot {
-  display: grid;
-  place-items: center;
-  min-width: 22px;
-  height: 22px;
-  padding: 0 3px;
-  border: 1px solid var(--scrim-line);
-  border-radius: var(--radius-inline);
-  background: var(--scrim-control);
-  color: var(--color-muted);
-  font-size: var(--text-micro);
-  font-weight: 600;
-  line-height: 1;
-}
-#prefetch-strip .prefetch-slot[data-state="current"] {
-  border-color: var(--color-fg);
-  color: var(--color-fg);
-  box-shadow: inset 0 0 0 1px var(--color-fg);
-}
-#prefetch-strip .prefetch-slot[data-state="loading"] {
-  border-color: var(--color-accent-text);
-  color: var(--color-accent-text);
-}
-#prefetch-strip .prefetch-slot[data-state="ready"] {
-  border-color: var(--color-torrent);
-  color: var(--color-torrent);
-}
-#prefetch-strip .prefetch-slot[data-state="failed"] {
-  border-color: var(--color-danger-line);
-  color: var(--color-danger-text);
-}
-/* Planned by the window but not requested because its byte budget was spent. */
-#prefetch-strip .prefetch-slot[data-state="skipped"] {
-  border-style: dashed;
-  opacity: 0.6;
-}
-/* A page before the first or after the last keeps its slot so the rail stays centred. */
-#prefetch-strip .prefetch-slot[data-state="empty"] {
-  visibility: hidden;
-}
-@media (hover: none) {
-  #prefetch-strip {
-    opacity: 1;
-    visibility: visible;
-  }
-}
-
 /* The thumb rail rides above the counter and fades with the HUD. */
 #thumb-rail {
   position: fixed;
@@ -599,6 +527,27 @@ body.hud-pinned #prefetch-strip {
   visibility: hidden;
   z-index: var(--z-reader-chrome);
 }
+/* A nearby page's prefetch state, as a line under its tile. */
+#thumb-rail .thumb-cell {
+  border-bottom: 3px solid transparent;
+}
+#thumb-rail .thumb-cell[data-state="loading"] {
+  border-bottom-color: var(--color-accent-text);
+}
+#thumb-rail .thumb-cell[data-state="ready"] {
+  border-bottom-color: var(--color-torrent);
+}
+#thumb-rail .thumb-cell[data-state="failed"] {
+  border-bottom-color: var(--color-danger-text);
+}
+#thumb-rail .thumb-cell[data-state="skipped"] {
+  border-bottom: 3px dashed var(--color-muted);
+}
+
+#hud-thumbs[aria-pressed="true"] {
+  border-color: var(--color-fg);
+}
+
 /* ------------------------------------------------------- image loading */
 
 #img-loading {
@@ -823,6 +772,11 @@ body.fit-w.reader-spread #spread-img {
     transform: none;
   }
 
+  /* The file size and links stack in the corner; the rail sits above them. */
+  #thumb-rail {
+    bottom: 86px;
+  }
+
   body.reader-spread #main-img,
   body.fit-h.reader-spread #main-img,
   body.fit-w.reader-spread #main-img {
@@ -1009,6 +963,7 @@ body.fit-h.reader-continuous #reader {
      so bare CanvasText could not be told apart from the art. */
   #hud-gallery,
   #hud-slideshow,
+  #hud-thumbs,
   #hud-help-btn,
   #page-nav button,
   #hud-help,
@@ -1028,22 +983,17 @@ body.fit-h.reader-continuous #reader {
     padding: 2px 8px;
   }
 
-  /* Prefetch states collapse to one forced colour; keep them told apart by fill and border. */
-  #prefetch-strip {
-    border: 1px solid CanvasText;
-    background: Canvas;
+  /* Thumbnail prefetch marks share one forced colour; tell them apart by line style. */
+  #thumb-rail .thumb-cell[data-state] {
+    border-bottom-color: CanvasText;
   }
 
-  #prefetch-strip .prefetch-slot[data-state="current"] {
-    background: Highlight;
-    border-color: Highlight;
-    color: HighlightText;
-    box-shadow: none;
+  #thumb-rail .thumb-cell[data-state="loading"] {
+    border-bottom-style: dotted;
   }
 
-  #prefetch-strip .prefetch-slot[data-state="failed"] {
-    border-style: double;
-    border-width: 3px;
+  #thumb-rail .thumb-cell[data-state="failed"] {
+    border-bottom-style: double;
   }
 
   /* The indeterminate fill must survive the forced palette. */
