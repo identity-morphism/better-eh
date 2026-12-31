@@ -250,8 +250,9 @@ export function stickyReadingLine(): number {
  * Captured when a position is saved; resolved against a later mount's layout on return.
  *
  * The item at the line is the browser's own answer: hit test the line and take the nearest anchored
- * ancestor, which costs one call however many items the container has appended. Engines without hit
- * testing, and a line falling between items, fall back to document order.
+ * ancestor, so the cost follows the number of hits rather than the number of items the container
+ * holds. Engines without hit testing, and a line that falls between items, fall back to document
+ * order.
  */
 export function scrollAnchorOf(
   container: HTMLElement,
@@ -260,13 +261,34 @@ export function scrollAnchorOf(
   return hitTestAnchor(container, line) ?? orderedAnchor(container, line);
 }
 
-/** The anchored item under the reading line, or null when it is not the browser's answer. */
+/**
+ * The anchored item under the reading line, or null when it is not the browser's answer.
+ *
+ * A grid can centre its tracks, so the left inset may fall in an empty margin: the middle and the
+ * right inset are tried in turn before the caller falls back to document order.
+ */
 function hitTestAnchor(container: HTMLElement, line: number): { id: string; top: number } | null {
   if (typeof document.elementsFromPoint !== "function") {
     return null;
   }
   const box = container.getBoundingClientRect();
-  const x = box.left + Math.min(24, Math.max(box.width, 1) / 2);
+  const width = Math.max(box.width, 1);
+  const inset = Math.min(24, width / 2);
+  for (const x of [box.left + inset, box.left + width / 2, box.left + width - inset]) {
+    const anchored = anchorAt(container, x, line);
+    if (anchored !== null) {
+      return anchored;
+    }
+  }
+  return null;
+}
+
+/** The nearest anchored element containing the point, as an anchor. */
+function anchorAt(
+  container: HTMLElement,
+  x: number,
+  line: number,
+): { id: string; top: number } | null {
   for (const element of document.elementsFromPoint(x, line)) {
     if (!(element instanceof HTMLElement) || !container.contains(element)) {
       continue;
@@ -286,17 +308,19 @@ function hitTestAnchor(container: HTMLElement, line: number): { id: string; top:
   return null;
 }
 
-/** The first item in document order whose box still crosses the line. */
+/**
+ * The first anchored item in document order whose box still crosses the line.
+ *
+ * Every anchored descendant counts, not only a direct child: a card grid keeps its cards inside one
+ * column element per track.
+ */
 function orderedAnchor(container: HTMLElement, line: number): { id: string; top: number } | null {
-  for (const child of container.children) {
-    if (!(child instanceof HTMLElement)) {
-      continue;
-    }
-    const id = child.dataset.scrollAnchor;
+  for (const item of container.querySelectorAll<HTMLElement>("[data-scroll-anchor]")) {
+    const id = item.dataset.scrollAnchor;
     if (id === undefined || id === "") {
       continue;
     }
-    const rect = child.getBoundingClientRect();
+    const rect = item.getBoundingClientRect();
     if (rect.bottom > line) {
       return { id, top: rect.top };
     }

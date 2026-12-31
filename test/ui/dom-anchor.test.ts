@@ -60,6 +60,36 @@ describe("scrollAnchorOf", () => {
     expect(scrollAnchorOf(container, 96)).toEqual({ id: "4", top: 40 });
   });
 
+  test("finds an anchor nested inside a column element", () => {
+    // A card grid keeps its cards inside one column element per track, so an anchor is never a
+    // direct child of the container.
+    const column = doc.createElement("div");
+    column.className = "card-column";
+    column.append(cell("9", 40));
+    container.append(column);
+
+    expect(scrollAnchorOf(container, 96)).toEqual({ id: "9", top: 40 });
+  });
+
+  test("tries the grid's middle when the left inset lands in a margin", () => {
+    container.getBoundingClientRect = () =>
+      ({ top: 0, left: 0, width: 400, height: 900 }) as DOMRect;
+    const target = cell("5", 40);
+    container.append(target);
+    const points: number[] = [];
+    Object.defineProperty(doc, "elementsFromPoint", {
+      configurable: true,
+      value: (x: number) => {
+        points.push(x);
+        return x >= 200 ? [target] : [];
+      },
+    });
+
+    expect(scrollAnchorOf(container, 96)).toEqual({ id: "5", top: 40 });
+    // The middle answers, so the right inset is never asked for.
+    expect(points).toEqual([24, 200]);
+  });
+
   test("returns nothing when the line crosses no item at all", () => {
     container.append(cell("1", -200, 50), cell("2", 180, 50));
     stubHitTest([]);
