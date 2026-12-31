@@ -62,7 +62,7 @@ route view supplies `prepare`, `load`, `parse`, `render`, `title`, `seed` and `i
 ## Static checks
 
 ```bash
-bun run check            # format check + lint + type check + dependency audit
+bun run check            # format check + lint + type check
 bun run test             # fixtures across parse, data, tags, transport, fetch, routes, viewer, ui and scripts; one global per file
 bun run test:coverage    # the same suite, then the src/ line-coverage floor CI enforces
 bun run test:browser     # built userscript smoke gate (Playwright, local fixtures, axe)
@@ -72,7 +72,7 @@ bun run lint             # pinned bun lint --no-script
 bun run lint:fix         # bun lint --no-script --fix
 bun run format           # bun fmt --no-script
 bun run format:check     # bun fmt --check --no-script
-bun run audit            # dependency vulnerabilities at moderate severity and up (CI also runs this)
+bun run audit            # dependency vulnerabilities at moderate severity and up, its own CI step
 bun run check:pr-version # fails when a pull request moves the release version (CI passes the PR base SHA; a bare run defaults to origin/master and skips when that ref does not resolve or has no `package.json`)
 ```
 
@@ -151,6 +151,11 @@ A dependency that changes the bundle (a Tailwind bump rewrites its CSS) needs no
 handling: pull requests never commit `dist/`, and the release build produces the published artifact.
 Dependabot leaves the `bun` pin alone: stable Bun resolves `bun lint` back to the `lint` script and
 exits 0.
+
+`overrides` in `package.json` lifts `domutils` to `^4.0.3`, the first release past its advisories:
+the test DOM reaches it through `linkedom` → `htmlparser2`, and the same major keeps the API the
+fixtures use. `bun run audit` is a CI step of its own rather than part of `bun run check`, so a
+transitive advisory never blocks the format, lint and type check loop.
 
 CI installs Chromium and Firefox for Playwright and runs the smoke gate against the built bundle and
 local fixtures. Chromium boots every owned view (list, gallery, reader, favorites, toplist, torrents,

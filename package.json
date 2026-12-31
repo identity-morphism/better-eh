@@ -27,7 +27,7 @@
     "format": "./node_modules/.bin/bun fmt --no-script",
     "format:check": "./node_modules/.bin/bun fmt --check --no-script",
     "audit": "./node_modules/.bin/bun audit --audit-level=moderate",
-    "check": "./node_modules/.bin/bun run format:check && ./node_modules/.bin/bun run lint && ./node_modules/.bin/bun run typecheck && ./node_modules/.bin/bun run audit",
+    "check": "./node_modules/.bin/bun run format:check && ./node_modules/.bin/bun run lint && ./node_modules/.bin/bun run typecheck",
     "check:pr-version": "./node_modules/.bin/bun scripts/check-pr-version.ts",
     "test:coverage": "./node_modules/.bin/bun scripts/check-coverage.ts"
   },
@@ -41,9 +41,12 @@
     "playwright": "^1.66.0",
     "tailwindcss": "^4.3.5"
   },
+  "overrides": {
+    "domutils": "^4.0.3"
+  },
   "packageManager": "bun@1.5.0",
   "localizedDescriptions": {
-    "zh-CN": "E-Hentai / ExHentai 界面重制：画廊、列表、收藏、排行榜、种子站与全屏阅读器，支持标签自动补全和图片预取（界面目前为英文）。"
+    "zh-CN": "E-Hentai / ExHentai \u754c\u9762\u91cd\u5236\uff1a\u753b\u5eca\u3001\u5217\u8868\u3001\u6536\u85cf\u3001\u6392\u884c\u699c\u3001\u79cd\u5b50\u7ad9\u4e0e\u5168\u5c4f\u9605\u8bfb\u5668\uff0c\u652f\u6301\u6807\u7b7e\u81ea\u52a8\u8865\u5168\u548c\u56fe\u7247\u9884\u53d6\uff08\u754c\u9762\u76ee\u524d\u4e3a\u82f1\u6587\uff09\u3002"
   },
   "localizedNames": {
     "zh-CN": "Better EH"
