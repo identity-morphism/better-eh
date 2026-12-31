@@ -48,7 +48,7 @@ binary. Every package script runs `./node_modules/.bin/bun …`, so prefer `bun 
 
 ```bash
 bun run check:generated  # src/tags/core-vocabulary.ts against assets/*.txt.gz
-bun run check            # format:check + lint + typecheck
+bun run check            # format:check + lint + typecheck + check:docs
 bun run audit            # dependency advisories at moderate severity and up; CI runs it alone
 bun run build            # Tailwind -> .cache/app.css, bundle + header -> dist/ (git-ignored)
 bun run test             # fixtures: parse, data, tags, transport, fetch, routes, viewer, ui, scripts

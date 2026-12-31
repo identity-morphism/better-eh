@@ -30,6 +30,7 @@ jobs:
       - run: bun run format:check
       - run: bun run lint
       - run: bun run typecheck
+      - run: bun run check:docs
       - run: bun run audit
       # Build before the tests: src/ui/styles.ts text-imports .cache/app.css, which
       # test/setup.ts otherwise creates empty on a fresh checkout.

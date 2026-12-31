@@ -62,7 +62,7 @@ route view supplies `prepare`, `load`, `parse`, `render`, `title`, `seed` and `i
 ## Static checks
 
 ```bash
-bun run check            # format check + lint + type check
+bun run check            # format check + lint + type check + check:docs
 bun run test             # fixtures across parse, data, tags, transport, fetch, routes, viewer, ui and scripts; one global per file
 bun run test:coverage    # the same suite, then the src/ line-coverage floor CI enforces
 bun run test:browser     # built userscript smoke gate (Playwright, local fixtures, axe)
@@ -73,6 +73,7 @@ bun run lint:fix         # bun lint --no-script --fix
 bun run format           # bun fmt --no-script
 bun run format:check     # bun fmt --check --no-script
 bun run audit            # dependency vulnerabilities at moderate severity and up, its own CI step
+bun run check:docs       # every src/ module is named in docs/ARCHITECTURE.md
 bun run check:pr-version # fails when a pull request moves the release version (CI passes the PR base SHA; a bare run defaults to origin/master and skips when that ref does not resolve or has no `package.json`)
 ```
 

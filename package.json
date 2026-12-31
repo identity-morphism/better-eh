@@ -28,7 +28,8 @@
     "format": "./node_modules/.bin/bun fmt --no-script",
     "format:check": "./node_modules/.bin/bun fmt --check --no-script",
     "audit": "./node_modules/.bin/bun audit --audit-level=moderate",
-    "check": "./node_modules/.bin/bun run format:check && ./node_modules/.bin/bun run lint && ./node_modules/.bin/bun run typecheck",
+    "check": "./node_modules/.bin/bun run format:check && ./node_modules/.bin/bun run lint && ./node_modules/.bin/bun run typecheck && ./node_modules/.bin/bun run check:docs",
+    "check:docs": "./node_modules/.bin/bun scripts/check-doc-coverage.ts",
     "check:pr-version": "./node_modules/.bin/bun scripts/check-pr-version.ts",
     "test:coverage": "./node_modules/.bin/bun scripts/check-coverage.ts"
   },

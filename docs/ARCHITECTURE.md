@@ -53,8 +53,8 @@ debugging, and the [README](../README.md) is the user manual.
   in-flight dedup for documents and viewer pages, dual-key viewer caching, stale-flag
   invalidation, and the one `DOMParser` seam (`parseHtml`) the data layer parses confirmation
   fragments through. `lru` is the cache primitive.
-- **`src/fetch/`**: image warming only: a distance-ordered image cache, image preloading, and a
-  prefetch window (configured depth, asymmetric only by the last step's sign, the link factor
+- **`src/fetch/`**: image warming only: a distance-ordered image cache (`image-cache`), the warmed
+  elements it keeps in the DOM (`images`), and a prefetch window (`prefetch`: configured depth, asymmetric only by the last step's sign, the link factor
   applied once to a per-window byte budget) that publishes each planned page's image state and
   its own warming plan for the status strip.
 - **`src/page-image.ts`**: page image display, retry ladder and give-up handling; one slot
@@ -142,31 +142,39 @@ debugging, and the [README](../README.md) is the user manual.
   keymap reset, tag-data refresh/clear).
 - **`src/views/`**: `viewer`, `gallery`, `gallery-torrents`, `archive`, `list`, `favorites`,
   `toplist`, `torrents`, `home`, `news`, `my-tags` and `settings` render modules, composed from
-  smaller owners (`context` for the shell contract, `favorites-selection`, the `viewer-*` parts,
-  the `my-tags-*` parts). `viewer-shell.ts` owns the viewer shell's element contract (ids,
-  lookup, icon seeding). The gallery composes `src/ui/gallery-tag-row.ts` for tags and keeps the
+  smaller owners (`context` for the shell contract, `favorites-selection`, and the `viewer-*` parts:
+  `viewer-shell` for the shell's element contract, ids, lookup and icon seeding, `viewer-keys` for
+  the keyboard, `viewer-gestures` for pointer input, `viewer-hud`, `viewer-slideshow` and
+  `viewer-strip`; the `my-tags-*` parts: `my-tags-tagset`, `my-tags-fields`, `my-tags-panels`). The gallery composes `src/ui/gallery-tag-row.ts` for tags and keeps the
   header, grid and paging; its pager adds first/last links and a go-to-page field to the shared
   pager in both modes, and infinite mode adds fixed side arrows that scroll to the top and bottom
   of the appended grid; leaving the reader anchors its next mount on that page's thumbnail
   block (`gallery-anchor-landing.ts` over the `src/gallery-anchor.ts` pending anchor): an
-  adjacent block appends sequentially in infinite mode, a distant one is fetched target-first
-  behind a spacer and backfilled, and paged mode replaces to the block's address. My Home renders each titled stats box as prose, fact rows and links;
+  adjacent block appends sequentially in infinite mode, a distant one is fetched target-first and
+  backfilled ahead of it, and paged mode replaces to the block's address. My Home renders each titled stats box as prose, fact rows and links;
   account-mutating forms stay on the native page.
 - **`src/view-mode.ts`**: the one owner of body view-mode classes. Per-view CSS variables are set
   by the views that need them.
-- **`src/ui/`**: DOM helpers (`el`, the non-submitting `buttonEl`, inputs, icons, `countText` and
-  `plural`, `factRow`, `openPopup`, `copyText`); top bar and
-  site tabs (owned tabs stay internal, everything else is a plain link); the popover primitive
+- **`src/ui/`**: DOM helpers (`dom`: `el`, the non-submitting `buttonEl`, inputs, icons, `countText`
+  and `plural`, `factRow`, `openPopup`, `copyText`); top bar (`topbar`) and site tabs (`site-nav`:
+  owned tabs stay internal, everything else is a plain link); the popover primitive (`popover`)
   every panel uses (top-layer placement, a dismissal stack that closes only the top panel,
-  focus return, abort-signal teardown), tag combobox included; login gate; filter chips;
-  quick-tag buttons and editor; title renderer; favorite popover and state; gallery tag
-  row/rating/comments/tag menu; the pending-action protocol (in-flight guard, busy marking,
-  result/error paint, focus restore) behind archive downloads, torrent details, comment and
-  rating actions, the tag menu and favorites bulk actions; banner/toast; result-card assembly
-  (resume and finished states, progress clearing, the read-later toggle, the New badge, and
-  hover/focus warming through the view context's `warm`);
-  form-control and live-region helpers; the sign-presentation table every chip, menu
-  and tooltip consumes; the settings draft, the settings file's validation (`settings-io.ts`), and
+  focus return, abort-signal teardown), tag combobox (`tag-combobox`, with its `tag-combobox-panel`
+  portal and `tag-combobox-render` rows) included; login gate (`login-gate`); filter chips
+  (`search-chips`); quick-tag buttons and editor (`quick-tags-editor`); the `card-facts` rows every
+  result surface shares; favorite popover and state (`favmenu-panel` over `favorite-state`, with the
+  `favmenu` star); gallery tag row/rating/comments/tag menu (`gallery-rating`'s half-star targets,
+  `gallery-tag-menu`, the `stars` glyph pair); the secondary-action menu (`action-menu`) opened from
+  its button, a right-click or the menu key; the pending-action protocol (`pending-action`:
+  in-flight guard, busy marking, result/error paint, focus restore) behind archive downloads,
+  torrent details, comment and rating actions, the tag menu and favorites bulk actions;
+  banner/toast (`banner`, `toast`); result-card assembly (`result-card` over `cover-image` and the
+  `card-grid` columns; resume and finished states, progress clearing, the read-later toggle, the New
+  badge, and hover/focus warming through the view context's `warm`);
+  form-control (`form-controls`) and live-region (`live-region`) helpers; the sign-presentation
+  table (`sign-presentation`) every chip, menu and tooltip consumes; the settings draft
+  (`settings-draft`) with its shared field markup (`settings-field`) and panel binding
+  (`settings-panel`), the settings file's validation (`settings-io.ts`), and
   the full-profile backup's file shape, parse and collect/merge (`backup.ts`, over each data
   module's own export/merge); shared pager and paged region in `infinite-scroll` (append registry,
   pager/sentinel swap, per-view infinite-scroll settings, and the handle a view drives to append
@@ -175,9 +183,10 @@ debugging, and the [README](../README.md) is the user manual.
   block it belongs before); page-cursor (sequential fetching with the
   chain recomputed around out-of-order page fetches, seen-key dedupe, visited-URL loop
   detection) under infinite scroll and continuous reading;
-  empty/error panel; sticky chrome measurer; jump row; the rAF coalescing seam (`frame`); the
-  listing header and page scaffold (`page-scaffold`); the reader's prefetch strip and
-  thumbnail rail (the thumb page the page-jump cache has loaded only, beside the strip; it
+  empty/error panel (`state-panel`); sticky chrome measurer (`sticky`); jump row (`jump-row`); the
+  rAF coalescing seam (`frame`); the listing header and page scaffold (`page-scaffold`); the
+  reader's prefetch strip (`prefetch-strip`) and
+  thumbnail rail (`thumb-rail`: the thumb page the page-jump cache has loaded only, beside the strip; it
   fetches nothing itself; the reader mount warms the first thumb page at background priority
   through the same page-jump fetch, so the rail appears without a jump and stays hidden if
   that warm fails; gallery and rail tiles share the one `thumb-tile` builder, the gallery
@@ -186,10 +195,11 @@ debugging, and the [README](../README.md) is the user manual.
   (`content-visibility: auto`, sized from each sprite's aspect so a skipped cell keeps close to
   its real height, which trades find-in-page reveal and an exact `scrollHeight` for the paint
   saving; scoped to `.thumb-grid`, since the rail lays its tiles out for real);
-  scroll restoration (semantic anchors captured by feed/gallery views, resolved against the
-  remount, with the pixel position as fallback, and cached appends drained in one pass); the
-  shared fixed side-arrow rail (`scroll-nav`) both infinite views mount; append-stable card grid; view scaling;
-  the Continue-reading popover.
+  scroll restoration (`scroll-restore`: semantic anchors captured by feed/gallery views, resolved
+  against the remount, with the pixel position as fallback, and cached appends drained in one
+  pass); the shared fixed side-arrow rail (`scroll-nav`) both infinite views mount; append-stable
+  card grid (`card-grid`); view scaling (`view-scale`); the Continue-reading popover
+  (`continue-reading`).
 - **`src/tailwind.css` / `src/app.css`**: Tailwind v4 theme and utilities, shared components, and
   one stylesheet per feature (the import list in `src/tailwind.css` is the inventory). Shared
   recipes (interactive boxes, ghost icon buttons, tab/filter active treatment, section
