@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="assets/icon.svg" width="128" height="128" alt="">
+
 # Better EH
 
 Better EH is a userscript for `e-hentai.org` and `exhentai.org`. It replaces the listing, gallery,
