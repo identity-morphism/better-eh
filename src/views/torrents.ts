@@ -346,6 +346,7 @@ export function renderTorrents(host: HTMLElement, data: TorrentPage, ctx: ViewCo
       }),
     ],
     signal: ctx.signal,
+    navigate: ctx.navigate,
   });
 
   const filtered = data.search !== null || data.status !== "all" || data.uploaderFilter !== null;

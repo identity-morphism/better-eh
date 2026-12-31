@@ -232,6 +232,7 @@ export function renderArchive(
     title: data.title === "" ? "Archive Download" : data.title,
     summary: [el("span", { class: "badge", text: "Archive Download" })],
     signal: ctx.signal,
+    navigate: ctx.navigate,
   });
   appendChildren(host, [
     fundsLine(data.funds) ?? null,

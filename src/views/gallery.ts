@@ -18,12 +18,7 @@ import { parseGalleryPage } from "../parse/gallery";
 import { formatPageRange } from "../parse/pager";
 import { buildSearchUrl } from "../parse/query";
 import { galleryGid, zeroBasedPageUrl } from "../parse/url";
-import {
-  getSearchDraft,
-  setSearchDraftText,
-  setSearchQuery,
-  subscribeSearchDraft,
-} from "../search-draft";
+import { getSearchDraft, setSearchDraftText, subscribeSearchDraft } from "../search-draft";
 import { isLoggedIn } from "../session";
 import { getSettings } from "../settings";
 import { SITE_PATHS } from "../site";
@@ -64,7 +59,7 @@ import { nativeEmptyPanel, nativePageAction } from "../ui/state-panel";
 import { thumbTile } from "../ui/thumb-tile";
 import { displayTitlePrimary, titleNodes } from "../ui/title";
 import { showToast } from "../ui/toast";
-import { renderTopbar } from "../ui/topbar";
+import { renderTopbar, searchFrom } from "../ui/topbar";
 import { bindViewScale } from "../ui/view-scale";
 import type { ViewContext } from "./context";
 import { landGalleryAnchor } from "./gallery-anchor-landing";
@@ -321,12 +316,8 @@ export function renderGallery(
 ): void {
   let tagRow: TagRow | null = null;
   const topbar = renderTopbar({
-    onSearch: (text) => {
-      const next = { ...getSearchDraft().query, text };
-      setSearchQuery(next);
-      ctx.navigate(buildSearchUrl(next));
-    },
-    draftChips: true,
+    onSearch: searchFrom(ctx.navigate),
+    chips: "draft",
     signal: ctx.signal,
   });
 

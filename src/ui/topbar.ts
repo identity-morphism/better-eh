@@ -1,6 +1,12 @@
 import { rememberQuery } from "../data/search-history";
+import { buildSearchUrl } from "../parse/query";
 import type { SearchDraft } from "../search-draft";
-import { getSearchDraft, setSearchDraftText, subscribeSearchDraft } from "../search-draft";
+import {
+  getSearchDraft,
+  setSearchDraftText,
+  setSearchQuery,
+  subscribeSearchDraft,
+} from "../search-draft";
 import { isLoggedIn } from "../session";
 import { getSettings } from "../settings";
 import { toggleExpressionInSearch } from "../tags/model";
@@ -25,20 +31,32 @@ import type { TagCombobox } from "./tag-combobox";
 export interface TopbarOptions {
   /** Submit the search. */
   onSearch: (text: string) => void;
-  /** Keep chip edits in the draft instead of submitting them (gallery pages). */
-  draftChips?: boolean;
+  /**
+   * Which text the filter chips describe: the committed query (listings), the draft, whose chip
+   * edits wait for a submit (gallery pages), or none on pages that show no search results.
+   */
+  chips?: "committed" | "draft" | "none";
   /** View lifetime; cleans up the combobox portal, global listeners and the draft subscription. */
   signal: AbortSignal;
 }
 
-/** Shared site header used by the list and gallery views. */
+/** Search the gallery listing from a page that is not one, keeping the remembered filters. */
+export function searchFrom(navigate: (url: string) => void): (text: string) => void {
+  return (text) => {
+    const next = { ...getSearchDraft().query, text };
+    setSearchQuery(next);
+    navigate(buildSearchUrl(next));
+  };
+}
+
+/** The shared site header: search field, filter chips and section tabs. */
 export function renderTopbar(options: TopbarOptions): HTMLElement {
   const initial = getSearchDraft();
   const form = el("form", { class: "topbar-search", role: "search" });
   const input = searchInput({
     name: "f_search",
     value: initial.text,
-    placeholder: "Search",
+    placeholder: options.chips === "none" ? "Search galleries" : "Search",
     "aria-label": "Search tags or titles",
     "aria-keyshortcuts": "Control+K Meta+K",
   });
@@ -95,7 +113,8 @@ export function renderTopbar(options: TopbarOptions): HTMLElement {
    * Gallery pages keep chip edits in the draft, so their chips are a view of the draft. Everywhere
    * else chips describe the committed query and hold still while the user types the next one.
    */
-  const chipsFromDraft = options.draftChips === true;
+  const chipsFromDraft = options.chips === "draft";
+  const noChips = options.chips === "none";
 
   // The chips describe the committed query (or the draft on gallery pages), and the shortcut hint
   // only teaches while the field is idle and empty. Chips disappear while the field differs from
@@ -148,7 +167,8 @@ export function renderTopbar(options: TopbarOptions): HTMLElement {
 
   const chips = createSearchChips(applyChip, options.signal);
 
-  function drawFilters(text: string): void {
+  function drawFilters(committed: string): void {
+    const text = noChips ? "" : committed;
     renderedText = text;
     if (chips.update(text)) {
       if (filters.firstElementChild !== chips.element) {
@@ -202,7 +222,8 @@ export function renderTopbar(options: TopbarOptions): HTMLElement {
       input.value = state.text;
       combobox?.refresh();
     }
-    const text = chipsFromDraft ? state.text : state.query.text;
+    const described = chipsFromDraft ? state.text : state.query.text;
+    const text = noChips ? "" : described;
     if (text !== renderedText) {
       // Draft chips follow every keystroke, so they wait for the frame; committed chips change on
       // submit (or another discrete action) and can update in place.

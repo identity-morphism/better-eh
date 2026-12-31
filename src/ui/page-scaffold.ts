@@ -1,6 +1,6 @@
 import type { Child } from "./dom";
 import { el } from "./dom";
-import { siteNav } from "./site-nav";
+import { renderTopbar, searchFrom } from "./topbar";
 
 interface ListHeaderOptions {
   title: string;
@@ -23,15 +23,20 @@ interface PageScaffoldOptions {
   /** One summary line or several badges. */
   summary: readonly Child[];
   signal: AbortSignal;
+  navigate: (url: string) => void;
 }
 
 /**
- * Clear the host and stack the chrome every listing page opens with: the slim site nav and the
- * shared heading. Returns the host so the caller can append its own body.
+ * Clear the host and stack the chrome every listing page opens with: the site header and the shared
+ * heading. Returns the host so the caller can append its own body.
  */
 export function pageScaffold(host: HTMLElement, options: PageScaffoldOptions): HTMLElement {
   host.replaceChildren(
-    siteNav(options.signal),
+    renderTopbar({
+      onSearch: searchFrom(options.navigate),
+      chips: "none",
+      signal: options.signal,
+    }),
     listHeader({ title: options.title, summary: options.summary }),
   );
   return host;

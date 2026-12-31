@@ -666,7 +666,6 @@
 .topbar-search-submit-icon
 .topbar-search-submit-label, .search-filters::-webkit-scrollbar, .gallery-meta .meta-dot + .meta-dot::before
 .topbar-search-submit:hover
-.topbar-slim
 .topbar-tab
 .topbar-tab svg, .topbar-more-link svg
 .topbar-tab, .topbar-more

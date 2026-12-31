@@ -28,7 +28,7 @@ beforeEach(() => {
   host.append(
     renderTopbar({
       onSearch: () => undefined,
-      draftChips: true,
+      chips: "draft",
       signal: view.signal,
     }),
   );
@@ -105,5 +105,25 @@ describe("topbar chip focus", () => {
     } finally {
       frames.restore();
     }
+  });
+});
+
+describe("header on pages without search results", () => {
+  test("shows no filter chips and still submits a search", () => {
+    const searches: string[] = [];
+    const other = mountHost();
+    other.append(
+      renderTopbar({
+        onSearch: (text) => searches.push(text),
+        chips: "none",
+        signal: new AbortController().signal,
+      }),
+    );
+
+    expect(other.querySelectorAll(".term-toggle")).toHaveLength(0);
+    other
+      .querySelector("form.topbar-search")
+      ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    expect(searches).toEqual(["one two three"]);
   });
 });

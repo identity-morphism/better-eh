@@ -93,6 +93,7 @@ export function renderHome(host: HTMLElement, data: HomePage, ctx: ViewContext):
     title: "My Home",
     summary: [el("span", { text: "Account overview" })],
     signal: ctx.signal,
+    navigate: ctx.navigate,
   });
 
   const nav = navStrip(data);

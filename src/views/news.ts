@@ -59,6 +59,7 @@ export function renderNews(host: HTMLElement, data: NewsPage, ctx: ViewContext):
       }),
     ],
     signal: ctx.signal,
+    navigate: ctx.navigate,
   });
 
   const layout = el("div", { class: "news-layout" });

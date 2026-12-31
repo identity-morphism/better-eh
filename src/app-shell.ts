@@ -25,10 +25,10 @@ import { el, watchUserInput } from "./ui/dom";
 import { loginGate } from "./ui/login-gate";
 import type { ScrollAnchor } from "./ui/scroll-restore";
 import { restoreScrollWhenReady } from "./ui/scroll-restore";
-import { siteNav } from "./ui/site-nav";
 import { nativePageAction, statePanel } from "./ui/state-panel";
 import { injectStyles, isAppStyle } from "./ui/styles";
 import { showToast } from "./ui/toast";
+import { renderTopbar, searchFrom } from "./ui/topbar";
 import { createViewLifecycle } from "./view-lifecycle";
 import type { ViewContext } from "./views/context";
 
@@ -530,7 +530,7 @@ export function createAppShell(routeView: (route: Route) => RouteView<unknown>):
         title: pageTitle,
         focus: true,
         render: (host, signal) => {
-          host.append(siteNav(signal), loginGate({ title, message, nativeHref: native }));
+          host.append(errorHeader(signal), loginGate({ title, message, nativeHref: native }));
         },
       });
       return;
@@ -542,7 +542,7 @@ export function createAppShell(routeView: (route: Route) => RouteView<unknown>):
       focus: true,
       render: (host, signal) => {
         host.append(
-          siteNav(signal),
+          errorHeader(signal),
           statePanel({
             tone: "error",
             headingLevel: 1,
@@ -610,6 +610,11 @@ export function createAppShell(routeView: (route: Route) => RouteView<unknown>):
         setLoading(false);
       }
     }
+  }
+
+  /** The site header for pages the shell draws itself. */
+  function errorHeader(signal: AbortSignal): HTMLElement {
+    return renderTopbar({ onSearch: searchFrom(navigate), chips: "none", signal });
   }
 
   function navigate(url: string, options: { replace?: boolean } = {}): void {

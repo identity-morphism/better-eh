@@ -16,8 +16,8 @@ import { createSettingsDraft } from "../ui/settings-draft";
 import type { DraftBinding } from "../ui/settings-draft";
 import { bindValue, labeledField, labeledRow } from "../ui/settings-field";
 import { renderUserscriptSettings, USERSCRIPT_SETTINGS_SECTION_ID } from "../ui/settings-panel";
-import { siteNav } from "../ui/site-nav";
 import { showToast } from "../ui/toast";
+import { renderTopbar, searchFrom } from "../ui/topbar";
 import type { ViewContext } from "./context";
 
 type Save = (body: URLSearchParams, signal?: AbortSignal) => Promise<void>;
@@ -465,7 +465,7 @@ export function renderSettings(
   );
 
   host.append(
-    siteNav(ctx.signal),
+    renderTopbar({ onSearch: searchFrom(ctx.navigate), chips: "none", signal: ctx.signal }),
     listHeader({
       title: "Settings",
       summary: [

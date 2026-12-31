@@ -183,6 +183,7 @@ export function renderGalleryTorrents(
     title: data.title === "" ? "Gallery torrents" : data.title,
     summary: [el("span", { text: countText(data.torrents.length, "torrent") })],
     signal: ctx.signal,
+    navigate: ctx.navigate,
   });
   const root = el("div", { id: "gallery-torrents", class: "gallery-torrents" });
 

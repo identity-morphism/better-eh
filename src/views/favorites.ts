@@ -562,6 +562,7 @@ export function renderFavorites(
     title: labels.heading,
     summary: [el("span", { text: summaryText(data) })],
     signal: ctx.signal,
+    navigate: ctx.navigate,
   });
   host.append(search, tabs, order, toolbar);
   if (data.items.length > 0) {

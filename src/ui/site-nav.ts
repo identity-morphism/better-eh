@@ -1,10 +1,9 @@
 /**
  * The shared site tab bar: the native sections in native order, with overflow behind More.
  *
- * The topbar only renders the bar; views without a search form mount the slim variant on their own.
+ * The topbar renders the bar under its search field.
  */
 
-import { isLoggedIn } from "../session";
 import { FRONT_PATH, POPULAR_PATH, SITE_PATHS, WATCHED_PATH } from "../site";
 import { continueButton } from "./continue-reading";
 import { buttonEl, el, icon, isEditableTarget } from "./dom";
@@ -218,20 +217,6 @@ export function revealActiveTab(nav: HTMLElement, signal: AbortSignal): void {
     syncScrollEdges(row);
   };
   requestFrame(apply);
-}
-
-/**
- * The site tab bar on its own, for views that have no search header.
- *
- * Views that do render `renderTopbar` must not call this: the header already carries the nav.
- */
-export function siteNav(signal: AbortSignal): HTMLElement {
-  const nav = renderNav(location.pathname, isLoggedIn(), signal);
-  // Same sticky header as the search views, minus the search form: the brand and the back button
-  // live in the tab row so the bar stays one line tall.
-  nav.prepend(backButton(), brandLink());
-  revealActiveTab(nav, signal);
-  return el("header", { class: "topbar topbar-slim" }, nav);
 }
 
 /** Tab bar in the native site's order, with everything past the core tabs behind More. */

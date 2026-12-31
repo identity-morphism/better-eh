@@ -493,11 +493,6 @@ input[type="radio"] {
   @apply flex w-full items-center gap-3;
 }
 
-/* Views without a search form put the brand and back button in the tab row. */
-.topbar-slim {
-  @apply pt-3 pb-2.5;
-}
-
 .topbar-filters,
 .filters[open] {
   @apply w-full;

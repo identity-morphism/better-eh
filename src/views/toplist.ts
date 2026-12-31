@@ -228,6 +228,7 @@ export function renderToplist(host: HTMLElement, data: ToplistPage, ctx: ViewCon
     title: data.kind === "category" ? data.title : "Toplists",
     summary: [el("span", { text: summary(data) })],
     signal: ctx.signal,
+    navigate: ctx.navigate,
   });
   if (data.tabs.length > 0) {
     host.append(tabStrip(data.tabs));

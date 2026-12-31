@@ -397,6 +397,9 @@ async function runFull(browser: Browser): Promise<void> {
         fail(`${view.label}: expected ${view.count} rows, found ${found}`);
       }
     }
+    if ((await opened.page.locator(".topbar-search input").count()) !== 1) {
+      fail(`${view.label}: global search did not render`);
+    }
     await expectAccessible(opened.page, view.label);
     await opened.context.close();
   }
