@@ -10,8 +10,10 @@ import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 
 import { USERSCRIPT_FILE } from "./bundle-header";
+import { addedPreludes } from "./css-rules";
 import { ROOT } from "./root";
 const BUNDLE = join(ROOT, "dist", USERSCRIPT_FILE);
+const CSS_BASELINE = join(ROOT, "scripts", "app-css-baseline.txt");
 const RAW_LIMIT_KIB = 1024;
 const GZIP_LIMIT_KIB = 256;
 const KIB = 1024;
@@ -75,6 +77,8 @@ const PARTS = [
 ] as const;
 
 const partBreaches: string[] = [];
+/** Culprit lines that explain a breached CSS ceiling; empty unless one is breached. */
+const partDetails: string[] = [];
 for (const part of PARTS) {
   const partFile = Bun.file(part.path);
   if (!(await partFile.exists())) {
@@ -87,10 +91,31 @@ for (const part of PARTS) {
     partBreaches.push(
       `bundle-size: ${part.label} exceeds its ${part.limitKib} KiB ceiling (${kib(partFile.size)})`,
     );
+    if (part.label === "compiled app css") {
+      // Diff the rule preludes against the committed baseline: that names what the change added,
+      // however small each rule is, which a "biggest rules" ranking would walk straight past.
+      const baselineFile = Bun.file(CSS_BASELINE);
+      if (await baselineFile.exists()) {
+        const baseline = (await baselineFile.text()).split("\n");
+        const added = addedPreludes(await partFile.text(), baseline);
+        partDetails.push(
+          `bundle-size: ${part.label} carries ${added.length} rule(s) the baseline lacks:`,
+        );
+        for (const prelude of added.slice(0, 12)) {
+          partDetails.push(`bundle-size:   ${prelude.slice(0, 96)}`);
+        }
+        if (added.length > 12) {
+          partDetails.push(`bundle-size:   … ${added.length - 12} more`);
+        }
+        partDetails.push(
+          "bundle-size: intended? run `bun run update:css-baseline`; a stray word in a comment emits one",
+        );
+      }
+    }
   }
 }
 
-for (const breach of partBreaches) {
+for (const breach of [...partBreaches, ...partDetails]) {
   console.error(breach);
 }
 

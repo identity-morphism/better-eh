@@ -111,7 +111,11 @@ from the URL after closing the installer tab.
 
 The size budget caps the bundle at 1024 KiB raw and 256 KiB gzipped. `scripts/check-bundle-size.ts` defines both limits and the per-part ceilings: app CSS 140 KiB, viewer sheet 27 KiB, embedded vocabulary 56 KiB of plain text. The gzip figure is the size a manager downloads.
 `bun run check:size` enforces both, prints the measured sizes, and prints the app CSS, viewer sheet
-and embedded vocabulary as a share of the raw bundle. `bun run check:header` checks the same file's
+and embedded vocabulary as a share of the raw bundle. A breached app CSS ceiling also diffs the
+sheet's rule preludes against `scripts/app-css-baseline.txt` and names the rules the change added,
+because one utility emitted by a stray word in a comment costs its whole `@property` support block.
+An intended CSS change regenerates that baseline with `bun run update:css-baseline` after
+`bun run build`. `bun run check:header` checks the same file's
 metadata: both matches, the five grants, `@noframes`, `@run-at document-start`, update and
 download URLs, homepage and support URLs, `@name`, `@namespace`, `@description`, `@license`,
 `@author` and `@icon`, the localized names and descriptions, and `@version` against
