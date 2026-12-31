@@ -25,12 +25,19 @@ export function installDom(
     Event: typeof Event;
     Element: typeof Element;
     HTMLElement: typeof HTMLElement;
+    HTMLInputElement: typeof HTMLInputElement;
+    HTMLSelectElement: typeof HTMLSelectElement;
+    HTMLTextAreaElement: typeof HTMLTextAreaElement;
   };
   const globals = globalThis as unknown as Record<string, unknown>;
   globals.document = document;
   globals.Node = Node;
   globals.Element = view.Element;
   globals.HTMLElement = view.HTMLElement;
+  // `isEditableTarget` decides by `instanceof`, so the field classes have to be the DOM's own.
+  globals.HTMLInputElement = view.HTMLInputElement;
+  globals.HTMLSelectElement = view.HTMLSelectElement;
+  globals.HTMLTextAreaElement = view.HTMLTextAreaElement;
   globals.window = view;
   globals.Event = view.Event;
   // Views read `location` for the active tab and for relative URL resolution.
