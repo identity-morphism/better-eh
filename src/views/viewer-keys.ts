@@ -68,6 +68,16 @@ export function installViewerKeys(deps: ViewerKeyDeps): void {
         return;
       }
 
+      // Fixed keys answer before any bound action, so no binding can take their place. Native
+      // Space/Shift+Space scrolls most of a screen and never turns the page; the document edge
+      // clamps the rest.
+      if (event.key === " ") {
+        event.preventDefault();
+        const step = Math.round(window.innerHeight * 0.75);
+        window.scrollBy(0, event.shiftKey ? -step : step);
+        return;
+      }
+
       if (isKey(event, "fit")) {
         updateSetting("fitHeight", !getSettings().fitHeight);
       } else if (isKey(event, "help")) {
@@ -85,12 +95,6 @@ export function installViewerKeys(deps: ViewerKeyDeps): void {
       } else if (isKey(event, "last")) {
         event.preventDefault();
         deps.goEnd("last");
-      } else if (event.key === " ") {
-        // Native Space/Shift+Space: scroll most of a screen. The document edge clamps;
-        // Space never turns the page.
-        event.preventDefault();
-        const step = Math.round(window.innerHeight * 0.75);
-        window.scrollBy(0, event.shiftKey ? -step : step);
       } else if (isKey(event, "reload")) {
         deps.reloadImage();
       } else if (isKey(event, "up")) {
