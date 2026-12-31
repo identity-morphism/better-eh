@@ -106,10 +106,11 @@ function goToPageForm(
  * Build the `nav.pager` shared by every listing view.
  *
  * `first`/`prev`/`next`/`last` become links when present; a missing direction renders nothing. With
- * `pages` the bar shows a numbered strip instead of the bare links (its end numbers are the first
- * and last pages), so the gallery, favorites, torrent list and search results all paginate through
- * one component and one set of styles. The bar hides itself when it has no link, no numbers and no
- * info, so single-page views do not pay for dead buttons.
+ * `pages` the bar adds a clickable numbered strip beside them, windowed around the current page and
+ * always holding the first and last, so a reader can jump straight to a page instead of stepping
+ * through the directions. The gallery, favorites, torrent list and search results all paginate
+ * through one component and one set of styles. The bar hides itself when it has no link, no numbers
+ * and no info, so single-page views do not pay for dead buttons.
  */
 export function pager({
   first = null,
@@ -125,7 +126,7 @@ export function pager({
   const wrap = el("nav", { class: "pager", "aria-label": label });
   const numbered = pages !== undefined && pages.total > 1;
 
-  if (first && !numbered) {
+  if (first) {
     wrap.append(
       el(
         "a",
@@ -136,7 +137,7 @@ export function pager({
     );
   }
 
-  if (prev && !numbered) {
+  if (prev) {
     wrap.append(
       el(
         "a",
@@ -156,13 +157,13 @@ export function pager({
     wrap.append(el("span", { class: "pager-nums" }, ...numericStrip(pages)));
   }
 
-  if (next && !numbered) {
+  if (next) {
     wrap.append(
       el("a", { class: "pager-btn", href: next }, el("span", { text: "Next" }), icon("arrowRight")),
     );
   }
 
-  if (last && !numbered) {
+  if (last) {
     wrap.append(
       el(
         "a",

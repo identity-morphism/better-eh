@@ -46,7 +46,7 @@ describe("pager", () => {
     expect(nav.querySelector(".pager-last")?.querySelector("svg")).not.toBeNull();
   });
 
-  test("shows the page jump when only an edge link remains, and hides edges in a numbered strip", () => {
+  test("shows the page jump when only an edge link remains, and keeps links beside the numbers", () => {
     // An infinite-scroll gallery on its first page has no Previous/Next to show, but Last alone
     // still paginates, so the jump field stays.
     const pages: number[] = [];
@@ -75,9 +75,38 @@ describe("pager", () => {
       label: "Pagination",
       pages: { current: 2, total: 10, href: (page) => `/?p=${page - 1}` },
     });
-    expect(numbered.querySelector(".pager-first")).toBeNull();
-    expect(numbered.querySelector(".pager-last")).toBeNull();
+    // The direction links stay beside the strip: the numbers jump, the arrows step.
+    expect(numbered.querySelector(".pager-first")?.getAttribute("href")).toBe("/?p=0");
+    expect(numbered.querySelector(".pager-last")?.getAttribute("href")).toBe("/?p=9");
+    expect(
+      [...numbered.querySelectorAll(".pager-nums > *")].map((node) => node.textContent),
+    ).toEqual(["1", "2 (current page)", "3", "…", "10"]);
     expect(numbered.hidden).toBe(false);
+  });
+
+  test("numbers sit beside previous and next so a page can be clicked", () => {
+    const nav = pager({
+      first: "/?p=0",
+      prev: "/?p=1",
+      next: "/?p=3",
+      last: "/?p=9",
+      info: "Showing 21 - 40 of 193 images",
+      label: "Gallery pages",
+      pages: { current: 2, total: 10, href: (page) => `/?p=${page - 1}` },
+    });
+
+    expect([...nav.querySelectorAll(".pager-btn")].map((node) => node.textContent)).toEqual([
+      "First",
+      "Previous",
+      "Next",
+      "Last",
+    ]);
+    expect(nav.querySelector(".pager-info")?.textContent).toBe("Showing 21 - 40 of 193 images");
+    expect(
+      [...nav.querySelectorAll<HTMLAnchorElement>("a.pager-num")].map((link) =>
+        link.getAttribute("href"),
+      ),
+    ).toEqual(["/?p=0", "/?p=2", "/?p=9"]);
   });
 
   test("keeps info without a disabled placeholder for a missing direction", () => {

@@ -56,6 +56,16 @@ describe("gallery paging", () => {
     );
   });
 
+  test("page numbers are clickable beside the direction links", () => {
+    renderGalleryAt(host, data, ctx);
+
+    const numbers = [...host.querySelectorAll<HTMLAnchorElement>(".gallery-paging a.pager-num")];
+    expect(numbers.map((link) => link.textContent)).toEqual(["2", "3"]);
+    expect(numbers.map((link) => link.getAttribute("href"))).toEqual([BLOCK_URL, LAST_URL]);
+    // The current page is marked, not linked, so it cannot navigate to itself.
+    expect(host.querySelector(".gallery-paging .pager-num.is-current")?.textContent).toContain("1");
+  });
+
   test("the page field navigates to any thumbnail page and clamps overflow", () => {
     renderGalleryAt(host, data, ctx);
 

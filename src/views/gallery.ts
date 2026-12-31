@@ -756,6 +756,13 @@ export function renderGallery(
           label: "Gallery pages",
           ...(thumbPage !== null && thumbPageCount !== null && thumbPageCount > 1
             ? {
+                // Numbered links jump straight to a thumbnail page; the field covers the ones the
+                // window leaves out, and both work in either mode.
+                pages: {
+                  current: thumbPage,
+                  total: thumbPageCount,
+                  href: (page: number) => zeroBasedPageUrl(data.url, page - 1),
+                },
                 goToPage: {
                   current: thumbPage,
                   go: (page: number) => {
