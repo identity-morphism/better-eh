@@ -6,15 +6,7 @@ _Browse results. Cards use the size of each gallery's own thumbnail and show its
 
 ### What changes
 
-Browse and search pages use a cover grid. Each card is sized from the gallery thumbnail the site serves. Category chips filter the listing. Filters and panel state persist between visits.
-
-Gallery pages have a redrawn title hierarchy. Tags are grouped by namespace. Clicking a tag adds it to the search, and `Alt`+click excludes it. You can change the rating and edit your comments in place. Favorite folders take notes. The archive chooser lists sizes and GP prices, and an enabled free or known-price option downloads in the app. The gallery links to its torrent list on a separate page. The reader resumes at your last page for 30 days, and a Queue toggle adds galleries to the reading queue in the Continue panel.
-
-The reader has single page, two page spread and continuous scroll modes. Fit-height supports zoom and pan. Natural width scrolls. Pages can read right to left. By default the reader prefetches two pages each way until a turn settles, then two pages in the turn direction. Pages can be turned with the keyboard, click zones and swipes. A slideshow option advances on a timer and holds a wake lock while it runs.
-
-Tag suggestions complete names inside a namespace in the search field. Ranking uses gallery counts and tags you have picked before. Quoted phrases, exact terms with `$`, exclusions and the `f:` and `a:` aliases are handled.
-
-Account pages render in the app. My Home shows an overview. Favorite folders support search, notes, ordering and bulk move or delete. Toplists rank galleries, with the tab hidden on ExHentai. The torrent index filters by status and by your own torrents. The news page, My Tags and a settings page with an editable key map are included. Settings export to a JSON backup with your library, quick tags, search history and tag learning.
+A cover grid for browsing, tag suggestions in search, redrawn gallery pages, and a reader with single page, spread and continuous modes. The [README](https://github.com/identity-morphism/better-eh#features) lists the features and controls.
 
 | Gallery                                                                                                                                    | Reader                                                                                                                                      |
 | ------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -36,9 +28,7 @@ Add `?eh_native=1` to the address to load the site's own version of a page. Disa
 
 No extra account is needed and there is no tracking. The script talks to E-Hentai and ExHentai, plus the public tag data downloads named above.
 
-Some GP and account actions stay on the native pages. Quota unlock, resetting your personalized torrent key, reporting a gallery and petitions open the site's own pages. An archive option with a free or known GP price downloads in the app when the site enables it. Options with unknown prices or insufficient GP stay disabled.
-
-The mobile `/lofi/` site and `/mpv/` stay native. The theme is dark only.
+Some actions stay on the site's own pages; the [known limits](https://github.com/identity-morphism/better-eh#known-limits) list them. The theme is dark only.
 
 Site HTML changes can break a page. The native page is one `?eh_native=1` away. Report a broken page on [GitHub](https://github.com/identity-morphism/better-eh/issues/new/choose).
 

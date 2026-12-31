@@ -207,35 +207,9 @@ secret: the publish fails with `TAG_DATA_TOKEN is required`. Rerun from the Acti
 
 - Settings are one versioned `eh:settings:v2` value; an absent or outdated record starts from the
   schema defaults.
-- Site preferences are **not** ours: `/uconfig.php` renders in-app from the live form
-  (`parseUconfig`), so a save posts every field back with only your changes applied, and fields the
-  script has never heard of survive the round trip.
-- Posted-date ranges use app-owned `eh_since`/`eh_until`, not site filters. Boot rewrites the range
-  to the site's date cursor (`seek`) and bounds results client-side; the pager's Seek field still
-  uses the site cursor.
-- Storage keys: every key string is defined once in `src/storage-keys.ts` (envelope versions stay
-  per module). The Watched listing's last-visit stamp is `eh:watched-seen:v1`. The tag caches are `eh:tag-index:v3` and `eh:tag-counts:v4`. Each holds a
-  `{version, values}` envelope whose value is a decoded object (`{updated, payload}`), not the
-  downloaded text. The embedded core powers suggestions before any download; the full index upgrades in
-  the background at idle and refreshes weekly. The cache stamp is when the asset was stored,
-  judged against the seven-day TTL; the header's `built=` time is informational only.
-- Picking a suggestion teaches the combobox that tag for the exact typed prefix (namespace-scoped
-  searches learn their own). Remembered completions outweigh the popularity prior, halve every
-  30 days, expire after 90 days, and stay in a bounded 256-entry store. Picking a tag also writes
-  the separate usage store. That store keeps at most 256 tags. It has no expiry or halving.
-  Recent picks rank higher: a pick from the last day adds up to 60 points, from the last week 40,
-  from the last month 20, on top of ten points per pick capped at 100.
-- The **Better EH** settings section edits every preference, including reader layout/direction,
-  data-saver mode, key bindings and JSON backup. The backup file carries the settings plus the
-  library, quick tags, search history and tag learning: on import the settings land in the draft
-  for Apply while the data sections merge immediately (library records by latest activity per
-  field group, quick tags and searches by newest use, learning counts summed), and a
-  settings-only export from an older version still imports. The userscript menu toggles the default reading
-  mode, infinite scroll (feed and gallery independently, applied to open views), tag suggestions and
-  debug logging, plus a keymap reset, refresh/clear commands for cached tag data and an
-  Export backup JSON command. A refused
-  storage write shows one toast. Settings, the library, tag snapshots and tag learning also sync
-  live between tabs through `GM_addValueChangeListener` (registered on the first write when a
-  manager injects it late); stores without a cache pick the change up on their next read.
-- Favorites add/remove needs a session: without one the folder menu shows a login prompt, a failed
-  folder load links to the native dialog, and favorites/settings render a login gate.
+- Every storage key is defined once in `src/storage-keys.ts`, and envelope versions stay with their
+  module. Values are `{version, values}` envelopes.
+- Settings, the library, tag snapshots and tag learning sync between tabs through
+  `GM_addValueChangeListener`.
+- The userscript menu toggles debug logging and the main preferences, resets the keymap, refreshes
+  or clears cached tag data and exports a backup.

@@ -16,6 +16,9 @@ behaviour changes:
 - Store listing copy, hand-synced to Sleazy Fork: [docs/listing/en.md](docs/listing/en.md) and
   [docs/listing/zh-CN.md](docs/listing/zh-CN.md)
 
+Say each thing once: UI behaviour in README.md, module ownership in docs/ARCHITECTURE.md, mechanism
+and rationale in code comments.
+
 Docs and comments describe the present system only. Keep changelogs, dated status notes and
 superseded plans out of the tree; git history keeps the past. Verify flags, paths, keys and
 versions against live code and manifests (`package.json`, `bunfig.toml`, `.github/workflows/`)
