@@ -3,6 +3,10 @@
  *
  * Holding a key may scroll or pan; it may not fire a request per repeat. Space scrolls most of a
  * screen and never turns the page.
+ *
+ * The handler listens in the capture phase and stops Space there, because Space is also a browser
+ * key: Vivaldi's Fast Forward answers it on window bubble and leaves for the page's next link
+ * whenever the document cannot scroll further, which a fit-height reader page never can.
  */
 
 import type { ReaderDirection } from "../reader-mode";
@@ -73,6 +77,7 @@ export function installViewerKeys(deps: ViewerKeyDeps): void {
       // clamps the rest.
       if (event.key === " ") {
         event.preventDefault();
+        event.stopPropagation();
         const step = Math.round(window.innerHeight * 0.75);
         window.scrollBy(0, event.shiftKey ? -step : step);
         return;
@@ -118,6 +123,6 @@ export function installViewerKeys(deps: ViewerKeyDeps): void {
         deps.go("prev");
       }
     },
-    { signal: deps.signal },
+    { signal: deps.signal, capture: true },
   );
 }

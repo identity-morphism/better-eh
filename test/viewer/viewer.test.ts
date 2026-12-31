@@ -771,6 +771,28 @@ describe("mountViewer", () => {
     expect(active.navigations.at(-1)?.url).toBe(GALLERY);
   });
 
+  test("Space never reaches a window handler that also answers it", () => {
+    const data = page();
+    active = harness();
+    mountViewer(host, data, active.ctx);
+
+    // Vivaldi's Fast Forward listens for Space on window bubble and leaves for the next link once
+    // the document can scroll no further, so the reader has to answer the press above it.
+    const seen: string[] = [];
+    const record = (event: Event): void => {
+      seen.push((event as KeyboardEvent).key);
+    };
+    window.addEventListener("keydown", record);
+    try {
+      dispatchKey(document, "keydown", " ");
+      dispatchKey(document, "keydown", "f");
+    } finally {
+      window.removeEventListener("keydown", record);
+    }
+
+    expect(seen).toEqual(["f"]);
+  });
+
   test("closing the help panel returns focus to its button", () => {
     const data = page();
     active = harness();
