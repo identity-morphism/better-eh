@@ -246,14 +246,48 @@ export function stickyReadingLine(): number {
 }
 
 /**
- * The semantic scroll anchor at a container's reading line: the first child stamped with
- * `data-scroll-anchor` whose box still crosses the line, named with its viewport-top offset.
+ * The semantic scroll anchor at a container's reading line, named with its viewport-top offset.
  * Captured when a position is saved; resolved against a later mount's layout on return.
+ *
+ * The item at the line is the browser's own answer: hit test the line and take the nearest anchored
+ * ancestor, which costs one call however many items the container has appended. Engines without hit
+ * testing, and a line falling between items, fall back to document order.
  */
 export function scrollAnchorOf(
   container: HTMLElement,
   line: number,
 ): { id: string; top: number } | null {
+  return hitTestAnchor(container, line) ?? orderedAnchor(container, line);
+}
+
+/** The anchored item under the reading line, or null when it is not the browser's answer. */
+function hitTestAnchor(container: HTMLElement, line: number): { id: string; top: number } | null {
+  if (typeof document.elementsFromPoint !== "function") {
+    return null;
+  }
+  const box = container.getBoundingClientRect();
+  const x = box.left + Math.min(24, Math.max(box.width, 1) / 2);
+  for (const element of document.elementsFromPoint(x, line)) {
+    if (!(element instanceof HTMLElement) || !container.contains(element)) {
+      continue;
+    }
+    // Hit order runs topmost first, so a sticky bar or an overlay simply carries no anchor and
+    // the next hit answers instead.
+    const anchored = element.closest<HTMLElement>("[data-scroll-anchor]");
+    if (anchored === null || !container.contains(anchored)) {
+      continue;
+    }
+    const id = anchored.dataset.scrollAnchor;
+    if (id === undefined || id === "") {
+      continue;
+    }
+    return { id, top: anchored.getBoundingClientRect().top };
+  }
+  return null;
+}
+
+/** The first item in document order whose box still crosses the line. */
+function orderedAnchor(container: HTMLElement, line: number): { id: string; top: number } | null {
   for (const child of container.children) {
     if (!(child instanceof HTMLElement)) {
       continue;
