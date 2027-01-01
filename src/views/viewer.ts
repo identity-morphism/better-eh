@@ -317,7 +317,7 @@ export function mountViewer(
   applyViewMode(document.body, {
     viewer: true,
     fitHeight: getSettings().fitHeight,
-    cursorHidden: chrome.idle(),
+    cursorHidden: chrome.cursorHidden(),
     readerMode: getSettings().readerMode,
     readingDirection: getSettings().readingDirection,
   });
@@ -332,7 +332,7 @@ export function mountViewer(
     applyViewMode(document.body, {
       viewer: true,
       fitHeight: settings.fitHeight,
-      cursorHidden: chrome.idle(),
+      cursorHidden: chrome.cursorHidden(),
       readerMode: settings.readerMode,
       readingDirection: settings.readingDirection,
     });

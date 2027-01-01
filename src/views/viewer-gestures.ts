@@ -40,7 +40,7 @@ export function createViewerGestures(deps: ViewerGestureDeps): ViewerChrome {
   // why these listen for pointer events and check the type.
   const wakeForMouse = (event: PointerEvent): void => {
     if (event.pointerType !== "touch" && event.pointerType !== "pen") {
-      chrome.wake(reachAt(event.clientX, event.clientY));
+      chrome.point(reachAt(event.clientX, event.clientY));
     }
   };
   let touched = false;
@@ -61,7 +61,7 @@ export function createViewerGestures(deps: ViewerGestureDeps): ViewerChrome {
     },
     { capture: true, signal },
   );
-  reader.addEventListener("wheel", () => chrome.wake(["bottom"]), { passive: true, signal });
+  reader.addEventListener("wheel", () => chrome.point(["bottom"]), { passive: true, signal });
 
   let suppressClick = false;
   let swipeStart: { x: number; y: number } | null = null;

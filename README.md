@@ -95,6 +95,8 @@ Press `?` in the reader to list the shortcuts there.
 | Click middle 40%            | Pin/unpin HUD and page buttons; a tap shows or hides them                                              |
 | Swipes, chevron buttons     | Turn pages                                                                                             |
 
+A key press other than `Tab` shows only the bottom controls and leaves a hidden cursor hidden. A pinned HUD stays pinned across page turns.
+
 `↓`/`↑` (and `W`/`S`) scroll in natural-width and continuous modes. They pan the image when zoomed in fit-height. In fit-height single or spread mode at 1× they do nothing. `Esc` closes the help panel first when it is open. Zoom in and out need fit-height mode, so press `F` first if needed. Reset zoom works in any mode. In a gallery or a result feed, `D`/`→` and `A`/`←` turn pages from anywhere in the grid, and `F` opens or resumes the reader there. Those are the reader's own bindings, so one keymap covers both;
 `F` keeps toggling fit-height once you are in the reader, because the two actions never share a
 view. The letter, arrow, `?`, `Home`, `End`, `Q` and `Esc` keys can be rebound in settings. `Space`, `Shift`+`Space` and the `Ctrl`/`Cmd` zoom keys are fixed.

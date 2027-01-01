@@ -656,6 +656,26 @@ describe("mountViewer", () => {
     expect(pinned()).toBe(false);
   });
 
+  test("a page turn keeps the chrome as the key left it, and leaving the reader drops it", async () => {
+    const chrome = (): string | undefined => document.body.dataset.chrome;
+    active = harness();
+    mountViewer(host, page(), active.ctx);
+    dispatchKey(document, "keydown", "ArrowRight");
+    expect(chrome()).toBe("bottom");
+
+    // The shell aborts the old mount and renders the next one in the same task.
+    active.controller.abort();
+    active = harness();
+    mountViewer(host, page(), active.ctx);
+    expect(chrome()).toBe("bottom");
+
+    active.controller.abort();
+    await flushMicrotasks(1);
+    active = harness();
+    mountViewer(host, page(), active.ctx);
+    expect(chrome()).toBe("top sides bottom");
+  });
+
   test("the layout menu and its key change the reader's layout, and Escape closes the menu", () => {
     active = harness();
     mountViewer(host, page(), active.ctx);
