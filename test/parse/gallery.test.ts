@@ -88,9 +88,7 @@ describe("parseGalleryPage", () => {
       sprite: "/sprites/a.jpg",
       x: -200,
       size: { width: 200, height: 150 },
-      spriteCount: 2,
     });
-    expect(data.thumbs[2]?.spriteCount).toBe(1);
     expect(data.thumbs[0]?.href).toBe("https://e-hentai.org/s/spr0/123456-1");
   });
 
@@ -200,7 +198,6 @@ describe("parseGalleryThumbPage", () => {
         sprite: "/sprites/a.jpg",
         x: 0,
         size: { width: 200, height: 150 },
-        spriteCount: 2,
       },
       {
         href: "https://e-hentai.org/s/aaa/123456-2",
@@ -208,7 +205,6 @@ describe("parseGalleryThumbPage", () => {
         sprite: "/sprites/a.jpg",
         x: 150,
         size: { width: 200, height: 150 },
-        spriteCount: 2,
       },
     ]);
     expect(page.next).toBe("https://e-hentai.org/g/123456/abcdef1234/?p=2");

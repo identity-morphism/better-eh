@@ -32,7 +32,7 @@ describe("gallery thumb cells", () => {
     expect(listCss).toContain(".thumb-grid .thumb-cell {");
     expect(listCss).toContain("content-visibility: auto;");
     expect(listCss).toContain(
-      "contain-intrinsic-size: auto calc(var(--thumb-size, 200px) * var(--thumb-ratio, 1.4) + 20px);",
+      "calc(min(var(--thumb-size, 200px), var(--sprite-w, 200px)) * var(--thumb-ratio, 1.4) + 20px);",
     );
   });
 });

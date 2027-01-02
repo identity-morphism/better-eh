@@ -56,7 +56,7 @@ import { paintReadLaterButton } from "../ui/result-card";
 import { createScrollNav } from "../ui/scroll-nav";
 import { starRow } from "../ui/stars";
 import { nativeEmptyPanel, nativePageAction } from "../ui/state-panel";
-import { thumbTile } from "../ui/thumb-tile";
+import { paintSprite, thumbTile } from "../ui/thumb-tile";
 import { displayTitlePrimary, titleNodes } from "../ui/title";
 import { showToast } from "../ui/toast";
 import { renderTopbar, searchFrom } from "../ui/topbar";
@@ -75,13 +75,6 @@ export interface GalleryViewDeps extends GalleryActionDeps, CommentTransports {
   loadDocument?: (url: string, options: DocumentOptions) => Promise<HtmlResponse>;
   /** Route-owned next-page source for appended thumbnail pages. */
   pageSource?: PageSource<GalleryThumb> | undefined;
-}
-
-/** Probe an image URL without inserting it, reporting the failure through `onError`. */
-function probeImage(src: string, onError: () => void): void {
-  const probe = el("img", { alt: "" });
-  probe.addEventListener("error", onError, { once: true });
-  probe.src = src;
 }
 
 function cover(data: GalleryData): HTMLElement {
@@ -658,24 +651,15 @@ export function renderGallery(
 
   commentsNode = buildComments(data);
 
-  // Load sprite sheets only when tiles approach the viewport; probe each sheet once so a missing
-  // sprite shows the tile's page number instead of an empty box. Tiles appended by infinite scroll
+  // Load sprite sheets only when tiles approach the viewport. Tiles appended by infinite scroll
   // go through the same path.
-  const missingSprites = new Set<string>();
-  const probedSprites = new Set<string>();
   const spriteObserver = new IntersectionObserver(
     (entries) => {
       for (const entry of entries) {
-        if (!entry.isIntersecting) {
-          continue;
+        if (entry.isIntersecting) {
+          paintSprite(entry.target as HTMLElement);
+          spriteObserver.unobserve(entry.target);
         }
-        const tile = entry.target as HTMLElement;
-        const sprite = tile.dataset.sprite;
-        if (sprite) {
-          tile.style.backgroundImage = `url("${sprite}")`;
-          tile.classList.add("is-loaded");
-        }
-        spriteObserver.unobserve(tile);
       }
     },
     { rootMargin: "800px 0px" },
@@ -685,27 +669,9 @@ export function renderGallery(
   const enhanceTiles = (cells: readonly HTMLElement[]): void => {
     for (const cell of cells) {
       const tile = cell.querySelector<HTMLElement>(".thumb");
-      const sprite = tile?.dataset.sprite;
-      if (!tile || !sprite) {
-        continue;
+      if (tile) {
+        spriteObserver.observe(tile);
       }
-      if (missingSprites.has(sprite)) {
-        tile.classList.add("is-missing");
-        continue;
-      }
-      if (!probedSprites.has(sprite)) {
-        probedSprites.add(sprite);
-        probeImage(sprite, () => {
-          missingSprites.add(sprite);
-          for (const candidate of grid.querySelectorAll<HTMLElement>(".thumb")) {
-            if (candidate.dataset.sprite === sprite) {
-              candidate.classList.add("is-missing");
-              spriteObserver.unobserve(candidate);
-            }
-          }
-        });
-      }
-      spriteObserver.observe(tile);
     }
   };
   enhanceTiles([...grid.children] as HTMLElement[]);
@@ -912,13 +878,16 @@ export function renderGallery(
   bindViewScale({
     signal: ctx.signal,
     apply: (settings) => {
-      const itemWidth = data.thumbs[0]?.size?.width ?? 100;
-      // Never upscale a sprite cell: the site serves gallery thumbnails at a fixed 200px width, so a
-      // larger setting would only blur them.
-      const size = Math.min(window.innerWidth <= 720 ? 110 : settings.galleryThumbSize, itemWidth);
+      // The widest tile sets the column, so tall first pages do not narrow the whole grid. Never
+      // upscale a sprite cell: the site serves thumbnails at most 200px wide, so a larger setting
+      // would only blur them.
+      const widths = data.thumbs.map((thumb) => thumb.size?.width ?? 100);
+      const size = Math.min(
+        window.innerWidth <= 720 ? 110 : settings.galleryThumbSize,
+        widths.length > 0 ? Math.max(...widths) : 100,
+      );
       grid.style.setProperty("--thumb-size", `${size}px`);
       grid.style.setProperty("--gap", `${settings.gap}px`);
-      grid.style.setProperty("--scale", String(size / itemWidth));
     },
   });
 }

@@ -118,7 +118,6 @@ function parseThumbs(doc: Document, url: string): GalleryThumb[] {
   }
 
   const thumbs: GalleryThumb[] = [];
-  const spriteCounts = new Map<string, number>();
   const children = grid.children;
 
   for (let index = 0; index < children.length; index++) {
@@ -153,13 +152,7 @@ function parseThumbs(doc: Document, url: string): GalleryThumb[] {
       sprite,
       x,
       size,
-      spriteCount: 1,
     });
-    spriteCounts.set(sprite, (spriteCounts.get(sprite) ?? 0) + 1);
-  }
-
-  for (const thumb of thumbs) {
-    thumb.spriteCount = spriteCounts.get(thumb.sprite) ?? 1;
   }
 
   return thumbs;

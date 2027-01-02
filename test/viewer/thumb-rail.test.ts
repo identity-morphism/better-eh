@@ -17,7 +17,6 @@ function thumbs(start: number, end: number): GalleryThumb[] {
       sprite: "https://img.example/sprite1.jpg",
       x: index * 100,
       size: { width: 100, height: 140 },
-      spriteCount: 4,
     };
   });
 }
@@ -107,10 +106,8 @@ describe("createThumbRail", () => {
     ]);
     const first = tile(1);
     expect(first.dataset.sprite).toBe("https://img.example/sprite1.jpg");
-    expect(first.classList.contains("is-loaded")).toBe(true);
-    expect(first.style.getPropertyValue("--sprite-x")).toBe("0px");
-    expect(tile(2).style.getPropertyValue("--sprite-x")).toBe("100px");
-    expect(first.style.getPropertyValue("--sprite-count")).toBe("4");
+    expect(first.dataset.spriteX).toBe("0");
+    expect(tile(2).dataset.spriteX).toBe("100");
   });
 
   test("a plain click navigates through the callback and a modified click does not", () => {
@@ -177,7 +174,6 @@ describe("createThumbRail", () => {
           sprite: "https://img.example/sprite1.jpg",
           x: 0,
           size: { width: 100, height: 140 },
-          spriteCount: 4,
         },
       ],
       1,

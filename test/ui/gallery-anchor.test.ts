@@ -27,7 +27,6 @@ function thumbs(from: number, to: number): GalleryThumb[] {
       sprite: "https://img.example/sprite.jpg",
       x: 0,
       size: { width: 100, height: 100 },
-      spriteCount: 1,
     });
   }
   return out;

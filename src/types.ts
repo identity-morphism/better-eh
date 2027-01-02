@@ -83,7 +83,6 @@ export interface GalleryThumb {
   x: number;
   /** Tile size the sprite declares, or null when the tile carries none (never invented). */
   size: { width: number; height: number } | null;
-  spriteCount: number;
 }
 
 /**
